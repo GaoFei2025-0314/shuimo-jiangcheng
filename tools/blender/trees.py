@@ -13,6 +13,10 @@ SPRAY_RINGS = ((-.52, .40), (-.19, .68), (.17, .76), (.51, .53))
 DISTANT_RINGS = ((-.39, .81), (.28, .95))
 ZERO = (0, 0, 0)
 UP = (0, 1, 0)
+CROWN_STROKE, DOT_STROKE, NEEDLE_STROKE, WILLOW_STROKE = range(1, 5)
+LEAF_STROKES = {
+    "broadleaf": DOT_STROKE, "cherry": DOT_STROKE, "pine": NEEDLE_STROKE, "willow": WILLOW_STROKE,
+}
 
 
 BASE_SHAPES = {
@@ -303,13 +307,17 @@ class InkTreeMesh:
         self.colors = []
         self.crown_centers = []
         self.leaf_centers = []
+        self.uvs = []
+        self.stroke_types = []
 
-    def vertex(self, point, tint, shade, crown=ZERO, leaf=ZERO):
+    def vertex(self, point, tint, shade, crown=ZERO, leaf=ZERO, uv=(0, 0), stroke=CROWN_STROKE):
         self.points.append(point)
         self.colors.extend([*(channel * shade for channel in tint), 1])
         if self.spray:
             self.crown_centers.extend(to_blender(crown))
             self.leaf_centers.extend(to_blender(leaf))
+            self.uvs.extend(uv)
+            self.stroke_types.append(stroke)
 
     def branch(self, start, end, radius_start, radius_end, sides=5):
         axis = unit(difference(end, start))
@@ -358,15 +366,25 @@ class InkTreeMesh:
             following = (i + 1) % n
             self.faces.extend(((bottom, offset + following, offset + i), (top, last_ring + i, last_ring + following)))
 
-    def leaf(self, point, length, width, yaw, dip, tint, shade):
-        along = unit((cos(yaw), dip, sin(yaw)))
-        across = unit((-sin(yaw), .32 * cos(yaw * 1.7), cos(yaw)))
+    def leaf(self, point, length, width, yaw, dip, tint, shade, stroke):
+        c, s = cos(yaw), sin(yaw)
+        center = point
+        if stroke == WILLOW_STROKE:
+            along = unit((.13 * c, 1, .13 * s))
+            across = (-s, 0, c)
+            length, width = length * 2.65, width * 2.90
+            center = plus_scaled(point, along, -.13 * length)
+        else:
+            needles = stroke == NEEDLE_STROKE
+            along = unit((c, dip + (.34 if needles else 0), s))
+            across = unit(cross(cross(along, (-s, .32 * cos(yaw * 1.7), c)), along))
+            length *= 1.52 if needles else 1.65
+            width *= 2.05 if needles else 1.95
         offset = len(self.points)
-        for u, v, lift in ((-.58, 0, 0), (-.05, .47, .01), (.60, 0, .09), (-.10, -.40, 0), (.06, 0, .22)):
-            x, y, z = plus_scaled(plus_scaled(point, along, length * u), across, width * v)
-            self.vertex((x, y + width * lift, z), tint, shade * (1.035 if v > .05 else .97), leaf=point)
-        for i in range(4):
-            self.faces.append((offset + 4, offset + (i + 1) % 4, offset + i))
+        for u, v in ((0, 0), (1, 0), (1, 1), (0, 1)):
+            corner = plus_scaled(plus_scaled(center, along, length * (v - .5)), across, width * (u - .5))
+            self.vertex(corner, tint, shade * (.97 + .055 * u), leaf=point, uv=(u, v), stroke=stroke)
+        self.faces.extend(((offset, offset + 1, offset + 2), (offset, offset + 2, offset + 3)))
 
     def finish(self, name):
         mesh = bpy.data.meshes.new(name)
@@ -378,6 +396,10 @@ class InkTreeMesh:
             for key, values in (("crownCenter", self.crown_centers), ("leafCenter", self.leaf_centers)):
                 attr = mesh.attributes.new(key, "FLOAT_VECTOR", "POINT")
                 attr.data.foreach_set("vector", array("f", values))
+            uv = mesh.attributes.new("uv", "FLOAT2", "POINT")
+            uv.data.foreach_set("vector", array("f", self.uvs))
+            strokes = mesh.attributes.new("strokeType", "FLOAT", "POINT")
+            strokes.data.foreach_set("value", array("f", self.stroke_types))
         mesh.materials.append(tree_material())
         for face in mesh.polygons:
             face.use_smooth = True
@@ -391,6 +413,7 @@ def build_tree(species, model, species_index):
     mid_leaves = InkTreeMesh(spray=True)
     rng = seeded(0xa10b39 + species_index * 9137)
     weeping = species == "willow"
+    stroke = LEAF_STROKES[species]
     trunk, limbs = model["trunk"], model["limbs"]
     radii = (.34, .21, .135, .054)
     for j, point in enumerate(trunk[1:]):
@@ -447,9 +470,9 @@ def build_tree(species, model, species_index):
                 mark = (.083 + .124 * rng()) * (width + depth) * .5
                 nib = mark * (.21 + .11 * rng() if weeping else .39 + .28 * rng())
                 dip, shade = (-.95 if weeping else -.40) + .75 * rng(), .70 + .38 * rng()
-                leaves.leaf(point, mark, nib, theta, dip, tint, shade)
+                leaves.leaf(point, mark, nib, theta, dip, tint, shade, stroke)
                 if k % 4 == j % 4:
-                    mid_leaves.leaf(point, mark, nib, theta, dip, tint, shade)
+                    mid_leaves.leaf(point, mark, nib, theta, dip, tint, shade, stroke)
                 if k % (3 if weeping else 4) == 0:
                     end = lerp(point, mid, .15)
                     wood.branch(trace if weeping else tip, end, .011, .004, 3)

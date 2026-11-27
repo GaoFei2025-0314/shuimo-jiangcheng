@@ -4,10 +4,10 @@
     const blob = new Blob([decodeWords(geometry, Uint8Array)]);
     const data = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
     let offset = 0;
-    function attribute(mesh, name, vertices) {
-      const values = new Float32Array(data, offset, vertices * 3);
+    function attribute(mesh, name, vertices, components = 3) {
+      const values = new Float32Array(data, offset, vertices * components);
       offset += values.byteLength;
-      mesh.setAttribute(name, new THREE.BufferAttribute(values, 3));
+      mesh.setAttribute(name, new THREE.BufferAttribute(values, components));
     }
     const lods = {};
     for (const [tier, parts] of Object.entries(counts)) {
@@ -19,6 +19,8 @@
         if (part === 'foliage' && tier !== 'farAssets') {
           attribute(mesh, 'crownCenter', vertices);
           attribute(mesh, 'leafCenter', vertices);
+          attribute(mesh, 'uv', vertices, 2);
+          attribute(mesh, 'strokeType', vertices, 1);
         }
         const indices = new Uint16Array(data, offset, count);
         for (let i = 1; i < indices.length; i++) indices[i] += indices[i - 1];

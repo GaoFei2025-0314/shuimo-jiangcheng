@@ -102,6 +102,39 @@ test('trees load from the baked vegetation', async ({ page }) => {
   expect(baked.sprigs.every(count => count > 0)).toBe(true);
 });
 
+test('near foliage carries brush stroke coordinates', async ({ page }) => {
+  await ready(page);
+  const foliage = await page.evaluate(() => window.__testScene.children
+    .filter(mesh => mesh.userData.vegetation?.part === 'foliage')
+    .map(mesh => {
+      const { vegetation: { species, variant }, midGeometry, farGeometry } = mesh.userData;
+      const detail = [mesh.geometry, midGeometry].map(geometry => {
+        const vertices = geometry.getAttribute('position').count;
+        const uv = geometry.getAttribute('uv');
+        const stroke = geometry.getAttribute('strokeType');
+        return {
+          hasUV: uv?.itemSize === 2 && uv.count === vertices &&
+            uv.array.every(value => value >= 0 && value <= 1),
+          hasTypes: stroke?.itemSize === 1 && stroke.count === vertices,
+          types: [...new Set(stroke?.array)].sort()
+        };
+      });
+      return { species, variant, detail, farVertices: farGeometry.getAttribute('position').count };
+    }));
+  const strokeType = { broadleaf: 2, cherry: 2, pine: 3, willow: 4 };
+  expect(foliage).toHaveLength(12);
+  for (const { species, variant, detail, farVertices } of foliage) {
+    expect(farVertices, variant).toBe(36);
+    for (const [tier, geometry] of detail.entries()) {
+      expect(geometry, `${variant} / ${tier === 0 ? 'near' : 'mid'}`).toEqual({
+        hasUV: true,
+        hasTypes: true,
+        types: [1, strokeType[species]]
+      });
+    }
+  }
+});
+
 test('each tree species grows in three variants', async ({ page }) => {
   await ready(page);
   const species = await page.evaluate(() => {
