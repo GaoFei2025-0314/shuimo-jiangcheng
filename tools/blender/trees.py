@@ -347,11 +347,16 @@ class InkTreeMesh:
         for j, (py, radius) in enumerate(self.rings):
             for i in range(n):
                 a = i * pi * 2 / n + (j % 2) * .27
-                bud = (sin(a * 3 + phase) * (.085 if self.spray else .14)
-                       + cos(a * 2 - phase + j) * (.055 if self.spray else .09))
+                if self.spray:
+                    # Stagger the notches between rings so ink beds have no smooth shoulder.
+                    bud = (.17 * sin(a * 3 + phase + j * .72)
+                           + .10 * cos(a * 2 - phase + j * 1.19) + .06 * sin(a * 5 + phase - j))
+                    lift = py + .185 * cos(a * 2 + phase - j * .5) + .055 * sin(a * 3 + phase + j)
+                else:
+                    bud = sin(a * 3 + phase) * .14 + cos(a * 2 - phase + j) * .09
+                    lift = py + .13 * cos(a * 2 + phase - j * .5)
                 px = cos(a) * (radius + bud) + py * .12
                 pz = -sin(a) * (radius + bud)
-                lift = py + .13 * cos(a * 2 + phase - j * .5)
                 point = (x + px * width * c + pz * depth * s, y + lift * height,
                          z - px * width * s + pz * depth * c)
                 self.vertex(point, tint, .86 + (lift + 1) * .07 + .034 * sin(a + phase), crown=center)
@@ -454,8 +459,14 @@ def build_tree(species, model, species_index):
             # The original ink clumps used whole RGB channels. Individual leaf strokes retain float pigment.
             color = tuple(int(channel * brush_load * 255) / 255 for channel in tint)
             notch = j + floor(7 * yaw + .5)
-            if notch < 0 or notch % 3 != 1:
-                cluster = (*mid, width * fat, height * lift, depth * fat, color, yaw + a * .25)
+            keep_bed = j % 3 == 0 if weeping else notch < 0 or notch % 3 != 1
+            if keep_bed:
+                bed_height, bed_width, bed_center = height * lift, fat, mid
+                if weeping:
+                    bed_height = min(bed_height * .32, max(width, depth) * fat * .60)
+                    bed_width *= .84
+                    bed_center = (mid[0], mid[1] + .10 * height, mid[2])
+                cluster = (*bed_center, width * bed_width, bed_height, depth * bed_width, color, yaw + a * .25)
                 leaves.crown(cluster)
                 mid_leaves.crown(cluster)
             tip = lerp(mid, origin, .12)
@@ -470,8 +481,18 @@ def build_tree(species, model, species_index):
                 mark = (.083 + .124 * rng()) * (width + depth) * .5
                 nib = mark * (.21 + .11 * rng() if weeping else .39 + .28 * rng())
                 dip, shade = (-.95 if weeping else -.40) + .75 * rng(), .70 + .38 * rng()
+                in_mid = k % 4 == j % 4
+                if weeping:
+                    # Start a second curtain higher up and stagger it between the hanging tips.
+                    turn = theta + 1.19
+                    curtain = local(px + sin(turn) * r, py + .23 + drop * .83, pz + cos(turn) * r)
+                    span = mark * (1.40 + .13 * cos(theta))
+                    leaves.leaf(curtain, span, nib * 1.42, turn, dip, tint, shade * .92, stroke)
+                    if in_mid:
+                        mid_leaves.leaf(curtain, span, nib * 1.42, turn, dip, tint, shade * .92, stroke)
+                    mark, nib = mark * 1.24, nib * 1.30
                 leaves.leaf(point, mark, nib, theta, dip, tint, shade, stroke)
-                if k % 4 == j % 4:
+                if in_mid:
                     mid_leaves.leaf(point, mark, nib, theta, dip, tint, shade, stroke)
                 if k % (3 if weeping else 4) == 0:
                     end = lerp(point, mid, .15)
