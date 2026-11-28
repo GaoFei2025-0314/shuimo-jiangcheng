@@ -266,3 +266,34 @@ test('Baotong halls sit on their hillside terraces', async ({ page }) => {
   }
   expect(result.separations).toEqual([null, null, null, null]);
 });
+
+test('walled temple courtyards stand clear of the terrain they are set into', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const result = await page.evaluate(() => {
+    const { scene, terrainTop } = window.__dbg;
+    scene.updateMatrixWorld(true);
+    const ray = new THREE.Raycaster(), down = new THREE.Vector3(0, -1, 0);
+    // Courtyard paving shares the ground's height. A distant camera cannot order two surfaces this close.
+    return ['guiyuan', 'qintai'].map(key => {
+      const site = scene.children.find(node => node.userData.modelKey === key);
+      const box = new THREE.Box3().setFromObject(site);
+      let samples = 0, clearance = Infinity;
+      for (let x = box.min.x; x <= box.max.x; x += 1) for (let z = box.min.z; z <= box.max.z; z += 1) {
+        ray.set(new THREE.Vector3(x, box.max.y + 1, z), down);
+        const hits = ray.intersectObject(site, true).filter(({ face, object }) =>
+          face.normal.clone().transformDirection(object.matrixWorld).y > .5);
+        if (!hits.length) continue;
+        const floor = hits.at(-1).point.y, gap = floor - terrainTop(x, z);
+        if (gap > .3) continue;
+        samples++;
+        clearance = Math.min(clearance, gap);
+      }
+      return { key, samples, clearance };
+    });
+  });
+  for (const { key, samples, clearance } of result) {
+    expect(samples, key).toBeGreaterThan(250);
+    expect(clearance, key).toBeGreaterThanOrEqual(.05);
+  }
+});
