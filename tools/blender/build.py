@@ -228,6 +228,11 @@ def encode_tree_mesh(obj):
     for key in ("crownCenter", "leafCenter"):
         if key in data.attributes:
             attributes.append(vectors(data.attributes[key].data, "vector"))
+    for key, components, prop in (("uv", 2, "vector"), ("strokeType", 1, "value")):
+        if key in data.attributes:
+            values = array("f", [0]) * (components * vertices)
+            data.attributes[key].data.foreach_get(prop, values)
+            attributes.append(values)
 
     data.calc_loop_triangles()
     deltas = array("H")

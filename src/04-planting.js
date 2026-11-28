@@ -4,10 +4,10 @@
     const blob = new Blob([decodeWords(geometry, Uint8Array)]);
     const data = await new Response(blob.stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer();
     let offset = 0;
-    function attribute(mesh, name, vertices) {
-      const values = new Float32Array(data, offset, vertices * 3);
+    function attribute(mesh, name, vertices, components = 3) {
+      const values = new Float32Array(data, offset, vertices * components);
       offset += values.byteLength;
-      mesh.setAttribute(name, new THREE.BufferAttribute(values, 3));
+      mesh.setAttribute(name, new THREE.BufferAttribute(values, components));
     }
     const lods = {};
     for (const [tier, parts] of Object.entries(counts)) {
@@ -19,6 +19,8 @@
         if (part === 'foliage' && tier !== 'farAssets') {
           attribute(mesh, 'crownCenter', vertices);
           attribute(mesh, 'leafCenter', vertices);
+          attribute(mesh, 'uv', vertices, 2);
+          attribute(mesh, 'strokeType', vertices, 1);
         }
         const indices = new Uint16Array(data, offset, count);
         for (let i = 1; i < indices.length; i++) indices[i] += indices[i - 1];
@@ -36,6 +38,76 @@
       }))
     };
   }
+
+  const leafLineRange = new THREE.Vector2(14,42);
+  const brushVaryings = `
+    varying vec4 vBrush;
+    varying vec3 vBrushWorld;
+  `;
+  const brushVertex = brushVaryings + `
+    attribute float strokeType;
+    attribute vec3 leafCenter;
+    void placeBrush(vec3 world, vec2 root) {
+      float seed = fract(dot(leafCenter,vec3(2.61,3.97,1.87))+dot(root,vec2(.1013,.1381)));
+      vBrush = vec4(uv,strokeType,seed);
+      vBrushWorld = world;
+    }
+  `;
+  const brushFragment = NOISE + brushVaryings + `
+    float taperedStroke(float across, float along, float reach, float width) {
+      float tip = clamp(along/reach,0.,1.);
+      float nib = width*(.45+.55*smoothstep(0.,.15,tip))*(1.-.89*tip);
+      return min(nib-abs(across),min(along,reach-along));
+    }
+
+    // Positive distance holds ink. The same contour also cuts the baked street shade.
+    vec2 brushMask(float facing, float pixel, float worldPixel) {
+      float kind = vBrush.z, seed = vBrush.w;
+      if (kind<1.5) {
+        float detail = 1.-smoothstep(.026,.095,worldPixel);
+        if (detail<.001) return vec2(1.,.5);
+        vec2 p = vBrushWorld.xz+vBrushWorld.y*vec2(.67,-.53);
+        float grain = vnoise(p*10.5);
+        float fibres = vnoise(p*vec2(32.,14.)+vec2(1.,7.));
+        float bite = .95*smoothstep(.25,.78,mix(grain,fibres,.43));
+        // The back of the lobe must give way too, or it fills the torn edge again.
+        float edge = gl_FrontFacing ? facing+.08-bite : -.23;
+        return vec2(mix(1.,edge,detail),mix(.5,mix(grain,fibres,.62),detail));
+      }
+      float x = vBrush.x-.5, y = vBrush.y;
+      float hand = seed<.5 ? -1. : 1.;
+      float edge;
+      if (kind<2.5) {
+        // Pool ink where the brush first presses. The second mark sweeps away from the dab.
+        float sweep = hand*(.36*(y-.31)*(y-.31)-.05);
+        vec2 nib = vec2((x-sweep)/((.38-.15*y)*(.88+.22*seed)),(y-.49)/.43);
+        float dab = .24*(1.-dot(nib,nib));
+        float lift = taperedStroke(x+hand*(.13+.47*(y-.21)),y-.21,.66,.116);
+        float rag = (vnoise(vBrush.xy*vec2(11.,8.)+seed*19.)-.52)
+          * (1.-smoothstep(.045,.145,pixel));
+        edge = max(dab,seed>.31 ? lift : -.2)+.23*rag;
+      } else if (kind<3.5) {
+        // Three needles share a root, then separate at different lengths and angles.
+        float rise = y-.12, bend = (seed-.5)*.36*rise*rise;
+        float center = x-bend;
+        float width = .089+.026*seed+(.014+.003*seed)*(1.-smoothstep(.018,.07,worldPixel));
+        float needle = taperedStroke(center,rise,.78,width);
+        float left = taperedStroke(center+(.38+.17*seed)*rise,rise,.57+.10*seed,width*.85);
+        float right = taperedStroke(center-(.44+.14*seed)*rise,rise,.68-.07*seed,width*.81);
+        edge = max(needle,max(left,right));
+      } else {
+        // Gravity supplies the main direction. The shorter stroke trails the first.
+        float fall = .95-y, bend = hand*(.47+.24*seed)*fall*fall;
+        float width = .139+.039*seed;
+        float ribbon = taperedStroke(x+hand*.21-bend,fall,.87+.06*seed,width);
+        float trail = taperedStroke(x-hand*.07-bend*.67,fall-.12,.61+.13*seed,width*.68);
+        edge = max(ribbon,seed>.18 ? trail : -.2);
+      }
+      // Once a mark spans only a few pixels, merge its fine gaps into a single dab.
+      float smallDab = .32-length(vec2(x*1.27,(y-.5)*.96));
+      return vec2(mix(edge,smallDab,smoothstep(.14,.40,pixel)),.5);
+    }
+  `;
 
   async function buildVegetation() {
     // Separate seeds keep both street layouts and unrelated planting schemes stable.
@@ -684,33 +756,54 @@
     }
     addPaperFoliage();
 
+    const brushSamples = { value: 0 };
+    const brushPixelScale = { value: 0 };
+    const preparePaper = scene.onBeforeRender;
+    scene.onBeforeRender = (renderer, world, view, target) => {
+      preparePaper.call(scene, renderer, world, view, target);
+      brushSamples.value = target?.isWebGLMultisampleRenderTarget && target.samples > 1 ? 1 : 0;
+      brushPixelScale.value = 2 / ((target?.height ?? renderer.domElement.height) * view.projectionMatrix.elements[5]);
+    };
+
     // Color stores sRGB floats for the standalone map and the Blender capture.
     const plantMaterial = new THREE.ShaderMaterial({
-      vertexColors: true, side:THREE.DoubleSide,
-      uniforms: { ...fogU, ...weatherU, uLight: sharedInk.uLight, uCanopy: { value: 1 }, uPaperTrees:{value:activePaperTrees} },
-      vertexShader: vegetationWind + `
+      defines: { LEAF_BRUSH: 1 },
+      vertexColors: true, side:THREE.DoubleSide, alphaToCoverage: true,
+      // Covered samples replace RGB and keep the opaque washes already behind the ink.
+      blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
+      blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
+      extensions: { derivatives: true },
+      uniforms: { ...fogU, ...weatherU, uLight: sharedInk.uLight,
+        uPaperTrees:{value:activePaperTrees}, uBrushSamples:brushSamples, uBrushPixelScale:brushPixelScale,
+        uLeafLineRange:{value:leafLineRange} },
+      vertexShader: vegetationWind + brushVertex + `
         attribute float windResponse;
-        attribute vec3 crownCenter, leafCenter;
+        attribute vec3 crownCenter;
         uniform vec3 uPaperTrees[${paperTargets.length}];
         varying vec3 vTint, vNormal, vWorld, vSprig;
         varying float vDistance;
         void main() {
           vec2 root = (modelMatrix * instanceMatrix[3]).xz;
           vec3 sprig=position;
-          bool onSprigBank=(root.x>-227. && root.x<-210. && root.y>30. && root.y<44.) ||
-            (root.x>-80. && root.x<-50. && root.y>78. && root.y<82.);
-          if(onSprigBank && (crownCenter.y>0. || leafCenter.y>0.)){
-            for(int i=0;i<${paperTargets.length};i++){
-              vec3 tree=uPaperTrees[i];
-              vec2 offset=root-tree.xy;
-              if(tree.z>.0 && dot(offset,offset)<.025){
-                bool cluster=crownCenter.y>0.;
-                vec3 bud=cluster ? crownCenter : leafCenter;
-                sprig=mix(sprig,bud,tree.z*(cluster ? .75 : .56));
+          #ifdef LEAF_BRUSH
+            bool onSprigBank=(root.x>-227. && root.x<-210. && root.y>30. && root.y<44.) ||
+              (root.x>-80. && root.x<-50. && root.y>78. && root.y<82.);
+            if(onSprigBank && (crownCenter.y>0. || leafCenter.y>0.)){
+              for(int i=0;i<${paperTargets.length};i++){
+                vec3 tree=uPaperTrees[i];
+                vec2 offset=root-tree.xy;
+                if(tree.z>.0 && dot(offset,offset)<.025){
+                  bool cluster=crownCenter.y>0.;
+                  vec3 bud=cluster ? crownCenter : leafCenter;
+                  sprig=mix(sprig,bud,tree.z*(cluster ? .75 : .56));
+                }
               }
             }
-          }
+          #endif
           vec4 w = modelMatrix * instanceMatrix * vec4(sprig, 1.0);
+          #ifdef LEAF_BRUSH
+            placeBrush(w.xyz,root);
+          #endif
           mat3 basis = mat3(instanceMatrix);
           vec3 scaled = normal / vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
           // Bark and foliage share a shear so branch tips stay inside their lobes.
@@ -727,16 +820,29 @@
           vDistance = -view.z;
           gl_Position = projectionMatrix * view;
         }`,
-      fragmentShader: NOISE + `
+      fragmentShader: brushFragment + `
         uniform vec3 uLight, uFog;
-        uniform float uNear, uFar, uCanopy;
+        uniform vec2 uLeafLineRange;
+        uniform float uNear, uFar, uBrushSamples, uBrushPixelScale;
         varying vec3 vTint, vNormal, vWorld, vSprig;
         varying float vDistance;
         void main() {
-          float light = dot(normalize(gl_FrontFacing ? vNormal : -vNormal),normalize(uLight))*.5+.5;
+          vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
+          float coverage = 1.;
+          #ifdef LEAF_BRUSH
+            vec2 footprint = fwidth(vBrush.xy);
+            float pixel = max(footprint.x,footprint.y);
+            float facing = vBrush.z<1.5 ? abs(dot(normal,normalize(cameraPosition-vWorld))) : 1.;
+            // Projected pixel size stays finite even at a grazing edge.
+            vec2 stamp = brushMask(facing,pixel,vDistance*uBrushPixelScale);
+            float aa = vBrush.z<1.5 ? .055 : clamp(.62*pixel,.004,.13);
+            coverage = smoothstep(-aa,aa,stamp.x);
+            if (coverage<(uBrushSamples>.5 ? .06 : .5)) discard;
+          #endif
+          float light = dot(normal,normalize(uLight))*.5+.5;
           float depth = smoothstep(.23,.73,light);
           vec3 pigment = vTint*(.67+.38*depth);
-          if(uCanopy>.5){
+          #ifndef TREE_BARK
             float nearCrown = 1.-smoothstep(140.,480.,vDistance);
             float bloom = smoothstep(.035,.22,vTint.r-vTint.g);
             vec3 shadowInk = mix(vec3(.105,.25,.184),vec3(.34,.205,.19),bloom);
@@ -751,14 +857,43 @@
               float tips = vnoise(vSprig.xz*2.3+vWorld.xz*.92+vSprig.y);
               pigment += vec3(.092,.080,.044)*nearCrown*smoothstep(.55,.86,band)*smoothstep(.47,.79,tips);
             }
-          }
-          gl_FragColor = vec4(mix(pigment,uFog,smoothstep(uNear,uFar,vDistance)),1.);
+            #ifdef LEAF_BRUSH
+              float closeInk = 1.-smoothstep(uLeafLineRange.x,uLeafLineRange.y,vDistance);
+              if (vBrush.z<1.5) {
+                float dry = smoothstep(.64,.86,stamp.y)*(1.-smoothstep(.04,.26,stamp.x));
+                pigment *= (.94+.24*(stamp.y-.5))*mix(1.,.88,closeInk);
+                pigment = mix(pigment,uFog,.22*dry);
+              } else {
+                float detail = 1.-smoothstep(.045,.18,pixel);
+                float wet = (1.-smoothstep(.018,.13,stamp.x))*detail;
+                float wash = smoothstep(.19,.82,vBrush.y);
+                float load = vBrush.z>3.5 ? mix(1.,.85,detail) : mix(1.,vBrush.z<2.5 ? .80 : .73,closeInk);
+                pigment *= (.86+.15*wash-.17*wet)*load;
+                if (vBrush.z<2.5 && detail>.01) {
+                  vec2 paper = vec2(vBrush.x+.11*vBrush.y,vBrush.y);
+                  float fibre = vnoise(paper*vec2(24.,6.5)+vec2(vBrush.w*78.,11.));
+                  float dry = smoothstep(.61,.89,fibre)*smoothstep(.045,.16,stamp.x)*detail;
+                  pigment = mix(pigment,uFog,.39*dry);
+                }
+              }
+            #endif
+          #endif
+          gl_FragColor = vec4(mix(pigment,uFog,smoothstep(uNear,uFar,vDistance)),mix(1.,coverage,uBrushSamples));
         }`
     });
     plantMaterial.userData.windVegetation = true;
-    const barkMaterial = plantMaterial.clone();
+    // Distant crowns and bark have no brush coordinates. Compile out stamp sampling for them.
+    const distantCanopyMaterial = plantMaterial.clone();
+    distantCanopyMaterial.defines = {};
+    distantCanopyMaterial.uniforms = plantMaterial.uniforms;
+    distantCanopyMaterial.alphaToCoverage = false;
+    distantCanopyMaterial.blending = THREE.NoBlending;
+    const barkMaterial = distantCanopyMaterial.clone();
+    barkMaterial.defines = { TREE_BARK: 1 };
     barkMaterial.side = THREE.FrontSide;
-    barkMaterial.uniforms = { ...plantMaterial.uniforms, uCanopy: { value: 0 } };
+    barkMaterial.uniforms = plantMaterial.uniforms;
+    plantMaterial.stencilRef = 1;
+    app.cleanups.push(()=>{plantMaterial.dispose(); distantCanopyMaterial.dispose(); barkMaterial.dispose();});
     for (const [species, model] of Object.entries(treeTypes)) {
       const batches = model.variants.map(() => []);
       for (const matrix of model.instances) batches[plantedVariants.get(matrix)].push(matrix);
@@ -772,6 +907,7 @@
           mesh.userData.vegetation = { species, variant, part, material: part === 'wood' ? 'plantBark' : model.material };
           mesh.userData.farGeometry = farAssets[part];
           mesh.userData.midGeometry = midAssets[part];
+          if (part === 'foliage') mesh.userData.farMaterial = distantCanopyMaterial;
           matrices.forEach((matrix, j) => mesh.setMatrixAt(j, matrix));
           mesh.instanceMatrix.needsUpdate = true;
           scene.add(mesh);
@@ -1099,6 +1235,27 @@
     lens.lookAt(center);
     lens.updateMatrixWorld();
     const depth=new THREE.MeshDepthMaterial({depthPacking:THREE.RGBADepthPacking,side:THREE.DoubleSide});
+    const foliageDepth=depth.clone();
+    const size=Math.min(2048,renderer.capabilities.maxTextureSize);
+    foliageDepth.extensions={derivatives:true};
+    foliageDepth.onBeforeCompile=shader=>{
+      shader.uniforms.uBrushPixelScale={value:2/(size*lens.projectionMatrix.elements[5])};
+      shader.vertexShader=brushVertex+'varying vec3 vBrushViewNormal;\n'+shader.vertexShader
+        .replace('#include <project_vertex>',`
+          #include <project_vertex>
+          vec4 world = modelMatrix * instanceMatrix * vec4(position,1.);
+          placeBrush(world.xyz,(modelMatrix * instanceMatrix[3]).xz);
+          mat3 basis = mat3(instanceMatrix);
+          vec3 scaled = normal / vec3(dot(basis[0],basis[0]),dot(basis[1],basis[1]),dot(basis[2],basis[2]));
+          vBrushViewNormal = normalMatrix * basis * scaled;
+        `);
+      shader.fragmentShader=brushFragment+'uniform float uBrushPixelScale; varying vec3 vBrushViewNormal;\n'+shader.fragmentShader
+        .replace('#include <alphatest_fragment>',`
+          vec2 footprint = fwidth(vBrush.xy);
+          float facing = abs(normalize(vBrushViewNormal).z);
+          if (brushMask(facing,max(footprint.x,footprint.y),uBrushPixelScale).x<0.) discard;
+        `);
+    };
     const casters=new THREE.Scene();
     const receivers=new Set();
     const nearLane=(x,z)=>Math.min(Math.hypot(x+218,z-36),Math.hypot(x+62,z-80))<72;
@@ -1122,12 +1279,12 @@
           const batch=foliage && besideWalk(x,z) ? nearbyCrowns : selected;
           batch.push(i);
         }
-        for (const [ids,geometry] of [
-          [selected,mesh.userData.farGeometry ?? mesh.geometry],
-          [nearbyCrowns,mesh.userData.midGeometry]
+        for (const [ids,geometry,material] of [
+          [selected,mesh.userData.farGeometry ?? mesh.geometry,depth],
+          [nearbyCrowns,mesh.userData.midGeometry,foliageDepth]
         ]) {
           if (!ids.length) continue;
-          const copies=new THREE.InstancedMesh(geometry,depth,ids.length);
+          const copies=new THREE.InstancedMesh(geometry,material,ids.length);
           ids.forEach((source,i)=>{copies.setMatrixAt(i,matrix.fromArray(authored,source*16));});
           copies.frustumCulled=false;
           copies.userData.trace=mesh.name.startsWith('City /');
@@ -1181,7 +1338,6 @@
     contours.userData.detailDepth=68;
     scene.add(contours);
     app.cleanups.push(()=>{lines.dispose();inkLine.dispose();});
-    const size=Math.min(2048,renderer.capabilities.maxTextureSize);
     const shadow=new THREE.WebGLRenderTarget(size,size,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
     const previous=renderer.getRenderTarget();
     casters.background=new THREE.Color(0xffffff);
@@ -1192,6 +1348,7 @@
       renderer.setRenderTarget(previous);
       casters.children.forEach(mesh=>{if(mesh.isInstancedMesh) mesh.dispose();});
       depth.dispose();
+      foliageDepth.dispose();
     }
     const uniforms={
       uLaneShadow:{value:shadow.texture},

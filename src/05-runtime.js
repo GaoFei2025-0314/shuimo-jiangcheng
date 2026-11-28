@@ -708,7 +708,8 @@
   }
   function detailBatch(parts, attribute, label, capacity) {
     const meshes = parts.map(part => {
-      const mesh = new THREE.InstancedMesh(part.userData[attribute], part.material, capacity);
+      const material = attribute==='farGeometry' ? part.userData.farMaterial ?? part.material : part.material;
+      const mesh = new THREE.InstancedMesh(part.userData[attribute], material, capacity);
       mesh.name = label + part.name;
       mesh.matrixAutoUpdate = false;
       mesh.matrix.copy(part.matrix);
@@ -750,6 +751,7 @@
     for (const group of groups) group.batches.push(batch);
   }
   const landscapeBatches = new Set([...instanceGroups.values()].flatMap(group => group.batches));
+  let hasCloseFoliage = false;
   let previousHeight = 0;
   function updateLandscapeVisibility() {
     camera.updateMatrixWorld();
@@ -770,6 +772,7 @@
       node.visible = depth <= (detailDepth ?? detailSize * pixelsPerUnit / 2);
     }
     for (const batch of landscapeBatches) batch.count = 0;
+    hasCloseFoliage = false;
     for (const { batches, spheres, source } of instanceGroups.values()) {
       for (let i = 0; i < spheres.length; i++) {
         const sphere = spheres[i];
@@ -777,6 +780,7 @@
         const depth = viewDepth(sphere.center);
         const lod = batches.length === 1 ? 0 : depth <= sphere.radius * fullTreeScale ? 0
           : depth <= sphere.radius * midTreeScale ? 1 : 2;
+        if (batches.length>1 && lod<2 && depth-sphere.radius<leafLineRange.y) hasCloseFoliage=true;
         const batch = batches[lod];
         const offset = batch.count++ * 16;
         for (let k = 0; k < 16; k++) batch.buffer.array[offset + k] = source[i * 16 + k];
@@ -793,21 +797,29 @@
   // to a mineral wash, and lets the same paper fibre show through models and terrain.
   function inkPrint() {
     const depthReady=renderer.capabilities.isWebGL2 || renderer.extensions.has('WEBGL_depth_texture');
-    function makeTarget(multisample) {
+    function makeTarget(multisample, masked) {
       const Target=multisample ? THREE.WebGLMultisampleRenderTarget : THREE.WebGLRenderTarget;
-      const buffer=new Target(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter});
+      const buffer=new Target(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,stencilBuffer:masked});
       if (multisample) buffer.samples=Math.min(4,renderer.capabilities.maxSamples);
       if (depthReady) {
         buffer.depthTexture=new THREE.DepthTexture(1,1);
-        buffer.depthTexture.type=THREE.UnsignedIntType;
+        buffer.depthTexture.format=masked ? THREE.DepthStencilFormat : THREE.DepthFormat;
+        buffer.depthTexture.type=masked ? THREE.UnsignedInt248Type : THREE.UnsignedIntType;
       }
       return buffer;
     }
-    let target=makeTarget(renderer.capabilities.isWebGL2);
+    let target=makeTarget(renderer.capabilities.isWebGL2,false), maskTarget;
+    const depthWriters=new Set();
+    scene.traverse(({material})=>{
+      for (const paint of Array.isArray(material) ? material : [material]) {
+        if (paint?.depthWrite) depthWriters.add(paint);
+      }
+    });
     const drawingSize = new THREE.Vector2();
     const material = new THREE.ShaderMaterial({
       defines:depthReady ? {CONTOUR:1} : {},
       uniforms:{drawing:{value:target.texture},depthMap:{value:target.depthTexture},pixel:{value:new THREE.Vector2()},
+        leafMask:{value:null},leafLineRange:{value:leafLineRange},
         strength:{value:1},aerial:{value:1},lineWidth:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
         uProjectionInverse:{value:camera.projectionMatrixInverse},uCameraWorld:{value:camera.matrixWorld},
@@ -838,6 +850,10 @@
           vec4 v=fract(sin(dot(cell,vec2(127.1,311.7))+vec4(0.,127.1,311.7,438.8))*43758.5453);
           return mix(mix(v.x,v.y,f.x),mix(v.z,v.w,f.x),f.y);
         }
+        #ifdef LEAF_CONTOUR
+          uniform sampler2D leafMask;
+          uniform vec2 leafLineRange;
+        #endif
         #ifdef CONTOUR
           uniform mat4 uCameraWorld;
           uniform vec3 uFocus;
@@ -917,11 +933,20 @@
               float bendY=here*2.-nearness(where+dy)-nearness(where-dy);
               float jump=max(bendX,bendY)/here;
               float contour=smoothstep(.004,.024,jump);
-              // A dry brush lifts off the paper now and then; the stroke breaks rather than fades.
-              float dry=smoothstep(.18,.52,grain(gl_FragCoord.xy*vec2(.045,.06)+vec2(depth*.01)));
-              contour*=fade*(.55+.45*dry)*mix(1.,.24,focusWash);
-              float load=mix(.80,.94,1.-smoothstep(.35,.85,l));
-              color=mix(color,ink*.82,contour*load);
+              if(contour>0.){
+                #ifdef LEAF_CONTOUR
+                  if(depth<leafLineRange.y && texture2D(leafMask,where).r>.5){
+                    // Nearby strokes share a wash. Leave a little more ink at larger silhouette breaks.
+                    float leafLine=.09+.17*smoothstep(.16,.42,jump);
+                    contour*=mix(leafLine,1.,smoothstep(leafLineRange.x,leafLineRange.y,depth));
+                  }
+                #endif
+                // Sample the dry brush only where the depth difference has made a contour.
+                float dry=smoothstep(.18,.52,grain(gl_FragCoord.xy*vec2(.045,.06)+vec2(depth*.01)));
+                contour*=fade*(.55+.45*dry)*mix(1.,.24,focusWash);
+                float load=mix(.80,.94,1.-smoothstep(.35,.85,l));
+                color=mix(color,ink*.82,contour*load);
+              }
             }
           #endif
           gl_FragColor=vec4(color*original.a,original.a);
@@ -930,7 +955,25 @@
     });
     const sheet=new THREE.PlaneGeometry(2,2), page=new THREE.Scene(), lens=new THREE.Camera();
     const print=new THREE.Mesh(sheet,material);print.frustumCulled=false;page.add(print);
+    const maskMaterial=new THREE.ShaderMaterial({
+      vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:'void main(){gl_FragColor=vec4(1.);}',
+      depthTest:false,depthWrite:false,blending:THREE.NoBlending,
+      stencilWrite:true,stencilFunc:THREE.EqualStencilFunc,stencilRef:1
+    });
+    const maskPage=new THREE.Scene(), exposeStencil=new THREE.Mesh(sheet,maskMaterial);
+    exposeStencil.frustumCulled=false;
+    maskPage.add(exposeStencil);
+    function disposeMask() {
+      if (!maskTarget) return;
+      // The print target owns the shared attachment.
+      maskTarget.depthTexture=null;
+      maskTarget.dispose();
+      maskTarget=undefined;
+      material.uniforms.leafMask.value=null;
+    }
     function disposeTarget() {
+      disposeMask();
       // r128 已登记的目标会级联 dispose，先摘下深度附件，确保只释放一次。
       const depth = target.depthTexture;
       target.depthTexture = null;
@@ -938,20 +981,40 @@
       target.dispose();
     }
     // renderer.dispose 会清空纹理句柄，先归还印版及其附件。
-    app.cleanups.unshift(() => { disposeTarget(); sheet.dispose(); material.dispose(); });
+    app.cleanups.unshift(() => { disposeTarget(); sheet.dispose(); material.dispose(); maskMaterial.dispose(); });
     return (street,aerial)=>{
       const multisample=renderer.capabilities.isWebGL2 && (reduce || !slowRaster);
-      if (Boolean(target.isWebGLMultisampleRenderTarget)!==multisample) {
+      const masked=depthReady && hasCloseFoliage;
+      if (target.stencilBuffer!==masked) {
+        // The overview never compiles or samples the close foliage mask.
+        if (masked) material.defines.LEAF_CONTOUR=1;
+        else delete material.defines.LEAF_CONTOUR;
+        material.needsUpdate=true;
+        // Replace the tag on every successful depth write. Only the foliage paint writes 1.
+        for (const paint of depthWriters) {
+          paint.stencilWrite=masked;
+          paint.stencilZPass=THREE.ReplaceStencilOp;
+        }
+      }
+      if (Boolean(target.isWebGLMultisampleRenderTarget)!==multisample || target.stencilBuffer!==masked) {
         disposeTarget();
-        target=makeTarget(multisample);
+        target=makeTarget(multisample,masked);
         material.uniforms.drawing.value=target.texture;
         material.uniforms.depthMap.value=target.depthTexture;
       }
       renderer.getDrawingBufferSize(drawingSize);
       // Keep the multisampled print within a GPU memory budget a phone can still afford.
       const ratio=Math.min(1,Math.sqrt(4200000/(drawingSize.x*drawingSize.y)));
-      target.setSize(Math.max(1,Math.round(drawingSize.x*ratio)),Math.max(1,Math.round(drawingSize.y*ratio)));
+      const width=Math.max(1,Math.round(drawingSize.x*ratio)), height=Math.max(1,Math.round(drawingSize.y*ratio));
+      if (width!==target.width || height!==target.height) disposeMask();
+      target.setSize(width,height);
       const u=material.uniforms;
+      if (masked && !maskTarget) {
+        const format=renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.RGBAFormat;
+        maskTarget=new THREE.WebGLRenderTarget(width,height,{format,depthTexture:target.depthTexture,
+          stencilBuffer:true,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+        u.leafMask.value=maskTarget.texture;
+      }
       u.pixel.value.set(1/target.width,1/target.height);
       u.strength.value=street;
       u.aerial.value=aerial;
@@ -962,8 +1025,17 @@
       renderer.setRenderTarget(target);
       // The print uniforms reference the live camera matrices. Rendering the depth pass
       // updates matrixWorld before the print uses it to reconstruct the same view.
-      try { renderer.render(scene,camera); }
-      finally { renderer.setRenderTarget(null); }
+      try {
+        renderer.render(scene,camera);
+        if (maskTarget) {
+          const autoClear=renderer.autoClear;
+          renderer.setRenderTarget(maskTarget);
+          renderer.clear(true,false,false);
+          renderer.autoClear=false;
+          try { renderer.render(maskPage,lens); }
+          finally { renderer.autoClear=autoClear; }
+        }
+      } finally { renderer.setRenderTarget(null); }
       renderer.render(page,lens);
     };
   }

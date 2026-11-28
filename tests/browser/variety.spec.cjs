@@ -102,6 +102,131 @@ test('trees load from the baked vegetation', async ({ page }) => {
   expect(baked.sprigs.every(count => count > 0)).toBe(true);
 });
 
+test('near foliage carries brush stroke coordinates', async ({ page }) => {
+  await ready(page);
+  const foliage = await page.evaluate(() => window.__testScene.children
+    .filter(mesh => mesh.userData.vegetation?.part === 'foliage')
+    .map(mesh => {
+      const { vegetation: { species, variant }, midGeometry, farGeometry } = mesh.userData;
+      const detail = [mesh.geometry, midGeometry].map(geometry => {
+        const vertices = geometry.getAttribute('position').count;
+        const uv = geometry.getAttribute('uv');
+        const stroke = geometry.getAttribute('strokeType');
+        return {
+          hasUV: uv?.itemSize === 2 && uv.count === vertices &&
+            uv.array.every(value => value >= 0 && value <= 1),
+          hasTypes: stroke?.itemSize === 1 && stroke.count === vertices,
+          types: [...new Set(stroke?.array)].sort()
+        };
+      });
+      return { species, variant, detail, farVertices: farGeometry.getAttribute('position').count };
+    }));
+  const strokeType = { broadleaf: 2, cherry: 2, pine: 3, willow: 4 };
+  expect(foliage).toHaveLength(12);
+  for (const { species, variant, detail, farVertices } of foliage) {
+    expect(farVertices, variant).toBe(36);
+    for (const [tier, geometry] of detail.entries()) {
+      expect(geometry, `${variant} / ${tier === 0 ? 'near' : 'mid'}`).toEqual({
+        hasUV: true,
+        hasTypes: true,
+        types: [1, strokeType[species]]
+      });
+    }
+  }
+});
+
+test('willow ribbons carry the canopy above sparse, flat ink beds', async ({ page }) => {
+  await ready(page);
+  const willows = await page.evaluate(() => window.__testScene.children
+    .filter(mesh => mesh.userData.vegetation?.species === 'willow' && mesh.userData.vegetation.part === 'foliage')
+    .flatMap(mesh => [mesh.geometry, mesh.userData.midGeometry].map(geometry => {
+      const { strokeType, position, crownCenter } = geometry.attributes;
+      const beds = new Map();
+      let ribbonVertices = 0;
+      for (let i = 0; i < strokeType.count; i++) {
+        if (strokeType.getX(i) === 4) ribbonVertices++;
+        if (strokeType.getX(i) !== 1) continue;
+        const center = [crownCenter.getX(i), crownCenter.getY(i), crownCenter.getZ(i)].join(',');
+        if (!beds.has(center)) beds.set(center, new THREE.Box3());
+        beds.get(center).expandByPoint(new THREE.Vector3().fromBufferAttribute(position, i));
+      }
+      return {
+        beds: beds.size,
+        ribbonsPerBed: ribbonVertices / (4 * beds.size),
+        flatBeds: [...beds.values()].filter(box => {
+          const { x, y, z } = box.getSize(new THREE.Vector3());
+          return y < Math.max(x, z);
+        }).length / beds.size
+      };
+    })));
+  expect(willows).toHaveLength(6);
+  for (const [index, tree] of willows.entries()) {
+    expect(tree.beds).toBeGreaterThan(0);
+    expect(tree.beds).toBeLessThanOrEqual(21);
+    expect(tree.flatBeds).toBeGreaterThan(.75);
+    expect(tree.ribbonsPerBed).toBeGreaterThanOrEqual(index % 2 ? 12 : 48);
+  }
+});
+
+test('close foliage softens depth contours only on visible leaf ink', async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 600 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const coverage = await page.evaluate(async () => {
+    const { camera, controls } = __dbg;
+    controls.minDistance = 2;
+    camera.position.set(499.70, 12.50, 46.90);
+    controls.target.set(506.15, 6.47, 51.0);
+    controls.update();
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const print = window.__testInkPrint, renderer = window.__testRenderer;
+    const leafMask = print.uniforms.leafMask;
+    if (!leafMask?.value) return { masked: 0, lighter: 0, changedOutside: 0 };
+    const texture = leafMask.value;
+    const { width, height } = print.uniforms.drawing.value.image;
+    const target = new THREE.WebGLRenderTarget(width, height, { depthBuffer: false });
+    const lens = new THREE.Camera(), scene = new THREE.Scene();
+    const maskMaterial = new THREE.MeshBasicMaterial({ map: texture });
+    const quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), maskMaterial);
+    quad.frustumCulled = false;
+    scene.add(quad);
+    const read = material => {
+      quad.material = material;
+      const pixels = new Uint8Array(width * height * 4);
+      renderer.setRenderTarget(target);
+      renderer.render(scene, lens);
+      renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+      return pixels;
+    };
+    try {
+      const mask = read(maskMaterial);
+      const withMask = read(print);
+      leafMask.value = null;
+      const withoutMask = read(print);
+      let masked = 0, lighter = 0, changedOutside = 0;
+      for (let i = 0; i < mask.length; i += 4) {
+        if (mask[i] > 127) {
+          masked++;
+          if (withMask[i] - withoutMask[i] > 4) lighter++;
+        } else if (withMask[i] !== withoutMask[i] || withMask[i+1] !== withoutMask[i+1] || withMask[i+2] !== withoutMask[i+2]) {
+          changedOutside++;
+        }
+      }
+      return { masked, lighter, changedOutside };
+    } finally {
+      leafMask.value = texture;
+      renderer.setRenderTarget(null);
+      quad.geometry.dispose();
+      maskMaterial.dispose();
+      target.dispose();
+    }
+  });
+  expect(coverage.masked).toBeGreaterThan(1_000);
+  expect(coverage.lighter).toBeGreaterThan(300);
+  expect(coverage.changedOutside).toBe(0);
+});
+
 test('each tree species grows in three variants', async ({ page }) => {
   await ready(page);
   const species = await page.evaluate(() => {
