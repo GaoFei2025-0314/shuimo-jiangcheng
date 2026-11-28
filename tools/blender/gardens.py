@@ -695,7 +695,8 @@ def guiyuan():
     """Guiyuan's living temple courtyards, with the distinctive 田-plan Arhat Hall."""
     site = Assembly("归元禅寺")
     ground = site.part("青石院落 · successive courtyards", "stone")
-    slab(ground, 8.72, 0, 50.3, 59.5, -3.4, .04)
+    # The open courts read as blank paper between the halls, as in the painted map.
+    slab(site.part("院落 · paper courts", "enamelWhite"), 8.72, 0, 50.3, 59.5, -3.4, .04)
     axis = site.part("香道 · laid walkway slabs", "plaster")
     for i in range(18):
         slab(axis, 0, -25.26 + i * 2.8, 4.86, 2.735, .04, .13)
@@ -795,7 +796,7 @@ def qintai():
     """The low courts of Guqin Terrace, with white marble, steles and a side porch."""
     site = Assembly("古琴台")
     base = site.part("琴台园 · stone perimeter and paving", "stone")
-    slab(base, -.15, 1.2, 29.8, 37.5, -3.2, .04)
+    slab(site.part("琴台园 · paper courts", "enamelWhite"), -.15, 1.2, 29.8, 37.5, -3.2, .04)
     for i in range(13):
         slab(base, 0, -14.8 + 2.48 * i, 4.4, 2.40, .04, .13)
     perimeter(site, "月湖山墙", [(-14.56, 1.1, .51, 36.7), (14.56, 1.1, .51, 36.7),
