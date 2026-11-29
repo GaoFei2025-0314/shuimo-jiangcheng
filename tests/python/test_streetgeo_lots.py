@@ -413,6 +413,29 @@ class LayoutTest(unittest.TestCase):
         bare = sg.facilities(sg.network(elements, context()), [], school, context(avoidPaths=avoid))
         self.assertEqual(too_close(dict(empty, gates=bare['gates'], walls=bare['walls'])),
                          {'lots': 0, 'lamps': 0, 'verges': 0, 'walls': 0, 'gates': 0})
+    def test_open_frontage_on_a_lone_street(self):
+        # No closing roads, so no blocks: the street still gets a row each side.
+        street = [way('tertiary', [(0, 0), (80, 0)])]
+        out = sg.layout('wuchang', street + [area({'landuse': 'residential'}, square(40, 0, 50))],
+                        context())
+        lots = out['lots']
+        sides = {lot[2] > 0 for lot in lots}
+        self.assertEqual(sides, {True, False})
+        half = sg.CLASS_WIDTH['street'] / 2
+        for lot in lots:
+            f, m = front(tuple(lot))
+            self.assertLess(f[1] * lot[2], 0)                     # faces the street
+            self.assertAlmostEqual(abs(m[1]), half + 0.4, places=2)  # on the building line
+            self.assertGreaterEqual(lot[4], 0.5 - EPS)
+            self.assertLessEqual(lot[4], 0.62 + EPS)
+            for x, z in corners(tuple(lot)):                      # clear of the street ends
+                self.assertGreaterEqual(x, 4 - 0.01)
+                self.assertLessEqual(x, 76 + 0.01)
+        for i, p in enumerate(lots):
+            for q in lots[i + 1:]:
+                self.assertFalse(overlap(tuple(p), tuple(q)))
+        self.assertEqual(sg.layout('wuchang', street, context())['lots'], [])
+
 
 if __name__ == '__main__':
     unittest.main()

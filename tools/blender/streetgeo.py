@@ -2168,6 +2168,178 @@ def _lot_clear(lot, roads):
     return True
 
 
+# Open frontage: street faces with no closed block behind them.
+OPEN_CLASSES = ("main", "street", "lane")
+OPEN_BACK_CLEAR = 1.2   # the back of an open-frontage lot keeps this far past other roads' edges
+OPEN_JUNCTION_REACH = 6.0   # junctions this close to a segment's line cut its frontage
+OPEN_SCALE_STEP = 0.02
+
+
+class _PolyIndex:
+    """Bucket index over convex polygons for overlap tests."""
+
+    def __init__(self, polys=(), cell=8.0):
+        self.cell = cell
+        self.buckets = defaultdict(list)
+        self.polys = []
+        for p in polys:
+            self.add(p)
+
+    def _cells(self, box):
+        c = self.cell
+        for ix in range(math.floor(box[0] / c), math.floor(box[2] / c) + 1):
+            for iz in range(math.floor(box[1] / c), math.floor(box[3] / c) + 1):
+                yield (ix, iz)
+
+    def add(self, poly):
+        k = len(self.polys)
+        self.polys.append(poly)
+        for cell in self._cells(_bbox(poly)):
+            self.buckets[cell].append(k)
+
+    def overlaps(self, poly):
+        seen = set()
+        for cell in self._cells(_bbox(poly)):
+            for k in self.buckets.get(cell, ()):
+                if k not in seen:
+                    seen.add(k)
+                    if _sat_overlap(poly, self.polys[k]):
+                        return True
+        return False
+
+
+def _in_rings(poly, center, rings):
+    """True if the polygon reaches into any block ring."""
+    box = _bbox(poly)
+    for ring, rbox in rings:
+        if not _bbox_overlap(box, rbox):
+            continue
+        if any(_inside(p, ring) for p in list(poly) + [center]):
+            return True
+        n = len(ring)
+        for k in range(n):
+            if _poly_seg_dist(poly, ring[k], ring[(k + 1) % n]) < 1e-6:
+                return True
+    return False
+
+
+def open_frontage(routes, found, lots, elements, area_key, context, roads=None, stats=None):
+    """Single-row lots on route faces that no closed block lies behind.
+
+    For every main street, street and lane segment and each side, houses are
+    laid as frontage_lots lays a block edge: building line at half width +
+    SETBACK, scale 0.50-0.62 fitted with LOT_GAP, front to the street. The
+    stretch within JUNCTION_CLEAR of a junction is skipped (corners belong to
+    blocks). A lot shrinks (never below SCALE_MIN) until its back keeps
+    OPEN_BACK_CLEAR past every other road; it must stay out of every block
+    ring, clear of the other lots, and pass the grid, tower, guard, avoid-path,
+    leave-blank and road checks. Returns finished lots (kind and height set).
+    """
+    context = context or {}
+    check = _Checker(context)
+    roads = roads or _Roads(routes, context)
+    junctions = _junctions(routes, roads)
+    jindex = _SegIndex([(p, p) for p in junctions], cell=8.0)
+    rings = [([tuple(p) for p in b["ring"]], _bbox(b["ring"])) for b in found]
+    taken = _PolyIndex(_lot_rect(lot) for lot in lots)
+    w_min = 2 * HOUSE_HW * SCALE_MIN
+    segs = []
+    for ri, r in enumerate(routes):
+        if r["cls"] not in OPEN_CLASSES:
+            continue
+        pts = [tuple(p) for p in r["points"]]
+        for k, (a, b) in enumerate(zip(pts, pts[1:])):
+            if _dist(a, b) >= w_min:
+                segs.append((CLASS_RANK[r["cls"]], _dist(a, b), ri, k, a, b, r["cls"]))
+    segs.sort(key=lambda g: (-g[0], -g[1], g[2], g[3]))
+    out, counts = [], defaultdict(int)
+    for _, length, ri, k, a, b, cls in segs:
+        half = CLASS_WIDTH[cls] / 2
+        sb = half + SETBACK
+        u = _unit(a, b)
+        # Stretches of the segment free of junctions.
+        cuts = []
+        for j in jindex.near(min(a[0], b[0]) - OPEN_JUNCTION_REACH, min(a[1], b[1]) - OPEN_JUNCTION_REACH,
+                             max(a[0], b[0]) + OPEN_JUNCTION_REACH, max(a[1], b[1]) + OPEN_JUNCTION_REACH):
+            p = junctions[j]
+            q = (p[0] - a[0], p[1] - a[1])
+            t = q[0] * u[0] + q[1] * u[1]
+            if abs(_cross(u, q)) <= OPEN_JUNCTION_REACH and -JUNCTION_CLEAR < t < length + JUNCTION_CLEAR:
+                cuts.append((t - JUNCTION_CLEAR, t + JUNCTION_CLEAR))
+        free = [(0.0, length)]
+        for c0, c1 in cuts:
+            free = [piece for lo, hi in free
+                    for piece in ((lo, min(hi, c0)), (max(lo, c1), hi)) if piece[1] - piece[0] > EPS]
+        edge = {"a": a, "b": b, "cls": cls, "width": CLASS_WIDTH[cls]}
+        pseudo = {"edges": [edge]}
+        for side in (1, -1):
+            n = (-u[1] * side, u[0] * side)
+            mid = _mid(a, b)
+            probe = (mid[0] + n[0] * (sb + 0.5), mid[1] + n[1] * (sb + 0.5))
+            if any(_inside(probe, ring) for ring, rbox in rings
+                   if rbox[0] <= probe[0] <= rbox[2] and rbox[1] <= probe[1] <= rbox[3]):
+                counts["sideInBlock"] += 1
+                continue
+            yaw = _yaw((-n[0], -n[1]))
+            for t0, t1 in free:
+                fit = _fit(t1 - t0, SCALE_MIN, SCALE_MAX)
+                if fit is None:
+                    continue
+                count, s0, rest = fit
+                w = 2 * HOUSE_HW * s0
+                for m in range(count):
+                    t = t0 + rest / 2 + w / 2 + m * (w + LOT_GAP)
+                    counts["candidates"] += 1
+                    s = s0
+                    placed = None
+                    while s >= SCALE_MIN - 1e-9:
+                        off = sb + HOUSE_HD * s
+                        x = a[0] + u[0] * t + n[0] * off
+                        z = a[1] + u[1] * t + n[1] * off
+                        lot = (None, x, z, yaw, s, None)
+                        poly = _lot_rect(lot)
+                        if _back_clear(poly, (x, z), roads, ri, a, b):
+                            placed = (lot, poly)
+                            break
+                        s -= OPEN_SCALE_STEP
+                    if placed is None:
+                        counts["backRoad"] += 1
+                        continue
+                    lot, poly = placed
+                    if _in_rings(poly, (lot[1], lot[2]), rings):
+                        counts["inBlock"] += 1
+                        continue
+                    if taken.overlaps(poly):
+                        counts["overlap"] += 1
+                        continue
+                    if not check.rect(poly, (lot[1], lot[2])):
+                        counts["context"] += 1
+                        continue
+                    kinds = assign_kinds([lot], pseudo, elements, area_key)
+                    if not kinds:
+                        counts["blank"] += 1
+                        continue
+                    if not _lot_clear(kinds[0], roads):
+                        counts["roads"] += 1
+                        continue
+                    taken.add(poly)
+                    out.append(kinds[0])
+    if stats is not None:
+        stats["openFrontage"] = dict(counts, lots=len(out))
+    return out
+
+
+def _back_clear(poly, center, roads, ri, a, b):
+    """The lot keeps OPEN_BACK_CLEAR past every road but its own segment and its neighbours."""
+    reach = HOUSE_HW + HOUSE_HD + 3.0 + OPEN_BACK_CLEAR
+    for c, d, half, rj in roads.near(center, reach):
+        if rj == ri and ({c, d} & {a, b}):
+            continue    # own segment or the next piece of the same road
+        if _poly_seg_dist(poly, c, d) < half + OPEN_BACK_CLEAR:
+            return False
+    return True
+
+
 def layout(area_key, elements, context, stats=None):
     """Routes, lots and furniture for one area (coordinates rounded to 0.01).
 
@@ -2176,8 +2348,10 @@ def layout(area_key, elements, context, stats=None):
     "plazas": [[[x, z], ...]], "verges": [[x, z]]}.
     Lots any road comes too close to are dropped as a safety net (block
     edges follow the roads, so this should be rare); their count goes to
-    stats["lotsDroppedByRoads"] when a `stats` dict is passed. Furniture
-    inside lots is dropped too.
+    stats["lotsDroppedByRoads"] when a `stats` dict is passed. Route faces
+    with no block behind them then get a single row (open_frontage();
+    its counts go to stats["openFrontage"]). Furniture inside lots is
+    dropped too.
     """
     context = context or {}
     routes = network(elements, context)
@@ -2190,6 +2364,7 @@ def layout(area_key, elements, context, stats=None):
                 lots.append(lot)
             else:
                 dropped += 1
+    lots.extend(open_frontage(routes, found, lots, elements, area_key, context, roads, stats))
     if stats is not None:
         stats["lotsDroppedByRoads"] = dropped
     fac = facilities(routes, found, elements, context, lots)
