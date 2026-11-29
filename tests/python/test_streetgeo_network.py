@@ -181,6 +181,75 @@ class BlocksTest(unittest.TestCase):
             self.assertLessEqual(block['area'], 900)
             self.assertIn('lane', [e['cls'] for e in block['edges']])
 
+    def test_split_lane_joins_routes(self):
+        ctx = context()
+        elements = [
+            way('tertiary', [(0, 0), (40, 0)]),
+            way('tertiary', [(40, 0), (40, 40)]),
+            way('tertiary', [(40, 40), (0, 40)]),
+            way('tertiary', [(0, 40), (0, 0)]),
+        ]
+        routes = sg.network(elements, ctx)
+        blocks = sg.blocks(routes, ctx)
+        chords = {frozenset((sg._key(e['a']), sg._key(e['b'])))
+                  for b in blocks for e in b['edges'] if e['cls'] == 'lane'}
+        self.assertEqual(len(chords), 1)
+        lanes = [r for r in routes if r['cls'] == 'lane']
+        self.assertEqual(len(lanes), 1)
+        ends = frozenset((sg._key(lanes[0]['points'][0]), sg._key(lanes[0]['points'][-1])))
+        self.assertEqual(ends, next(iter(chords)))
+
+    def test_curved_road_edges_follow_the_road(self):
+        # A main road bending 1 degree at each vertex: every turn is below
+        # COLLINEAR_DEG, but a chord over several vertices drifts off the road.
+        r = 8 / math.radians(1.0)
+        arc = []
+        for k in range(10):
+            phi = math.radians((k - 4.5) * 1.0)
+            arc.append((36 + r * math.sin(phi), -r * (1 - math.cos(phi))))
+        a, b = arc[0], arc[-1]
+        routes = [{'cls': 'main', 'points': arc},
+                  {'cls': 'street', 'points': [b, (b[0], 10)]},
+                  {'cls': 'street', 'points': [(b[0], 10), (a[0], 10)]},
+                  {'cls': 'street', 'points': [(a[0], 10), a]}]
+        found = sg.blocks(routes, context())
+        self.assertEqual(len(found), 1)
+        for e in found[0]['edges']:
+            m = ((e['a'][0] + e['b'][0]) / 2, (e['a'][1] + e['b'][1]) / 2)
+            d = min(sg._seg_dist(m, p, q) for rt in routes for p, q in zip(rt['points'], rt['points'][1:]))
+            self.assertLessEqual(d, 0.2)
+
+    def test_merged_edge_leaves_no_route_inside(self):
+        # A street 3 off a grid line cuts slivers that merge back into blocks.
+        ctx = context()
+        elements = grid_ways('tertiary', [0, 30, 60], 0, 60)
+        elements.append(way('tertiary', [(-10, 33), (70, 33)]))
+        routes = sg.network(elements, ctx)
+        blocks = sg.blocks(routes, ctx)
+        self.assertTrue(blocks)
+        for r in routes:
+            for p, q in zip(r['points'], r['points'][1:]):
+                n = max(1, int(sg._dist(p, q) / 0.5))
+                for k in range(n + 1):
+                    m = sg._lerp(p, q, k / n)
+                    for block in blocks:
+                        if sg._inside(m, block['ring']):
+                            self.assertLess(sg._ring_dist(m, block['ring']), 1e-3, (r['cls'], p, q, m))
+
+    def test_stray_route_across_split_lane_dropped(self):
+        # A dead-end street floats inside a big block and crosses the split lane.
+        routes = [{'cls': 'street', 'points': [(0, 0), (40, 0), (40, 40), (0, 40), (0, 0)]},
+                  {'cls': 'street', 'points': [(10, 10), (30, 30)]}]
+        blocks = sg.blocks(routes, context())
+        self.assertEqual(len(blocks), 2)
+        for r in routes:
+            for p, q in zip(r['points'], r['points'][1:]):
+                for k in range(21):
+                    m = sg._lerp(p, q, k / 20)
+                    for block in blocks:
+                        if sg._inside(m, block['ring']):
+                            self.assertLess(sg._ring_dist(m, block['ring']), 1e-3, (p, q, m))
+
     def test_shore_closes_open_block(self):
         # Land is x < 30 on a 40 x 40 grid; roads run on into the water.
         w = h = 40

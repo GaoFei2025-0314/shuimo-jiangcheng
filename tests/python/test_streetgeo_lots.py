@@ -318,13 +318,21 @@ class FacilitiesTest(unittest.TestCase):
             self.assertGreater(abs(z), sg.CLASS_WIDTH['main'] / 2)
             self.assertLess(abs(z), sg.CLASS_WIDTH['main'] / 2 + 1.5)
             self.assertGreaterEqual(abs(x), 4 - EPS)
+        for run in ([x for x, _ in fac['verges'] if x < 0], [x for x, _ in fac['verges'] if x > 0]):
+            run.sort()
+            self.assertGreaterEqual(len(run), 3)
+            for a, b in zip(run, run[1:]):
+                self.assertGreaterEqual(b - a, 9 - EPS)
+                self.assertLessEqual(b - a, 11 + EPS)
 
 
 class LayoutTest(unittest.TestCase):
     def test_layout_shape(self):
         elements = grid_ways('tertiary', [0, 30, 60], 0, 60)
         elements.append(area({'landuse': 'residential'}, square(30, 30, 40)))
-        out = sg.layout('wuchang', elements, context())
+        stats = {}
+        out = sg.layout('wuchang', elements, context(), stats)
+        self.assertEqual(stats['lotsDroppedByRoads'], 0)
         self.assertEqual(set(out), {'routes', 'lots', 'walls', 'gates', 'lamps', 'plazas', 'verges'})
         self.assertTrue(out['lots'])
         for lot in out['lots']:

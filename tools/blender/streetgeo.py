@@ -65,6 +65,7 @@ BLOCK_MAX = 900.0
 SHORE_REACH = 2.5       # dangling road ends this close to the shore join it
 SHORE_SIMPLIFY = 0.75   # simplification of the staircase land boundary
 COLLINEAR_DEG = 3.0     # consecutive block edges straighter than this merge
+COLLAPSE_DRIFT = 0.2    # ...as long as the merged edge stays this close to the road
 MAX_PASSES = 60
 
 # Grid flag bits (Task 4 capture).
@@ -919,8 +920,14 @@ def _join_shore(graph, shore):
 
 
 def _collapse(points, info):
-    """Drop vertices between straight runs of the same edge class."""
+    """Drop vertices between straight runs of the same edge class.
+
+    A vertex goes only if the turn there is below COLLINEAR_DEG and the merged
+    chord stays within COLLAPSE_DRIFT of every vertex it replaces, so block
+    edges never drift off a gently curving road.
+    """
     pts, inf = list(points), list(info)
+    hidden = [[] for _ in pts]     # hidden[k]: vertices dropped from edge k
     changed = True
     while changed and len(pts) > 3:
         changed = False
@@ -931,11 +938,18 @@ def _collapse(points, info):
             u = _unit(pts[i - 1], pts[i])
             v = _unit(pts[i], pts[(i + 1) % n])
             turn = math.degrees(math.atan2(_cross(u, v), u[0] * v[0] + u[1] * v[1]))
-            if abs(turn) < COLLINEAR_DEG:
-                pts.pop(i)
-                inf.pop(i)
-                changed = True
-                break
+            if abs(turn) >= COLLINEAR_DEG:
+                continue
+            merged = hidden[i - 1] + [pts[i]] + hidden[i]
+            a, b = pts[i - 1], pts[(i + 1) % n]
+            if any(_seg_dist(p, a, b) > COLLAPSE_DRIFT for p in merged):
+                continue
+            hidden[i - 1] = merged
+            pts.pop(i)
+            inf.pop(i)
+            hidden.pop(i)
+            changed = True
+            break
     return pts, inf
 
 
@@ -1177,6 +1191,49 @@ def _drop_enclosed(routes, rings):
     return out
 
 
+def _split_at_graph(routes, graph):
+    """Split route segments wherever they meet a live graph edge.
+
+    Routes are polylines that were never cut at junctions; cutting them where
+    they touch or cross the final graph lets _drop_enclosed see exactly which
+    pieces bound no block (including pruned twins crossing a split lane).
+    """
+    gsegs = [(a, b) for a, b, _, _ in graph.segments()]
+    if not gsegs:
+        return routes
+    index = _SegIndex(gsegs)
+    out = []
+    for r in routes:
+        pts = [tuple(p) for p in r["points"]]
+        new = [pts[0]]
+        for a, b in zip(pts, pts[1:]):
+            ts = set()
+            for j in index.near(min(a[0], b[0]) - 1e-6, min(a[1], b[1]) - 1e-6,
+                                max(a[0], b[0]) + 1e-6, max(a[1], b[1]) + 1e-6):
+                c, d = gsegs[j]
+                for t, _ in _seg_cuts(a, b, c, d):
+                    ts.add(round(t, 12))
+            seg = _dist(a, b)
+            new.extend(_lerp(a, b, t) for t in sorted(ts) if 1e-6 < t * seg < seg - 1e-6)
+            new.append(b)
+        out.append({"cls": r["cls"], "points": _dedupe(new)})
+    return out
+
+
+def _unsplit(routes):
+    """Remove interior vertices that lie exactly on the line through their neighbours."""
+    out = []
+    for r in routes:
+        pts = r["points"]
+        keep = [pts[0]]
+        for k in range(1, len(pts) - 1):
+            if _seg_dist(pts[k], keep[-1], pts[k + 1]) > 1e-7:
+                keep.append(pts[k])
+        keep.append(pts[-1])
+        out.append({"cls": r["cls"], "points": keep})
+    return out
+
+
 def blocks(routes, context):
     """Cut routes (plus hand streets and, with a grid, the shore) into blocks.
 
@@ -1185,8 +1242,9 @@ def blocks(routes, context):
              "area": net area after half road widths are taken off}.
     Edge cls is a road class, "hand" for hand-drawn streets or "shore".
     With a grid, faces touching the grid border and faces bounded only by
-    shore are not blocks. Route pieces left inside a block (isolated loops,
-    merged-away edges, dead ends) are removed from `routes` in place.
+    shore are not blocks. `routes` is updated in place: the lanes added to
+    split big blocks are appended, and route pieces left inside a block
+    (isolated loops, merged-away edges, dead ends) are removed.
     """
     context = context or {}
     grid = context.get("grid")
@@ -1206,6 +1264,7 @@ def blocks(routes, context):
 
     nosplit, tries = set(), defaultdict(int)
     valid = {}
+    split_lanes = []
     for _ in range(MAX_PASSES):
         valid, owner = _valid_faces(graph, grid)
         if _merge_tiny(graph, valid, owner):
@@ -1226,6 +1285,7 @@ def blocks(routes, context):
                 chords.append(chord)
         if not chords:
             break
+        split_lanes.extend(chords)
         lane = CLASS_WIDTH["lane"]
         graph = _planarize(graph.segments() + [(m, h, "lane", lane) for m, h in chords])
         graph.prune()
@@ -1239,7 +1299,8 @@ def blocks(routes, context):
                  for k in range(n)]
         out.append({"ring": list(cpts), "edges": edges, "area": net})
         rings.append((raw, _bbox(raw)))
-    routes[:] = _drop_enclosed(routes, rings)
+    routes.extend({"cls": "lane", "points": [m, h]} for m, h in split_lanes)
+    routes[:] = _unsplit(_drop_enclosed(_split_at_graph(routes, graph), rings))
     out.sort(key=lambda b: (min(p[1] for p in b["ring"]), min(p[0] for p in b["ring"])))
     return out
 
@@ -1327,6 +1388,7 @@ class _Checker:
             self.towers.append((x, z, ax, az, hw, hd, poly, math.hypot(hw, hd)))
         self.guards = [(float(g["x"]), float(g["z"]), float(g["r"]))
                        for g in context.get("guards") or []]
+        self.free = None    # optional ok(x, z) for points, e.g. "not inside a house"
 
     def land(self, x, z):
         f = grid_flags(self.grid, x, z)
@@ -1342,7 +1404,7 @@ class _Checker:
         for gx, gz, r in self.guards:
             if (x - gx) ** 2 + (z - gz) ** 2 < r * r:
                 return False
-        return True
+        return self.free is None or self.free(x, z)
 
     def rect(self, poly, center):
         for p in list(poly) + [center]:
@@ -1787,8 +1849,11 @@ def assign_kinds(lots, block, elements, area_key):
 LAMP_STEP = 8.0         # lamps every 8 along main streets and streets (7-9)
 LAMP_OFFSET = 0.35      # lamps stand this far past the road edge
 JUNCTION_CLEAR = 4.0    # no lamps or verge trees this close to a junction
-VERGE_STEP = 10.0       # verge trees every 10 along main streets (9-11)
-VERGE_LAMP_CLEAR = 1.5  # verge trees keep this far from lamps
+VERGE_STEP = 10.0       # verge trees every 10 along main streets ...
+VERGE_GAP = (9.0, 11.0)  # ... never closer than 9 or farther than 11 within a run
+VERGE_SEARCH = 0.25     # station search step
+VERGE_LAMP_CLEAR = 0.9  # verge trees keep this far from lamps (under half the
+                        # 9-11 window, so a lamp can always be stepped around)
 WALL_ROAD_CLEAR = 0.2   # walls keep this far past the road edge
 GATE_REACH = 6.0        # a wall edge this close to a road edge faces the street
 WALL_MIN = 2.0
@@ -1853,8 +1918,8 @@ def _junctions(routes, roads):
     return out
 
 
-def _stations(points, junctions, step, clear):
-    """Arclength stations at `step`, centred in each run between junctions."""
+def _spans(points, junctions, clear):
+    """Arclength runs between junctions, each shortened by `clear` at both ends."""
     cum = [0.0]
     for a, b in zip(points, points[1:]):
         cum.append(cum[-1] + _dist(a, b))
@@ -1866,15 +1931,57 @@ def _stations(points, junctions, step, clear):
             if _dist(j, q) < 0.05:
                 cuts.add(cum[k] + t * (cum[k + 1] - cum[k]))
     cuts = sorted(cuts)
+    spans = [(s0 + clear, s1 - clear) for s0, s1 in zip(cuts, cuts[1:]) if s1 - s0 >= 2 * clear]
+    return spans, cum
+
+
+def _stations(points, junctions, step, clear):
+    """Arclength stations at `step`, centred in each run between junctions."""
+    spans, cum = _spans(points, junctions, clear)
     out = []
-    for s0, s1 in zip(cuts, cuts[1:]):
-        span = (s1 - clear) - (s0 + clear)
-        if span < 0:
-            continue
+    for lo, hi in spans:
+        span = hi - lo
         n = math.floor(span / step + 1e-9) + 1
-        start = s0 + clear + (span - step * (n - 1)) / 2
+        start = lo + (span - step * (n - 1)) / 2
         out.extend(start + step * m for m in range(n))
     return out, cum
+
+
+def _verge_chain(lo, hi, fits):
+    """Stations in [lo, hi] spaced VERGE_GAP apart where fits(s, m) allows.
+
+    Each next station is searched within VERGE_GAP of the last one (nearest
+    VERGE_STEP first), so a lamp in the way only nudges the tree. Where no
+    station fits, the chain restarts past the obstacle.
+    """
+    out = []
+    step = VERGE_SEARCH
+    s = lo
+    while s <= hi + 1e-9:          # first station of a chain
+        if fits(s, len(out)):
+            out.append(s)
+            break
+        s += step
+    while out:
+        last = out[-1]
+        cands = []
+        k = 0
+        while last + VERGE_GAP[0] + k * step <= min(hi, last + VERGE_GAP[1]) + 1e-9:
+            cands.append(last + VERGE_GAP[0] + k * step)
+            k += 1
+        if not cands:
+            break
+        cands.sort(key=lambda c: abs(c - last - VERGE_STEP))
+        hit = next((c for c in cands if fits(c, len(out))), None)
+        if hit is None:
+            s = last + VERGE_GAP[1] + step
+            while s <= hi + 1e-9 and not fits(s, len(out)):
+                s += step
+            if s > hi + 1e-9:
+                break
+            hit = s
+        out.append(hit)
+    return out
 
 
 def _at(points, cum, s):
@@ -1915,18 +2022,22 @@ def _lamps_and_verges(routes, roads, check):
                 mine.append(p)
         if r["cls"] != "main":
             continue
-        stations, cum = _stations(pts, junctions, VERGE_STEP, JUNCTION_CLEAR)
-        for m, s in enumerate(stations):
+        spans, cum = _spans(pts, junctions, JUNCTION_CLEAR)
+
+        def verge_at(s, m):
+            c, u = _at(pts, cum, s)
+            n = (-u[1], u[0])
             side = 1 if m % 2 == 0 else -1
-            for shift in (0.0, 2.0, -2.0):
-                c, u = _at(pts, cum, min(cum[-1], max(0.0, s + shift)))
-                n = (-u[1], u[0])
-                p = (c[0] + n[0] * side * off, c[1] + n[1] * side * off)
-                if (check.point(*p) and roads.clear(p, LAMP_OFFSET - 0.05)
-                        and _far_from(p, junctions, JUNCTION_CLEAR)
-                        and _far_from(p, mine, VERGE_LAMP_CLEAR)):
-                    verges.append(p)
-                    break
+            return (c[0] + n[0] * side * off, c[1] + n[1] * side * off)
+
+        def fits(s, m):
+            p = verge_at(s, m)
+            return (check.point(*p) and roads.clear(p, LAMP_OFFSET - 0.05)
+                    and _far_from(p, junctions, JUNCTION_CLEAR)
+                    and _far_from(p, mine, VERGE_LAMP_CLEAR))
+
+        for lo, hi in spans:
+            verges.extend(verge_at(s, m) for m, s in enumerate(_verge_chain(lo, hi, fits)))
     return lamps, verges
 
 
@@ -1966,7 +2077,7 @@ def _walls_and_gates(compounds, roads, check):
     return walls, gates
 
 
-def facilities(routes, blocks, elements, context):
+def facilities(routes, blocks, elements, context, lots=None):
     """Street furniture for one area.
 
     walls: compound boundaries (school, hospital, university, place of
@@ -1975,14 +2086,19 @@ def facilities(routes, blocks, elements, context):
     and streets every LAMP_STEP; verges: tree points along main streets every
     VERGE_STEP, alternating sides; plazas: squares and pedestrian areas.
     Everything passes the grid, tower and guard checks and keeps
-    JUNCTION_CLEAR from junctions. `blocks` is accepted for symmetry with the
-    other steps; furniture is placed from routes and elements alone.
+    JUNCTION_CLEAR from junctions. With `lots`, nothing stands inside a house
+    (grown by 0.1); verge trees then step around houses like around lamps.
+    `blocks` is accepted for symmetry with the other steps; furniture is
+    placed from routes and elements alone.
     """
     check = _Checker(context)
+    if lots:
+        check.free = _clear_of_lots(lots)
     feat = _features(elements)
     roads = _Roads(routes, context)
     lamps, verges = _lamps_and_verges(routes, roads, check)
     walls, gates = _walls_and_gates(feat["compounds"], roads, check)
+    check.free = None   # squares carry no houses; a house edge may brush one
     plazas = []
     for ring in feat["plazas"]:
         if all(check.point(*p) for p in ring) and check.point(*_centroid(ring)):
@@ -2018,30 +2134,6 @@ def _clear_of_lots(lots, grow=0.1):
 
 
 LOT_ROAD_CLEAR = 0.15   # any road keeps this far past its edge from a house (web tight rule)
-EDGE_MATCH = 0.3        # a block edge this close to a route is already drawn
-
-
-def _missing_edges(found, routes, context):
-    """Routes for block edges no route draws (the lanes blocks() adds to split big blocks)."""
-    roads = _Roads(routes, context)
-    out, seen = [], set()
-    for b in found:
-        for e in b["edges"]:
-            if e["cls"] not in CLASS_WIDTH:
-                continue
-            a, c = tuple(e["a"]), tuple(e["b"])
-            key = tuple(sorted((_key(a), _key(c))))
-            if key in seen:
-                continue
-            m = _mid(a, c)
-            near = roads.nearest(m, 2 * EDGE_MATCH + 3.0)
-            if near is not None and near[0] + e["width"] / 2 <= EDGE_MATCH:
-                continue
-            seen.add(key)
-            out.append({"cls": e["cls"], "points": [a, c]})
-    return out
-
-
 def _lot_clear(lot, roads):
     """False if any road (not only the block's own edges) comes too close to the lot."""
     poly = _lot_rect(lot)
@@ -2053,33 +2145,32 @@ def _lot_clear(lot, roads):
     return True
 
 
-def layout(area_key, elements, context):
+def layout(area_key, elements, context, stats=None):
     """Routes, lots and furniture for one area (coordinates rounded to 0.01).
 
     Returns {"routes": [{"cls", "points"}], "lots": [[kind, x, z, yaw, scale, height]],
     "walls": [[[x, z], ...]], "gates": [[x, z, yaw]], "lamps": [[x, z, yaw]],
     "plazas": [[[x, z], ...]], "verges": [[x, z]]}.
-    Block edges no route draws (lanes that split big blocks) are added to the
-    routes; lots any road crosses, and furniture inside lots, are dropped.
+    Lots any road comes too close to are dropped as a safety net (block
+    edges follow the roads, so this should be rare); their count goes to
+    stats["lotsDroppedByRoads"] when a `stats` dict is passed. Furniture
+    inside lots is dropped too.
     """
     context = context or {}
     routes = network(elements, context)
     found = blocks(routes, context)
-    routes.extend(_missing_edges(found, routes, context))
     roads = _Roads(routes, context)
-    lots = []
+    lots, dropped = [], 0
     for b in found:
         for lot in assign_kinds(frontage_lots(b, context), b, elements, area_key):
             if _lot_clear(lot, roads):
                 lots.append(lot)
-    fac = facilities(routes, found, elements, context)
-    free = _clear_of_lots(lots)
-    walls = []
-    for wall in fac["walls"]:
-        walls.extend(run for run in _clip(wall, free) if _length(run) >= WALL_MIN)
-    gates = [g for g in fac["gates"] if free(g[0], g[1])]
-    lamps = [l for l in fac["lamps"] if free(l[0], l[1])]
-    verges = [v for v in fac["verges"] if free(v[0], v[1])]
+            else:
+                dropped += 1
+    if stats is not None:
+        stats["lotsDroppedByRoads"] = dropped
+    fac = facilities(routes, found, elements, context, lots)
+    walls, gates, lamps, verges = fac["walls"], fac["gates"], fac["lamps"], fac["verges"]
 
     def r2(v):
         return round(v + 0.0, 2) + 0.0
