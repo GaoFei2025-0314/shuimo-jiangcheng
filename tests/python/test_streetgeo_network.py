@@ -1,0 +1,199 @@
+import base64
+import importlib.util
+import math
+import unittest
+from pathlib import Path
+
+MODULE_PATH = Path(__file__).resolve().parents[2] / 'tools' / 'blender' / 'streetgeo.py'
+
+
+def load_module():
+    spec = importlib.util.spec_from_file_location('streetgeo', MODULE_PATH)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+sg = load_module()
+
+
+def context(**extra):
+    ctx = {'grid': None, 'handStreets': [], 'towers': [], 'guards': []}
+    ctx.update(extra)
+    return ctx
+
+
+def way(highway, points, name=None):
+    """Build an Overpass way from map-unit (x, z) points."""
+    tags = {'highway': highway}
+    if name:
+        tags['name'] = name
+    geometry = []
+    for x, z in points:
+        lon = x * sg.MPU / sg.M_LON + sg.O[0]
+        lat = sg.O[1] - z * sg.MPU / sg.M_LAT
+        geometry.append({'lat': lat, 'lon': lon})
+    return {'type': 'way', 'id': len(points), 'tags': tags, 'geometry': geometry}
+
+
+def grid_ways(highway, coords, lo, hi):
+    ways = []
+    for c in coords:
+        ways.append(way(highway, [(lo, c), (hi, c)]))
+        ways.append(way(highway, [(c, lo), (c, hi)]))
+    return ways
+
+
+def centroid(ring):
+    return (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
+
+
+class NetworkTest(unittest.TestCase):
+    def test_project_matches_web(self):
+        x, z = sg.project(114.29694, 30.54694)
+        self.assertAlmostEqual(x, 0, places=9)
+        self.assertAlmostEqual(z, 0, places=9)
+        # 0.01 deg of longitude; src/01-core.js geo() gives 73.744 here
+        # (the brief's 73.17 does not follow from its own constants).
+        x, z = sg.project(114.30694, 30.54694)
+        self.assertLess(abs(x - 73.744), 0.01)
+        self.assertAlmostEqual(z, 0, places=9)
+
+    def test_classify(self):
+        self.assertEqual(sg.classify({'highway': 'primary'}), 'main')
+        self.assertEqual(sg.classify({'highway': 'secondary'}), 'main')
+        self.assertEqual(sg.classify({'highway': 'tertiary'}), 'street')
+        self.assertEqual(sg.classify({'highway': 'living_street'}), 'lane')
+        self.assertEqual(sg.classify({'highway': 'pedestrian'}), 'walk')
+        self.assertIsNone(sg.classify({'highway': 'service'}))
+        self.assertIsNone(sg.classify({'highway': 'footway'}))
+
+    def test_dual_carriageway_merges(self):
+        elements = [
+            way('primary', [(0, 0), (60, 0)], name='Zhongshan Avenue'),
+            way('primary', [(60, 2), (0, 2)], name='Zhongshan Avenue'),
+        ]
+        routes = sg.network(elements, context())
+        self.assertEqual(len(routes), 1)
+        self.assertEqual(routes[0]['cls'], 'main')
+        for x, z in routes[0]['points']:
+            self.assertLess(abs(z - 1.0), 0.1)
+
+    def test_junction_snap(self):
+        elements = [
+            way('tertiary', [(0, 0), (20, 0)]),
+            way('tertiary', [(21, 0), (21, 20)]),
+        ]
+        routes = sg.network(elements, context())
+        self.assertEqual(len(routes), 2)
+        ends_a = {routes[0]['points'][0], routes[0]['points'][-1]}
+        ends_b = {routes[1]['points'][0], routes[1]['points'][-1]}
+        self.assertEqual(len(ends_a & ends_b), 1)
+
+    def test_dangling_lane_dropped(self):
+        elements = [
+            way('tertiary', [(0, 0), (0, 40)]),
+            way('tertiary', [(30, 0), (30, 40)]),
+            way('living_street', [(0, 10), (30, 10)]),
+            way('living_street', [(0, 25), (15, 25)]),
+        ]
+        routes = sg.network(elements, context())
+        lanes = [r for r in routes if r['cls'] == 'lane']
+        self.assertEqual(len(lanes), 1)
+        for x, z in lanes[0]['points']:
+            self.assertAlmostEqual(z, 10, places=6)
+
+    def test_hand_street_wins(self):
+        hand = [{'a': [-50, 0], 'b': [50, 0], 'width': 3.0, 'group': 'hand'}]
+        d = (math.cos(math.radians(10)), math.sin(math.radians(10)))
+        near = [(-10 * d[0], 3 - 10 * d[1]), (10 * d[0], 3 + 10 * d[1])]
+        elements = [
+            way('tertiary', near),
+            way('tertiary', [(-20, 40), (20, 40)]),
+        ]
+        routes = sg.network(elements, context(handStreets=hand))
+        self.assertEqual(len(routes), 1)
+        for x, z in routes[0]['points']:
+            self.assertAlmostEqual(z, 40, places=6)
+
+
+class BlocksTest(unittest.TestCase):
+    def test_grid_square_makes_four_blocks(self):
+        ctx = context()
+        routes = sg.network(grid_ways('tertiary', [0, 30, 60], 0, 60), ctx)
+        blocks = sg.blocks(routes, ctx)
+        self.assertEqual(len(blocks), 4)
+        half = sg.CLASS_WIDTH['street'] / 2
+        expected = (30 - 2 * half) ** 2
+        for block in blocks:
+            self.assertLess(abs(block['area'] - expected) / expected, 0.05)
+            self.assertEqual(len(block['edges']), 4)
+            self.assertEqual(len(block['ring']), 4)
+            for edge in block['edges']:
+                self.assertEqual(edge['cls'], 'street')
+
+    def test_tiny_loop_merges_into_neighbour(self):
+        ctx = context()
+        elements = grid_ways('tertiary', [0, 30, 60], 0, 60)
+        # An isolated 6 x 6 loop inside the first block.
+        elements.append(way('tertiary', [(10, 10), (16, 10), (16, 16), (10, 16), (10, 10)]))
+        # A 6 x 6 corner cut off another block by two short streets.
+        elements.append(way('tertiary', [(36, 30), (36, 36), (30, 36)]))
+        blocks = sg.blocks(sg.network(elements, ctx), ctx)
+        self.assertEqual(len(blocks), 4)
+        for block in blocks:
+            self.assertGreaterEqual(block['area'], 60)
+
+    def test_large_block_split(self):
+        ctx = context()
+        elements = [
+            way('tertiary', [(0, 0), (40, 0)]),
+            way('tertiary', [(40, 0), (40, 40)]),
+            way('tertiary', [(40, 40), (0, 40)]),
+            way('tertiary', [(0, 40), (0, 0)]),
+        ]
+        blocks = sg.blocks(sg.network(elements, ctx), ctx)
+        self.assertEqual(len(blocks), 2)
+        for block in blocks:
+            self.assertLessEqual(block['area'], 900)
+            self.assertIn('lane', [e['cls'] for e in block['edges']])
+
+    def test_shore_closes_open_block(self):
+        # Land is x < 30 on a 40 x 40 grid; roads run on into the water.
+        w = h = 40
+        flags = bytearray(w * h)
+        for iz in range(h):
+            for ix in range(30):
+                flags[iz * w + ix] = 1
+        grid = {'x0': 0, 'z0': 0, 'w': w, 'h': h, 'cell': 1,
+                'flags': base64.b64encode(bytes(flags)).decode('ascii')}
+        self.assertEqual(sg.grid_flags(grid, 10.5, 3.5), 1)
+        self.assertEqual(sg.grid_flags(grid, 35.5, 3.5), 0)
+        self.assertEqual(sg.grid_flags(grid, -1, 3.5), 0)
+        self.assertEqual(sg.grid_flags(None, 1e6, -1e6), 1)
+
+        ctx = context(grid=grid)
+        elements = [
+            way('tertiary', [(5, 0), (5, 40)]),
+            way('tertiary', [(0, 5), (38, 5)]),
+            way('tertiary', [(0, 35), (38, 35)]),
+        ]
+        routes = sg.network(elements, ctx)
+        for r in routes:
+            for x, z in r['points']:
+                self.assertLessEqual(x, 30.01)
+        blocks = sg.blocks(routes, ctx)
+        middle = [b for b in blocks if 15 < centroid(b['ring'])[0] < 20
+                  and 15 < centroid(b['ring'])[1] < 25]
+        self.assertEqual(len(middle), 1)
+        shore = [e for e in middle[0]['edges'] if e['cls'] == 'shore']
+        self.assertTrue(shore)
+        for e in shore:
+            self.assertLess(abs(e['a'][0] - 30), 0.5)
+            self.assertLess(abs(e['b'][0] - 30), 0.5)
+        for b in blocks:
+            self.assertLess(centroid(b['ring'])[0], 30)
+
+
+if __name__ == '__main__':
+    unittest.main()
