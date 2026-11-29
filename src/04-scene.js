@@ -3092,10 +3092,11 @@
     };
     const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
       .map(g => { g.updateMatrixWorld(true); return new THREE.Box3().setFromObject(g).expandByScalar(2.2); });
-    // 核心区遮罩只裁 district() 的网格屋舍；步行保护圈以 walk 镜头和手工贴合屋位为圆心。
+    // 核心区遮罩只裁 district() 中被新布局占用的网格屋舍；步行保护圈以 walk 镜头和手工贴合屋位为圆心。
     cityGround.landmarkBoxes = landmarks;
     cityGround.coreGuards = coreGuards(CORE_WALK_POINTS, Object.values(fittedRoofs).flat());
     cityGround.coreMasked = 0;
+    cityGround.coreClaimedLots = [];
     cityGround.districtLots = [];
     cityGround.coreLots = [];
     cityGround.coreRouteEnds = [];
@@ -3165,14 +3166,15 @@
       const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
       if (length < .15) return;
       const steps = Math.ceil(length / 2), sideX = -dz / length, sideZ = dx / length;
-      // Old grid streets never pave the masked part of a core box; the OSM streets take it over.
-      // A street that reaches into a walk guard is kept whole, so the walk views stay as they were.
+      // Old grid streets give way only where the OSM layout lays a road or a house nearby; in the
+      // rest of a core box they pave as before. A street that reaches into a walk guard is kept
+      // whole, so the walk views stay as they were.
       const maskSteps = Math.ceil(length / .5);
       let masked = false, guarded = false;
       for (let i = 0; i <= maskSteps; i++) {
         const px = a.x + dx * i / maskSteps, pz = a.z + dz * i / maskSteps;
         if (inGuard(cityGround.coreGuards, px, pz)) guarded = true;
-        else if (coreAreaAt(px, pz)) masked = true;
+        else if (coreAreaAt(px, pz) && corePointClaimed(px, pz, width)) masked = true;
       }
       if (masked && !guarded) return;
       for (let i = 0; i <= steps; i++) {
@@ -3267,8 +3269,10 @@
     let lotSource = 'hand';
     function buildLot(kind, {x, z}, yaw, scale, height, {tight = false, maskCore = false} = {}) {
       ghostPlaced = false;
-      if (maskCore && coreMaskedAt(cityGround.coreGuards, x, z)) {
+      if (maskCore && coreClaimedAt(cityGround.coreGuards,
+        { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw: halfWidth * scale, hd: halfDepth * scale })) {
         cityGround.coreMasked++;
+        cityGround.coreClaimedLots.push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), scale });
         if (!lotClear(x, z, yaw, scale)) return false;
         const key = Math.floor(x / cellSize) + ',' + Math.floor(z / cellSize);
         if (!ghosts.has(key)) ghosts.set(key, []);
@@ -3389,9 +3393,9 @@
           }
         }
       }
-      // A street with both ends in the masked part of a core box gives way to the OSM streets.
+      // A street with both ends on claimed core ground gives way to the OSM streets.
       const plan = (a, b, width) => {
-        if (!(coreMaskedAt(cityGround.coreGuards, a.x, a.z) && coreMaskedAt(cityGround.coreGuards, b.x, b.z)))
+        if (!(corePointClaimedAt(cityGround.coreGuards, a.x, a.z, width) && corePointClaimedAt(cityGround.coreGuards, b.x, b.z, width)))
           plannedStreets.push([a, b, width]);
       };
       for (const block of blocks.values()) {
@@ -3431,7 +3435,10 @@
       }
     }
 
+    // The paving tiles the last districtRoute call added, so a core road piece can be taken back.
+    let lastPaving = null;
     function districtRoute({ name, group, points, width, widthAt, planted = false, riverfront = false, material = 'Path', terrace = false, earthy = false, connect = false, gradeStart = null, entryHeight = null, plain = false, surfaceLift = 0, junctionLift = 0, edged = false }) {
+      lastPaving = null;
       const vertices = [], indices = [], onSurface = [];
       const rows = [];
       for (let i = 0; i < points.length-1; i++) {
@@ -3508,7 +3515,9 @@
       }
       const key = group+' / '+material+(earthy ? ' / soil' : '')+(edged ? ' / edged' : '');
       if (!districtPaving.has(key)) districtPaving.set(key, { name, group, material, earthy, riverfront, edged, tiles: new Acc() });
-      districtPaving.get(key).tiles.push(geometry);
+      const { tiles } = districtPaving.get(key);
+      tiles.push(geometry);
+      lastPaving = { tiles, geometry: tiles.l.at(-1) };
       return worldPoints;
     }
     buildDistrictRoutes(districtRoute, buildLot, reservePath);
@@ -3614,8 +3623,19 @@
           return 'house (' + p.source + ' ' + p.kind + ')';
       return 'path';
     }
+    // Take back drawn core road pieces: their paving and every path they reserved.
+    function unroute(pieces) {
+      const paths = new Set(pieces.flatMap(piece => piece.paths)), tiles = new Set(pieces.map(piece => piece.paving?.geometry));
+      const keep = cityGround.streets.filter(path => !paths.has(path));
+      cityGround.streets.length = 0;
+      cityGround.streets.push(...keep);
+      for (const [key, list] of protectedPaths)
+        if (list.some(path => paths.has(path))) protectedPaths.set(key, list.filter(path => !paths.has(path)));
+      for (const { tiles: acc } of districtPaving.values()) acc.l = acc.l.filter(geometry => !tiles.has(geometry));
+    }
+    const houseCentres = () => Object.values(lots).flat().map(({ elements: e }) => ({ x: e[12], z: e[14] }));
     lotSource = 'core';
-    buildCoreStreets({ route: districtRoute, lot: buildLot, occupied, roadAt, approachHalfWidth,
+    buildCoreStreets({ route: districtRoute, unroute, lastPaving: () => lastPaving, houseCentres, lot: buildLot, occupied, roadAt, approachHalfWidth,
       guards: cityGround.coreGuards, streets: cityGround.streets, landmarkAt, explain: lotRejection });
     cityGround.occupied = (x, z, radius) => occupied(x, z, radius);
     Object.assign(cityGround, { tightClear, rectsOverlap, rectToSegment });

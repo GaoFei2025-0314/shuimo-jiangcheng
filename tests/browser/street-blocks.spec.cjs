@@ -34,32 +34,129 @@ test('fitted walk houses keep their places', async ({ page }) => {
   expect(counts).toEqual(FITTED.map(() => 1));
 });
 
-test('core boxes are cleared of grid districts outside the walk guards', async ({ page }) => {
+// A grid lot or grid street is "claimed" when the baked core layout (STREETS) puts a house or road
+// next to it: a lot rectangle overlapping a STREETS lot grown by 1.0 or coming within w/2 + .3 of
+// a STREETS route; a street sample within w/2 + route w/2 + .3 of a route or 1.0 of a STREETS lot.
+const CLAIM_SETUP = `
+  const { cityGround, coreAreaAt, inGuard, STREETS } = window.__dbg;
+  const WIDTH = { main: 3.3, street: 2.4, lane: 1.5, walk: 1.8 };
+  const claimLots = [], claimRoutes = [];
+  for (const layout of Object.values(STREETS)) {
+    if (!layout) continue;
+    for (const [, x, z, yaw, scale] of layout.lots)
+      claimLots.push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw: 5.25 * scale, hd: 3.95 * scale });
+    for (const { cls, points } of layout.routes)
+      for (let i = 0; i < points.length - 1; i++)
+        claimRoutes.push({ a: { x: points[i][0], z: points[i][1] }, b: { x: points[i + 1][0], z: points[i + 1][1] }, width: WIDTH[cls] });
+  }
+  const toSegment = (px, pz, a, b) => {
+    const dx = b.x - a.x, dz = b.z - a.z;
+    const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1)));
+    return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
+  };
+  const toRect = (px, pz, r) => {
+    const dx = px - r.x, dz = pz - r.z;
+    return Math.hypot(Math.max(0, Math.abs(r.c * dx - r.s * dz) - r.hw), Math.max(0, Math.abs(r.s * dx + r.c * dz) - r.hd));
+  };
+  const lotClaimed = rect => claimLots.some(o => Math.hypot(o.x - rect.x, o.z - rect.z) < 30 &&
+      cityGround.rectsOverlap(rect, { ...o, hw: o.hw + 1, hd: o.hd + 1 })) ||
+    claimRoutes.some(r => Math.min(Math.hypot(r.a.x - rect.x, r.a.z - rect.z), Math.hypot(r.b.x - rect.x, r.b.z - rect.z)) <
+        Math.hypot(r.b.x - r.a.x, r.b.z - r.a.z) + 30 && cityGround.rectToSegment(rect, r.a, r.b) < r.width / 2 + .3);
+  const pointClaimed = (x, z, width) => claimLots.some(o => toRect(x, z, o) <= 1) ||
+    claimRoutes.some(r => toSegment(x, z, r.a, r.b) < width / 2 + r.width / 2 + .3);
+`;
+
+test('claimed core ground is cleared of grid districts outside the walk guards', async ({ page }) => {
   await debugReady(page);
-  const result = await page.evaluate(() => {
-    const { cityGround, coreAreaAt, inGuard } = window.__dbg;
-    const stray = cityGround.districtLots.filter(({x, z}) => coreAreaAt(x, z) && !inGuard(cityGround.coreGuards, x, z));
-    // Old grid streets ({a, b, width} with no group or name) may not cross the masked part of a
-    // core box, unless they also reach into a walk guard: those stay exactly as in the base build.
-    const maskedStreets = cityGround.streets.filter(street => {
-      const {group, a, b} = street;
-      if (group || 'name' in street) return false;
-      const length = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.ceil(length / .5);
-      let masked = false, guarded = false;
-      for (let i = 0; i <= steps; i++) {
-        const x = a.x + (b.x - a.x) * i / steps, z = a.z + (b.z - a.z) * i / steps;
-        if (inGuard(cityGround.coreGuards, x, z)) guarded = true;
-        else if (coreAreaAt(x, z)) masked = true;
-      }
-      return masked && !guarded;
-    });
-    return { stray: stray.length, masked: cityGround.coreMasked, lots: cityGround.districtLots.length,
-      maskedStreets: maskedStreets.map(({a, b}) => [a.x, a.z, b.x, b.z]) };
-  });
-  expect(result.stray).toBe(0);
-  expect(result.maskedStreets).toEqual([]);
-  expect(result.masked).toBeGreaterThan(50);
+  const result = await page.evaluate(`(() => {${CLAIM_SETUP}
+      const inside = cityGround.districtLots.filter(({x, z}) => coreAreaAt(x, z) && !inGuard(cityGround.coreGuards, x, z));
+      const stray = inside.filter(({x, z, c, s, scale}) => lotClaimed({ x, z, c, s, hw: 5.25 * scale, hd: 3.95 * scale }));
+      // Old grid streets ({a, b, width} with no group or name) may not pave claimed core ground,
+      // unless they also reach into a walk guard: those stay exactly as in the base build.
+      const claimedStreets = cityGround.streets.filter(street => {
+        const {group, a, b, width} = street;
+        if (group || 'name' in street) return false;
+        const length = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.ceil(length / .5);
+        let claimed = false, guarded = false;
+        for (let i = 0; i <= steps; i++) {
+          const x = a.x + (b.x - a.x) * i / steps, z = a.z + (b.z - a.z) * i / steps;
+          if (inGuard(cityGround.coreGuards, x, z)) guarded = true;
+          else if (coreAreaAt(x, z) && pointClaimed(x, z, width)) claimed = true;
+        }
+        return claimed && !guarded;
+      });
+      return { stray: stray.map(({x, z}) => [x, z]), kept: inside.length, masked: cityGround.coreMasked,
+        lots: cityGround.districtLots.length, claimedStreets: claimedStreets.map(({a, b}) => [a.x, a.z, b.x, b.z]) };
+  })()`);
+  expect(result.stray).toEqual([]);
+  expect(result.claimedStreets).toEqual([]);
+  expect(result.masked).toBeGreaterThan(0);
+  // Old houses stay where the new layout leaves the ground empty.
+  expect(result.kept).toBeGreaterThan(0);
   expect(result.lots).toBeGreaterThan(100);
+});
+
+// Houses (any City / instance) by centre, every authored instance once.
+const HOUSE_CENTRES = `
+  const houses = [], seenVariants = new Set();
+  for (const node of window.__dbg.scene.children) {
+    if (!node.isInstancedMesh || !node.name.startsWith('City / ')) continue;
+    const variant = node.userData.cityVariant;
+    if (seenVariants.has(variant)) continue;
+    seenVariants.add(variant);
+    const m = node.userData.authoredMatrices ?? node.instanceMatrix.array;
+    const count = node.userData.authoredMatrices ? m.length / 16 : node.count;
+    for (let i = 0; i < count; i++) houses.push({ x: m[i*16+12], z: m[i*16+14] });
+  }
+`;
+
+// Known gap (Task 9): the brief's claim rule masks the grid lots here because STREETS main and
+// street routes run straight through them (rect-to-centreline distance 0), and the bake places no
+// core lots on this ground. The window holds 4 houses (3 at 46939f7). Kept as an expected failure
+// until the controller rules on the claim rule or the window; it errors once it starts passing.
+test('the Wuchang riverside under the tower keeps its houses', async ({ page }) => {
+  test.fail();
+  await debugReady(page);
+  // The repeat-tower-lanes foreground: camera (25, 86) looking at (-13, 45).
+  const count = await page.evaluate(`(() => {${HOUSE_CENTRES}
+    const { cityGround, inGuard } = window.__dbg;
+    return houses.filter(({x, z}) => x >= -60 && x <= 10 && z >= 40 && z <= 110 && !inGuard(cityGround.coreGuards, x, z)).length;
+  })()`);
+  expect(count).toBeGreaterThanOrEqual(6);
+});
+
+test('short core roads always have a house nearby', async ({ page }) => {
+  await debugReady(page);
+  const result = await page.evaluate(`(() => {${HOUSE_CENTRES}
+    const { cityGround } = window.__dbg;
+    const toSegment = (px, pz, a, b) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
+    };
+    // Each drawn core road piece: its coreRoutes segments share a piece id. Connectors are pieces too.
+    const pieces = new Map(), unnumbered = cityGround.coreRoutes.filter(r => !Number.isInteger(r.piece)).length;
+    for (const r of cityGround.coreRoutes) {
+      if (!pieces.has(r.piece)) pieces.set(r.piece, { width: r.width, segments: [] });
+      pieces.get(r.piece).segments.push(r);
+    }
+    for (const c of cityGround.coreConnectors) {
+      const segments = cityGround.streets.filter(s => s.name === c.name && [s.a, s.b].every(p => toSegment(p.x, p.z, c.from, c.to) < .05));
+      if (segments.length) pieces.set('connector ' + c.name, { width: segments[0].width, segments });
+    }
+    const bare = [];
+    for (const [id, { width, segments }] of pieces) {
+      const length = segments.reduce((sum, { a, b }) => sum + Math.hypot(b.x - a.x, b.z - a.z), 0);
+      if (length >= 15) continue;
+      const reach = width / 2 + 7;
+      if (!houses.some(h => segments.some(({ a, b }) => toSegment(h.x, h.z, a, b) < reach)))
+        bare.push([String(id), +segments[0].a.x.toFixed(1), +segments[0].a.z.toFixed(1), +length.toFixed(1)]);
+    }
+    return { unnumbered, pieces: pieces.size, bare };
+  })()`);
+  expect(result.unnumbered).toBe(0);
+  expect(result.pieces).toBeGreaterThan(20);
+  expect(result.bare).toEqual([]);
 });
 
 test('guards cover every walk view', async ({ page }) => {

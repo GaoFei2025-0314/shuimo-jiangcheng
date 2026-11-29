@@ -77,9 +77,72 @@
     return best;
   }
 
+  /* ═════════ 核心区街块：新布局占用的地面 ═════════ */
+  // 旧网格屋舍和旧街只在新布局（STREETS）落屋或铺路的地方让位，其余空地照旧保留（用户决定 2026-11-29）。
+  // 屋：矩形与任一 STREETS 屋（外扩 1.0）相交，或离 STREETS 路中线不到 半路宽 + .3。
+  // 路点：离 STREETS 路中线不到 两半路宽 + .3，或离 STREETS 屋矩形 1.0 以内。
+  const CORE_ROUTE_WIDTH = { main: 3.3, street: 2.4, lane: 1.5, walk: 1.8 };
+  const CORE_CLAIM = (() => {
+    const CELL = 16, lots = new Map(), routes = new Map();
+    const add = (index, item, x0, z0, x1, z1) => {
+      for (let i = Math.floor(x0 / CELL); i <= Math.floor(x1 / CELL); i++)
+        for (let j = Math.floor(z0 / CELL); j <= Math.floor(z1 / CELL); j++) {
+          const key = i + ',' + j;
+          if (!index.has(key)) index.set(key, []);
+          index.get(key).push(item);
+        }
+    };
+    for (const layout of Object.values(STREETS)) {
+      if (!layout) continue;
+      for (const [, x, z, yaw, scale] of layout.lots) {
+        const rect = { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw: 5.25 * scale, hd: 3.95 * scale };
+        const r = Math.hypot(rect.hw, rect.hd) + 1;
+        add(lots, rect, x - r, z - r, x + r, z + r);
+      }
+      for (const { cls, points } of layout.routes) {
+        const width = CORE_ROUTE_WIDTH[cls], r = width / 2 + .3;
+        for (let i = 0; i < points.length - 1; i++) {
+          const [ax, az] = points[i], [bx, bz] = points[i + 1];
+          add(routes, { a: { x: ax, z: az }, b: { x: bx, z: bz }, width },
+            Math.min(ax, bx) - r, Math.min(az, bz) - r, Math.max(ax, bx) + r, Math.max(az, bz) + r);
+        }
+      }
+    }
+    // Every indexed item whose cell lies within `reach` of (x, z), once.
+    const near = (index, x, z, reach) => {
+      const found = new Set();
+      for (let i = Math.floor((x - reach) / CELL); i <= Math.floor((x + reach) / CELL); i++)
+        for (let j = Math.floor((z - reach) / CELL); j <= Math.floor((z + reach) / CELL); j++)
+          for (const item of index.get(i + ',' + j) ?? []) found.add(item);
+      return found;
+    };
+    return { lots, routes, near };
+  })();
+  function coreLotClaimed(rect) {
+    const reach = Math.hypot(rect.hw, rect.hd);
+    for (const o of CORE_CLAIM.near(CORE_CLAIM.lots, rect.x, rect.z, reach))
+      if (rectsOverlap(rect, { ...o, hw: o.hw + 1, hd: o.hd + 1 })) return true;
+    for (const r of CORE_CLAIM.near(CORE_CLAIM.routes, rect.x, rect.z, reach))
+      if (rectToSegment(rect, r.a, r.b) < r.width / 2 + .3) return true;
+    return false;
+  }
+  function corePointClaimed(x, z, width) {
+    const point = { x, z, c: 1, s: 0, hw: 0, hd: 0 };
+    for (const o of CORE_CLAIM.near(CORE_CLAIM.lots, x, z, 0)) {
+      const dx = x - o.x, dz = z - o.z;
+      if (Math.hypot(Math.max(0, Math.abs(o.c * dx - o.s * dz) - o.hw), Math.max(0, Math.abs(o.s * dx + o.c * dz) - o.hd)) <= 1) return true;
+    }
+    for (const r of CORE_CLAIM.near(CORE_CLAIM.routes, x, z, width / 2))
+      if (rectToSegment(point, r.a, r.b) < width / 2 + r.width / 2 + .3) return true;
+    return false;
+  }
+  // A grid lot is masked only inside a core box, outside the guards, on claimed ground.
+  const coreClaimedAt = (guards, rect) => coreMaskedAt(guards, rect.x, rect.z) && coreLotClaimed(rect);
+  // A grid street point gives way on the same terms (pavedLine and plan()).
+  const corePointClaimedAt = (guards, x, z, width) => coreMaskedAt(guards, x, z) && corePointClaimed(x, z, width);
+
   /* ═════════ 核心区街块：落位道路、沿街屋舍与行道树 ═════════ */
   const CORE_NAMES = { hankou: '汉口', wuchang: '武昌', hanyang: '汉阳' };
-  const CORE_ROUTE_WIDTH = { main: 3.3, street: 2.4, lane: 1.5, walk: 1.8 };
   const CORE_ROUTE_STYLE = {
     main: { label: '干道', plain: true, edged: true },
     street: { label: '街道', plain: true, edged: true },
@@ -87,6 +150,9 @@
     walk: { label: '步行街', material: 'BankStone', edged: true }
   };
   const CORE_PIECE_MIN = 3;
+  // A drawn core road piece shorter than this needs a house (any City / instance) by its centre
+  // within half its width + CORE_BARE_REACH of its centreline, or it is taken back.
+  const CORE_BARE_LENGTH = 15, CORE_BARE_REACH = 7;
   const CORE_PARALLEL_COS = Math.cos(Math.PI / 6);   // under 30 degrees counts as running alongside
   // 黄鹤楼前后坡石径的坡脚（04-landmark-grounds.js 在城市之后才铺），核心区屋舍提前避让。
   const CORE_LATE_PATHS = [
@@ -94,16 +160,25 @@
     [[4.9, 26.94], [5.69, 28.1], [6.52, 28.75], [7.45, 29.39]]
   ].flatMap(points => points.slice(1).map(([x, z], i) =>
     ({ a: { x: points[i][0], z: points[i][1] }, b: { x, z }, width: 1.69 })));
-  // 先铺路（按 1 单位取样，避开屋舍、引道和保护圈），再接上等待的旧路口，然后紧排屋舍，最后种行道树。
-  function buildCoreStreets({ route, lot, occupied, roadAt, approachHalfWidth, guards, streets, landmarkAt, explain }) {
-    const coreRoutes = cityGround.coreRoutes = [];
+  // 先铺路（按 1 单位取样，避开屋舍、引道和保护圈），再接上等待的旧路口，然后紧排屋舍，
+  // 收回附近没有屋舍的短路段，最后种行道树。
+  function buildCoreStreets({ route, unroute, lastPaving, houseCentres, lot, occupied, roadAt, approachHalfWidth, guards, streets, landmarkAt, explain }) {
+    let coreRoutes = cityGround.coreRoutes = [];
     const rejects = cityGround.coreRejects = {};
     const nearApproach = (x, z, pad = 0) => (roadAt(x, z)?.distance ?? Infinity) < approachHalfWidth + .85 + pad;
-    const laid = (start, extra) => {
-      for (let i = start; i < streets.length; i++) {
-        const { a, b, width } = streets[i];
-        coreRoutes.push({ a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, width, ...extra });
-      }
+    // Every drawn piece (one route() call): the paths it reserved and its paving, for the bare-road rule.
+    const pieces = [];
+    const draw = (spec, extra = null) => {
+      const start = streets.length;
+      route(spec);
+      const paths = streets.slice(start);
+      if (!paths.length) return null;
+      const area = extra?.area ?? coreAreaAt(paths[0].a.x, paths[0].a.z) ?? 'outside';
+      const piece = { id: pieces.length, width: spec.width, paths, paving: lastPaving(), area, connector: !extra };
+      pieces.push(piece);
+      for (const { a, b, width } of paths)
+        if (extra) coreRoutes.push({ a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, width, ...extra, piece: piece.id });
+      return piece;
     };
     // Protected routes: every street already laid (hand routes, old grid, landmark paths) and the
     // riverfront walks. A core sample running alongside one (closer than both half widths, under
@@ -146,11 +221,7 @@
         const flush = () => {
           let length = 0;
           for (let i = 1; i < piece.length; i++) length += Math.hypot(piece[i].x - piece[i - 1].x, piece[i].z - piece[i - 1].z);
-          if (length >= CORE_PIECE_MIN) {
-            const start = streets.length;
-            route({ name: group + label, group, points: piece, width, ...style });
-            laid(start, { cls, area });
-          }
+          if (length >= CORE_PIECE_MIN) draw({ name: group + label, group, points: piece, width, ...style }, { cls, area });
           piece = [];
         };
         for (const p of samples) {
@@ -179,8 +250,8 @@
       }
       if (!target || nearest < .15) continue;
       const { name, group, width, material, earthy } = end;
-      route({ name, group, width, material, earthy, points: [point, target] });
-      cityGround.coreConnectors.push({ name, from: point, to: target });
+      const piece = draw({ name, group, width, material, earthy, points: [point, target] });
+      cityGround.coreConnectors.push({ name, from: point, to: target, piece: piece?.id });
     }
     // Houses after the roads, so the tight check sees every core street.
     const nearStreet = (rect, reach, pad) => [...streets, ...CORE_LATE_PATHS].some(({ a, b, width }) =>
@@ -203,6 +274,31 @@
         counts.placed++;
         cityGround.coreLots.push({ x, z, c, s, scale, kind, area });
       }
+    }
+    // Short pieces with no house beside them read as stray strips: take them back.
+    const houses = houseCentres(), toSegment = (p, a, b) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
+    };
+    const bare = pieces.filter(({ width, paths }) => {
+      const length = paths.reduce((sum, { a, b }) => sum + Math.hypot(b.x - a.x, b.z - a.z), 0);
+      if (length >= CORE_BARE_LENGTH) return false;
+      const reach = width / 2 + CORE_BARE_REACH, { x, z } = paths[0].a;
+      return !houses.some(h => Math.abs(h.x - x) < reach + length && Math.abs(h.z - z) < reach + length &&
+        paths.some(({ a, b }) => toSegment(h, a, b) < reach));
+    });
+    if (bare.length) {
+      unroute(bare);
+      const gone = new Set(bare.map(piece => piece.id));
+      coreRoutes = cityGround.coreRoutes = coreRoutes.filter(r => !gone.has(r.piece));
+      cityGround.coreConnectors = cityGround.coreConnectors.filter(c => !gone.has(c.piece));
+    }
+    // Pieces taken back, per area (connectors counted where they start).
+    cityGround.coreBare = {};
+    for (const { area, connector } of bare) {
+      const counts = cityGround.coreBare[area] ??= { pieces: 0, connectors: 0 };
+      counts[connector ? 'connectors' : 'pieces']++;
     }
     for (const layout of Object.values(STREETS)) {
       for (const [x, z] of layout?.verges ?? []) {
