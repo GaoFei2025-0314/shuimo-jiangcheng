@@ -300,3 +300,42 @@ test('the open 蛇山 route end joins the core streets', async ({ page }) => {
   });
   expect(joined).toBeGreaterThan(0);
 });
+
+test('core routes never run alongside a protected street or riverfront walk', async ({ page }) => {
+  await debugReady(page);
+  const runs = await page.evaluate(() => {
+    const { cityGround } = window.__dbg, cos30 = Math.cos(Math.PI / 6);
+    const connector = ({ a, b, name }) => cityGround.coreConnectors.some(c => c.name === name && [a, b].every(p => {
+      const dx = c.to.x - c.from.x, dz = c.to.z - c.from.z;
+      const t = Math.max(0, Math.min(1, ((p.x - c.from.x) * dx + (p.z - c.from.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(p.x - c.from.x - dx * t, p.z - c.from.z - dz * t) < .05;
+    }));
+    const others = [...new Set([...cityGround.streets, ...cityGround.riverfrontPaths])]
+      .filter(s => !s.group?.endsWith('真实街区') && !connector(s));
+    const along = ({ a, b, width }) => {
+      const p = { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }, ux = b.x - a.x, uz = b.z - a.z, lu = Math.hypot(ux, uz) || 1;
+      return others.some(o => {
+        if (Math.hypot(o.a.x - p.x, o.a.z - p.z) > 40 && Math.hypot(o.b.x - p.x, o.b.z - p.z) > 40) return false;
+        const dx = o.b.x - o.a.x, dz = o.b.z - o.a.z, length = Math.hypot(dx, dz);
+        if (length < 1e-6 || Math.abs(ux * dx + uz * dz) / (lu * length) < cos30) return false;
+        const t = Math.max(0, Math.min(1, ((p.x - o.a.x) * dx + (p.z - o.a.z) * dz) / (length * length)));
+        return Math.hypot(p.x - o.a.x - dx * t, p.z - o.a.z - dz * t) < width / 2 + o.width / 2;
+      });
+    };
+    // coreRoutes come in laid order, so a continuous run is consecutive segments that share an end.
+    const long = [];
+    let run = 0, start = null, previous = null;
+    for (const route of cityGround.coreRoutes) {
+      const joined = previous && Math.hypot(previous.b.x - route.a.x, previous.b.z - route.a.z) < 1e-6;
+      if (!joined) run = 0;
+      if (along(route)) {
+        if (!run) start = route.a;
+        run += Math.hypot(route.b.x - route.a.x, route.b.z - route.a.z);
+        if (run > 2) long.push([+start.x.toFixed(1), +start.z.toFixed(1), route.cls, +run.toFixed(2)]);
+      } else run = 0;
+      previous = route;
+    }
+    return long;
+  });
+  expect(runs).toEqual([]);
+});

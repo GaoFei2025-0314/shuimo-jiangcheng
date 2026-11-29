@@ -87,6 +87,7 @@
     walk: { label: '步行街', material: 'BankStone', edged: true }
   };
   const CORE_PIECE_MIN = 3;
+  const CORE_PARALLEL_COS = Math.cos(Math.PI / 6);   // under 30 degrees counts as running alongside
   // 黄鹤楼前后坡石径的坡脚（04-landmark-grounds.js 在城市之后才铺），核心区屋舍提前避让。
   const CORE_LATE_PATHS = [
     [[-5.06, -27.79], [-5.85, -28.94], [-6.67, -29.6], [-7.6, -30.24]],
@@ -104,22 +105,43 @@
         coreRoutes.push({ a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, width, ...extra });
       }
     };
+    // Protected routes: every street already laid (hand routes, old grid, landmark paths) and the
+    // riverfront walks. A core sample running alongside one (closer than both half widths, under
+    // 30 degrees apart) is dropped; crossings stay, so junctions survive.
+    const protectedIndex = new Map(), PROTECT_CELL = 8;
+    for (const path of new Set([...streets, ...cityGround.riverfrontPaths])) {
+      const { a, b } = path, reach = path.width / 2 + 2;
+      for (let i = Math.floor((Math.min(a.x, b.x) - reach) / PROTECT_CELL); i <= Math.floor((Math.max(a.x, b.x) + reach) / PROTECT_CELL); i++)
+        for (let j = Math.floor((Math.min(a.z, b.z) - reach) / PROTECT_CELL); j <= Math.floor((Math.max(a.z, b.z) + reach) / PROTECT_CELL); j++) {
+          const key = i + ',' + j;
+          if (!protectedIndex.has(key)) protectedIndex.set(key, []);
+          protectedIndex.get(key).push(path);
+        }
+    }
+    const alongProtected = (x, z, ux, uz, width) =>
+      (protectedIndex.get(Math.floor(x / PROTECT_CELL) + ',' + Math.floor(z / PROTECT_CELL)) ?? []).some(({ a, b, width: other }) => {
+        const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
+        if (length < 1e-6 || Math.abs(ux * dx + uz * dz) / length < CORE_PARALLEL_COS) return false;
+        const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (length * length)));
+        return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) < width / 2 + other / 2;
+      });
     for (const [area, layout] of Object.entries(STREETS)) {
       if (!layout) continue;
       const group = CORE_NAMES[area] + '真实街区';
       for (const { cls, points } of layout.routes) {
         const width = CORE_ROUTE_WIDTH[cls], { label, ...style } = CORE_ROUTE_STYLE[cls];
-        const clear = (x, z) => !occupied(x, z, width / 2 + .3) && !inGuard(guards, x, z, width / 2) &&
-          !nearApproach(x, z, width / 2);
-        // Dense samples along the polyline, keeping the original corners.
+        const clear = ({ x, z, ux, uz }) => !occupied(x, z, width / 2 + .3) && !inGuard(guards, x, z, width / 2) &&
+          !nearApproach(x, z, width / 2) && !alongProtected(x, z, ux, uz, width);
+        // Dense samples along the polyline, keeping the original corners; each carries its segment's direction.
         const samples = [];
         for (let i = 0; i < points.length - 1; i++) {
           const [ax, az] = points[i], [bx, bz] = points[i + 1];
-          const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
-          for (let j = 0; j < steps; j++) samples.push({ x: ax + (bx - ax) * j / steps, z: az + (bz - az) * j / steps });
+          const length = Math.hypot(bx - ax, bz - az) || 1, steps = Math.max(1, Math.ceil(length));
+          for (let j = 0; j <= steps; j++) {
+            if (j === steps && i < points.length - 2) break;
+            samples.push({ x: ax + (bx - ax) * j / steps, z: az + (bz - az) * j / steps, ux: (bx - ax) / length, uz: (bz - az) / length });
+          }
         }
-        const [lx, lz] = points.at(-1);
-        samples.push({ x: lx, z: lz });
         let piece = [];
         const flush = () => {
           let length = 0;
@@ -132,7 +154,7 @@
           piece = [];
         };
         for (const p of samples) {
-          if (clear(p.x, p.z)) piece.push(p);
+          if (clear(p)) piece.push({ x: p.x, z: p.z });
           else flush();
         }
         flush();
