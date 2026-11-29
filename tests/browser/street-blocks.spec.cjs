@@ -129,15 +129,12 @@ test('short core roads always have a house nearby', async ({ page }) => {
       const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1)));
       return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
     };
-    // Each drawn core road piece: its coreRoutes segments share a piece id. Connectors are pieces too.
+    // Each drawn core road piece: its coreRoutes segments share a piece id. Connectors are exempt:
+    // they close a hand route's open end, so they stay even with no house beside them.
     const pieces = new Map(), unnumbered = cityGround.coreRoutes.filter(r => !Number.isInteger(r.piece)).length;
     for (const r of cityGround.coreRoutes) {
       if (!pieces.has(r.piece)) pieces.set(r.piece, { width: r.width, segments: [] });
       pieces.get(r.piece).segments.push(r);
-    }
-    for (const c of cityGround.coreConnectors) {
-      const segments = cityGround.streets.filter(s => s.name === c.name && [s.a, s.b].every(p => toSegment(p.x, p.z, c.from, c.to) < .05));
-      if (segments.length) pieces.set('connector ' + c.name, { width: segments[0].width, segments });
     }
     const bare = [];
     for (const [id, { width, segments }] of pieces) {
@@ -391,6 +388,49 @@ test('the open 蛇山 route end joins the core streets', async ({ page }) => {
     return cityGround.streets.filter(s => s.name === name && Math.hypot(s.a.x - 71, s.a.z - 50) < .05).length;
   });
   expect(joined).toBeGreaterThan(0);
+});
+
+test('open route ends join a surviving core street', async ({ page }) => {
+  await debugReady(page);
+  const result = await page.evaluate(() => {
+    const { cityGround } = window.__dbg;
+    const nearest = p => {
+      let best = { distance: Infinity, width: 0 };
+      for (const { a, b, width } of cityGround.coreRoutes) {
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const distance = Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
+        if (distance < best.distance) best = { distance, width };
+      }
+      return best;
+    };
+    const widthOf = name => cityGround.coreRouteEnds.find(e => e.name === name)?.width ?? 0;
+    // Every connector's far end lies on some core street (within both half widths).
+    const dangling = cityGround.coreConnectors.map(c => {
+      const { distance, width } = nearest(c.to);
+      return { name: c.name, distance: +distance.toFixed(2), limit: +(widthOf(c.name) / 2 + width / 2).toFixed(2) };
+    }).filter(({ distance, limit }) => distance > limit);
+    // Every waiting route end with a core street within 30 got a connector (ends already on one need none).
+    const open = cityGround.coreRouteEnds.filter(({ point, name }) => {
+      const { distance } = nearest(point);
+      return distance < 30 && distance >= .15 && !cityGround.coreConnectors.some(c =>
+        c.name === name && Math.hypot(c.from.x - point.x, c.from.z - point.z) < .05);
+    }).map(({ name, point }) => [name, +point.x.toFixed(1), +point.z.toFixed(1)]);
+    return { connectors: cityGround.coreConnectors.length, dangling, open };
+  });
+  expect(result.connectors).toBeGreaterThan(0);
+  expect(result.dangling).toEqual([]);
+  expect(result.open).toEqual([]);
+});
+
+test('web core lots stay close to the offline layout', async ({ page }) => {
+  await debugReady(page);
+  const ratios = await page.evaluate(keys => {
+    const { cityGround, STREETS } = window.__dbg;
+    return Object.fromEntries(keys.map(key => [key,
+      cityGround.coreLots.filter(lot => lot.area === key).length / STREETS[key].lots.length]));
+  }, CORE_KEYS);
+  for (const key of CORE_KEYS) expect(ratios[key], key).toBeGreaterThanOrEqual(.85);
 });
 
 test('core routes never run alongside a protected street or riverfront walk', async ({ page }) => {

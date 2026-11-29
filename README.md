@@ -60,7 +60,7 @@ src/
   architecture.gen.js  Blender 导出的顶点、索引和天空可见度，供 build.sh 内嵌
   architecture-plates.gen.js  由同次渲染生成，包含建筑图录和细部镜头的 JPEG
   vegetation.gen.js  Blender 烘焙的树木三级网格、着色和笔触属性、纸花小枝锚点
-  streets.gen.js     三处核心区的 OpenStreetMap 街块数据：街道中线、街块与逐块屋基（生成文件，勿手改；尚未生成时为空占位）
+  streets.gen.js     由 tools/blender/streets.py 生成的三处核心区 OpenStreetMap 街块数据：路线、屋基、院墙、门头、路灯、广场与行道树点（routes/lots/walls/gates/lamps/plazas/verges；勿手改）
   02-landmarks.js    加载景点网格与材质，构建江上舟船
   03-terrain.js      两江河道、湖、山体（读 geodata.gen.js）与由此推出的三镇陆块、水纹图与江面 Shader
   04-bridge-roads.js 两桥共用的桥面设色、鹦鹉洲大桥两岸引道与桥头街坊
@@ -142,6 +142,8 @@ Homebrew 的 Python 若提示 TLS 证书校验失败，先设置 `SSL_CERT_FILE=
 import runpy
 runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/streets.py", run_name="__main__")
 ```
+
+不开 Blender 时也可以直接运行 `python3 tools/blender/streets.py`：同样写出 `src/streets.gen.js`，只是不渲染审阅图。
 
 4. 再运行 `npm run build`，让新街块进入单文件地图。
 

@@ -166,8 +166,8 @@
     [[[-259.41, 68.85], [-263.37, 78.47]], [-208.224, 102.028]]    // 鹦鹉洲汉阳引道
   ].flatMap(([ends, [tx, tz]]) => ends.map(([x, z]) => ({ a: { x, z }, b: { x: tx, z: tz } })));
   const CORE_SIGHT_CLEAR = 3;
-  // 先铺路（按 1 单位取样，避开屋舍、引道和保护圈），再接上等待的旧路口，然后紧排屋舍，
-  // 收回附近没有屋舍的短路段，最后种行道树。
+  // 先铺路（按 1 单位取样，避开屋舍、引道和保护圈），然后紧排屋舍，收回附近没有屋舍的短路段，
+  // 再把等待的旧路口接到留下的街上（接口路段为手绘路收口，不收回），最后种行道树。
   function buildCoreStreets({ route, unroute, lastPaving, houseCentres, lot, occupied, roadAt, approachHalfWidth, guards, streets, landmarkAt, explain }) {
     let coreRoutes = cityGround.coreRoutes = [];
     const rejects = cityGround.coreRejects = {};
@@ -237,28 +237,6 @@
         flush();
       }
     }
-    // Old route ends left open in the masked boxes join the nearest clear core street.
-    cityGround.coreConnectors = [];
-    for (const { point, ...end } of cityGround.coreRouteEnds) {
-      let target = null, nearest = 30;
-      for (const { a, b } of coreRoutes) {
-        const dx = b.x - a.x, dz = b.z - a.z;
-        const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
-        const p = { x: a.x + dx * t, z: a.z + dz * t }, distance = Math.hypot(point.x - p.x, point.z - p.z);
-        if (distance >= nearest) continue;
-        const steps = Math.max(1, Math.ceil(distance / 1.5));
-        let ok = true;
-        for (let i = 0; i <= steps && ok; i++) {
-          const x = point.x + (p.x - point.x) * i / steps, z = point.z + (p.z - point.z) * i / steps;
-          ok = onLand(x, z) && !occupied(x, z, end.width * .5 + .3) && !landmarkAt(x, z);
-        }
-        if (ok) { target = p; nearest = distance; }
-      }
-      if (!target || nearest < .15) continue;
-      const { name, group, width, material, earthy } = end;
-      const piece = draw({ name, group, width, material, earthy, points: [point, target] });
-      cityGround.coreConnectors.push({ name, from: point, to: target, piece: piece?.id });
-    }
     // Houses after the roads, so the tight check sees every core street.
     const nearStreet = (rect, reach, pad) => [...streets, ...CORE_LATE_PATHS].some(({ a, b, width }) =>
       Math.min(Math.hypot(a.x - rect.x, a.z - rect.z), Math.hypot(b.x - rect.x, b.z - rect.z)) <
@@ -287,25 +265,50 @@
       const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
       return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t);
     };
-    const bare = pieces.filter(({ width, paths }) => {
+    const isBare = ({ width, paths }) => {
       const length = paths.reduce((sum, { a, b }) => sum + Math.hypot(b.x - a.x, b.z - a.z), 0);
       if (length >= CORE_BARE_LENGTH) return false;
       const reach = width / 2 + CORE_BARE_REACH, { x, z } = paths[0].a;
       return !houses.some(h => Math.abs(h.x - x) < reach + length && Math.abs(h.z - z) < reach + length &&
         paths.some(({ a, b }) => toSegment(h, a, b) < reach));
-    });
+    };
+    const bare = pieces.filter(isBare);
     if (bare.length) {
       unroute(bare);
       const gone = new Set(bare.map(piece => piece.id));
       coreRoutes = cityGround.coreRoutes = coreRoutes.filter(r => !gone.has(r.piece));
-      cityGround.coreConnectors = cityGround.coreConnectors.filter(c => !gone.has(c.piece));
     }
-    // Pieces taken back, per area (connectors counted where they start).
+    // Old route ends left open in the masked boxes join the nearest clear core street that survived.
+    cityGround.coreConnectors = [];
+    const connectorPieces = [];
+    for (const { point, ...end } of cityGround.coreRouteEnds) {
+      let target = null, nearest = 30;
+      for (const { a, b } of coreRoutes) {
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const p = { x: a.x + dx * t, z: a.z + dz * t }, distance = Math.hypot(point.x - p.x, point.z - p.z);
+        if (distance >= nearest) continue;
+        const steps = Math.max(1, Math.ceil(distance / 1.5));
+        let ok = true;
+        for (let i = 0; i <= steps && ok; i++) {
+          const x = point.x + (p.x - point.x) * i / steps, z = point.z + (p.z - point.z) * i / steps;
+          ok = onLand(x, z) && !occupied(x, z, end.width * .5 + .3) && !landmarkAt(x, z) &&
+            !inGuard(guards, x, z) && !nearApproach(x, z);
+        }
+        if (ok) { target = p; nearest = distance; }
+      }
+      if (!target || nearest < .15) continue;
+      const { name, group, width, material, earthy } = end;
+      const piece = draw({ name, group, width, material, earthy, points: [point, target] });
+      if (!piece) continue;
+      connectorPieces.push(piece);
+      cityGround.coreConnectors.push({ name, from: point, to: target, piece: piece.id });
+    }
+    // Pieces taken back, per area. A houseless connector is kept: it closes its hand route's open end.
     cityGround.coreBare = {};
-    for (const { area, connector } of bare) {
-      const counts = cityGround.coreBare[area] ??= { pieces: 0, connectors: 0 };
-      counts[connector ? 'connectors' : 'pieces']++;
-    }
+    for (const { area } of bare) (cityGround.coreBare[area] ??= { pieces: 0, keptConnectors: 0 }).pieces++;
+    for (const piece of connectorPieces.filter(isBare))
+      (cityGround.coreBare[piece.area] ??= { pieces: 0, keptConnectors: 0 }).keptConnectors++;
     for (const layout of Object.values(STREETS)) {
       for (const [x, z] of layout?.verges ?? []) {
         const point = { x, z, c: 1, s: 0, hw: 0, hd: 0 };
