@@ -339,3 +339,79 @@ test('core routes never run alongside a protected street or riverfront walk', as
   });
   expect(runs).toEqual([]);
 });
+
+const FURNITURE = ['walls', 'gates', 'lamps'];
+
+test('furniture stays within budget', async ({ page }) => {
+  await debugReady(page);
+  const result = await page.evaluate(kinds => {
+    const { scene } = window.__dbg, meshes = {};
+    for (const kind of kinds) {
+      const found = scene.children.filter(node => node.name === 'City furniture / ' + kind);
+      meshes[kind] = found.map(node => {
+        const vertices = node.geometry.index?.count ?? node.geometry.attributes.position.count;
+        return { instanced: !!node.isInstancedMesh, triangles: vertices / 3, count: node.count };
+      });
+    }
+    const plazas = scene.children.filter(node => node.name === 'City furniture / plazas')
+      .map(node => node.userData.landscapeSurface?.group);
+    return { meshes, plazas };
+  }, FURNITURE);
+  let total = 0;
+  for (const kind of FURNITURE) {
+    expect(result.meshes[kind], kind).toHaveLength(1);
+    const [{ instanced, triangles, count }] = result.meshes[kind];
+    expect(instanced, kind).toBe(true);
+    expect(count, kind).toBeGreaterThan(0);
+    total += triangles * count;
+  }
+  expect(result.meshes.lamps[0].triangles).toBeLessThanOrEqual(24);
+  expect(total).toBeLessThanOrEqual(40000);
+  expect(result.plazas.length).toBeGreaterThan(0);
+  for (const group of result.plazas) expect(group).toMatch(/真实街区$/);
+});
+
+test('furniture keeps off roads, approaches and guards', async ({ page }) => {
+  await debugReady(page);
+  const bad = await page.evaluate(() => {
+    const { scene, cityGround, roadAt, approachHalfWidth, inGuard } = window.__dbg, bad = [];
+    const toSegment = (px, pz, a, b) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
+    };
+    const check = (kind, x, z) => {
+      const reasons = [];
+      if (cityGround.occupied(x, z, 0)) reasons.push('house');
+      if (cityGround.streets.some(s => toSegment(x, z, s.a, s.b) < s.width / 2)) reasons.push('street');
+      if ((roadAt(x, z)?.distance ?? Infinity) < approachHalfWidth + .85) reasons.push('approach');
+      if (inGuard(cityGround.coreGuards, x, z)) reasons.push('guard');
+      if (reasons.length) bad.push([kind, +x.toFixed(2), +z.toFixed(2), ...reasons]);
+    };
+    const matrix = new THREE.Matrix4(), at = new THREE.Vector3();
+    for (const kind of ['lamps', 'gates', 'walls']) {
+      const mesh = scene.getObjectByName('City furniture / ' + kind);
+      for (let i = 0; i < mesh.count; i++) {
+        mesh.getMatrixAt(i, matrix);
+        if (kind !== 'walls') { at.setFromMatrixPosition(matrix); check(kind, at.x, at.z); continue; }
+        // A wall segment is a unit box stretched along local x: check its centre line.
+        for (const u of [-.5, -.25, 0, .25, .5]) {
+          at.set(u, 0, 0).applyMatrix4(matrix);
+          check(kind, at.x, at.z);
+        }
+      }
+    }
+    return bad;
+  });
+  expect(bad).toEqual([]);
+});
+
+test('lamps line the main streets', async ({ page }) => {
+  await debugReady(page);
+  const counts = await page.evaluate(keys => {
+    const { cityGround } = window.__dbg;
+    const lamps = cityGround.coreFurniture?.lamps ?? [];
+    return Object.fromEntries(keys.map(key => [key, lamps.filter(lamp => lamp.area === key).length]));
+  }, CORE_KEYS);
+  for (const key of CORE_KEYS) expect(counts[key], key).toBeGreaterThanOrEqual(20);
+});

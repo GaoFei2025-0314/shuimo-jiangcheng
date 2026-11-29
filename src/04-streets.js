@@ -212,3 +212,155 @@
       }
     }
   }
+
+  /* ═════════ 核心区街具：院墙、门头、路灯与广场 ═════════ */
+  // 塔园与地标石径铺完后才落位，所以能看见最终的屋舍、道路和保护圈；冲突的路灯和门头不放，院墙逐段裁开。
+  const CORE_WALL = { height: .55, thick: .12, step: .25, min: .5, gateGap: .85 };
+  function coreFurnitureGeometry(parts) {
+    const pieces = parts.map(([geometry, x, y, z]) => {
+      const piece = geometry.translate(x, y, z);
+      piece.deleteAttribute('uv');
+      return piece;
+    });
+    return BGU.mergeBufferGeometries(pieces, false);
+  }
+  function buildCoreFurniture({ roadAt, approachHalfWidth, guards }) {
+    const occupied = cityGround.occupied;
+    const paths = [...new Set([...cityGround.streets, ...cityGround.riverfrontPaths, ...cityGround.courtyardPaths, ...CORE_LATE_PATHS])];
+    const index = new Map(), CELL = 8;
+    for (const path of paths) {
+      const { a, b } = path, reach = path.width / 2 + 1;
+      for (let i = Math.floor((Math.min(a.x, b.x) - reach) / CELL); i <= Math.floor((Math.max(a.x, b.x) + reach) / CELL); i++)
+        for (let j = Math.floor((Math.min(a.z, b.z) - reach) / CELL); j <= Math.floor((Math.max(a.z, b.z) + reach) / CELL); j++) {
+          const key = i + ',' + j;
+          if (!index.has(key)) index.set(key, []);
+          index.get(key).push(path);
+        }
+    }
+    const onPath = (x, z, pad) => (index.get(Math.floor(x / CELL) + ',' + Math.floor(z / CELL)) ?? []).some(({ a, b, width }) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(x - a.x - dx * t, z - a.z - dz * t) < width / 2 + pad;
+    });
+    const fenced = [...(cityGround.landmarkBoxes ?? []), towerPark.bounds].filter(box => !box.isEmpty());
+    const blocked = (x, z, pad = 0) => {
+      if (!onLand(x, z) || terrainTop(x, z) > LAND_Y + .48) return 'land';
+      if (fenced.some(box => x > box.min.x - pad && x < box.max.x + pad && z > box.min.z - pad && z < box.max.z + pad)) return 'landmark';
+      if (inGuard(guards, x, z, pad)) return 'guard';
+      if ((roadAt(x, z)?.distance ?? Infinity) < approachHalfWidth + .85 + pad) return 'approach';
+      if (occupied(x, z, pad)) return 'house';
+      if (onPath(x, z, pad)) return 'street';
+      return null;
+    };
+    const ground = (x, z) => plantingSurface(x, z) ?? LAND_Y;
+    const furniture = cityGround.coreFurniture = { lamps: [], gates: [], walls: [], plazas: [], rejects: {} };
+    const matrix = new THREE.Matrix4(), turn = new THREE.Quaternion(), at = new THREE.Vector3(), size = new THREE.Vector3();
+    const place = (x, y, z, yaw, sx = 1, sy = 1, sz = 1) =>
+      matrix.compose(at.set(x, y, z), turn.setFromAxisAngle(UP, yaw), size.set(sx, sy, sz)).clone();
+    const lampMatrices = [], gateMatrices = [], wallMatrices = [];
+    for (const [area, layout] of Object.entries(STREETS)) {
+      if (!layout) continue;
+      const counts = furniture.rejects[area] = {
+        lamps: { offline: layout.lamps.length, placed: 0 }, gates: { offline: layout.gates.length, placed: 0 },
+        walls: { offline: layout.walls.length, segments: 0, clipped: 0 }, plazas: { offline: layout.plazas.length, placed: 0 }
+      };
+      for (const [kind, list, out, matrices] of [['lamps', layout.lamps, furniture.lamps, lampMatrices],
+        ['gates', layout.gates, furniture.gates, gateMatrices]]) {
+        for (const [x, z, yaw] of list) {
+          // A gate's posts stand .7 to either side, so its whole frame keeps off houses and roads.
+          const reason = blocked(x, z, kind === 'gates' ? .2 : .05);
+          if (reason) { counts[kind][reason] = (counts[kind][reason] ?? 0) + 1; continue; }
+          counts[kind].placed++;
+          out.push({ x, z, yaw, area });
+          matrices.push(place(x, ground(x, z) - .02, z, yaw));
+        }
+      }
+      // Walls: every straight piece is sampled every .25 and split where a sample is blocked or at a gate.
+      const gates = furniture.gates.filter(gate => gate.area === area);
+      for (const line of layout.walls) {
+        for (let i = 0; i < line.length - 1; i++) {
+          const [ax, az] = line[i], [bx, bz] = line[i + 1];
+          const length = Math.hypot(bx - ax, bz - az), steps = Math.max(1, Math.ceil(length / CORE_WALL.step));
+          let run = [];
+          const flush = () => {
+            if (run.length > 1) {
+              const [p, q] = [run[0], run[run.length - 1]], span = Math.hypot(q.x - p.x, q.z - p.z);
+              if (span >= CORE_WALL.min) {
+                const mx = (p.x + q.x) / 2, mz = (p.z + q.z) / 2;
+                wallMatrices.push(place(mx, ground(mx, mz) + CORE_WALL.height / 2 - .02, mz, Math.atan2(-(q.z - p.z), q.x - p.x),
+                  span, CORE_WALL.height, CORE_WALL.thick));
+                furniture.walls.push({ a: p, b: q, area });
+                counts.walls.segments++;
+              }
+            }
+            run = [];
+          };
+          for (let j = 0; j <= steps; j++) {
+            const x = ax + (bx - ax) * j / steps, z = az + (bz - az) * j / steps;
+            const reason = gates.some(g => Math.hypot(g.x - x, g.z - z) < CORE_WALL.gateGap) ? 'gate'
+              : blocked(x, z, CORE_WALL.thick / 2);
+            if (reason) { counts.walls.clipped++; counts.walls[reason] = (counts.walls[reason] ?? 0) + 1; flush(); }
+            else run.push({ x, z });
+          }
+          flush();
+        }
+      }
+      // Plazas: one pale paving mesh per area with an ink rim; a plaza is kept whole or not at all.
+      const positions = [], rim = [];
+      for (const ring of layout.plazas) {
+        let cx = 0, cz = 0;
+        for (const [x, z] of ring) { cx += x / ring.length; cz += z / ring.length; }
+        const reason = ring.map(([x, z]) => blocked(x, z)).find(r => r && r !== 'house' && r !== 'street') ??
+          (occupied(cx, cz, .3) ? 'house' : null);
+        if (reason) { counts.plazas[reason] = (counts.plazas[reason] ?? 0) + 1; continue; }
+        counts.plazas.placed++;
+        furniture.plazas.push({ area, points: ring.map(([x, z]) => ({ x, z })) });
+        const contour = ring.map(([x, z]) => new THREE.Vector2(x, z));
+        if (THREE.ShapeUtils.isClockWise(contour)) contour.reverse();
+        const lift = (p, y) => [p.x, ground(p.x, p.y) + y, p.y];
+        for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(contour, []))
+          // Paving faces up: three.js triangulates counter-clockwise in (x, z), which is clockwise seen from above.
+          positions.push(...lift(contour[a], .052), ...lift(contour[c], .052), ...lift(contour[b], .052));
+        for (let k = 0; k < contour.length; k++)
+          rim.push(...lift(contour[k], .06), ...lift(contour[(k + 1) % contour.length], .06));
+      }
+      if (!positions.length) continue;
+      const group = CORE_NAMES[area] + '真实街区', name = CORE_NAMES[area] + '街区广场铺地';
+      const geometry = new THREE.BufferGeometry();
+      geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+      geometry.computeVertexNormals();
+      const paving = new THREE.Mesh(geometry, M.bankPath);
+      const rimGeometry = new THREE.BufferGeometry();
+      rimGeometry.setAttribute('position', new THREE.Float32BufferAttribute(rim, 3));
+      const outline = new THREE.LineSegments(rimGeometry, lineSoft);
+      paving.name = 'City furniture / plazas';
+      outline.name = name + '墨边';
+      paving.userData.landscapeSurface = { group, name, material: 'Path' };
+      paving.raycast = outline.raycast = function () {};
+      paving.add(outline);
+      scene.add(paving);
+    }
+    const stone = inkMat(.40, false, ['#797668', '#b7a992']);
+    const timber = inkMat(.43, false, ['#655749', '#a58b68']);
+    const iron = inkMat(.38, false, ['#687773', '#a1a395']);
+    const kinds = [
+      ['walls', new THREE.BoxGeometry(1, 1, 1).deleteAttribute('uv'), stone, wallMatrices],
+      // Two posts and a lintel, 1.1 high, posts .7 either side of the centre.
+      ['gates', coreFurnitureGeometry([[new THREE.BoxGeometry(.16, .96, .16), -.7, .48, 0],
+        [new THREE.BoxGeometry(.16, .96, .16), .7, .48, 0], [new THREE.BoxGeometry(1.72, .14, .24), 0, 1.03, 0]]), timber, gateMatrices],
+      // A 1.4 pole (open six-sided, 12 triangles) under a .18 lantern (12 triangles).
+      ['lamps', coreFurnitureGeometry([[new THREE.CylinderGeometry(.035, .045, 1.4, 6, 1, true), 0, .7, 0],
+        [new THREE.BoxGeometry(.18, .18, .18), 0, 1.49, 0]]), iron, lampMatrices]
+    ];
+    for (const [kind, geometry, material, matrices] of kinds) {
+      const mesh = new THREE.InstancedMesh(geometry, material, Math.max(1, matrices.length));
+      mesh.count = matrices.length;
+      matrices.forEach((m, i) => mesh.setMatrixAt(i, m));
+      mesh.instanceMatrix.needsUpdate = true;
+      mesh.name = 'City furniture / ' + kind;
+      // r128 culls an InstancedMesh by its single base geometry, so the city-wide batch stays drawn.
+      mesh.frustumCulled = false;
+      mesh.raycast = function () {};
+      scene.add(mesh);
+    }
+  }

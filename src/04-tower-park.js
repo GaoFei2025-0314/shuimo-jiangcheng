@@ -345,3 +345,5 @@
     return result;
   }
   const towerPark = buildTowerPark();
+  // 核心区街具最后落位：屋舍、塔园与地标石径此时都已登记。
+  buildCoreFurniture({ roadAt, approachHalfWidth, guards: cityGround.coreGuards });
