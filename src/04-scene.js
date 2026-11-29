@@ -3098,6 +3098,7 @@
     cityGround.coreMasked = 0;
     cityGround.districtLots = [];
     cityGround.coreLots = [];
+    cityGround.coreRouteEnds = [];
     const cells = new Map(), cellSize = 14;
     const streetsMesh = new Acc(), streetSurface = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const plannedStreets = [], routeEnds = [], districtPaving = new Map(), protectedPaths = new Map();
@@ -3212,20 +3213,46 @@
       for (const path of paths) if (rectToSegment(rect, path.a, path.b) < path.width/2 + .15) return false;
       return true;
     }
+    function lotClear(x, z, yaw, scale) {
+      const lotRadius = Math.hypot(halfWidth, halfDepth)*scale;
+      const nearby = protectedPaths.get(Math.floor(x/cellSize)+','+Math.floor(z/cellSize));
+      if (nearby?.some(path =>
+        distanceToPath(x, z, path) < path.width/2 + lotRadius + .18)) return false;
+      return !occupied(x, z, lotRadius+.24) && fits(x, z, yaw, scale);
+    }
+    // Masked grid lots stay as ghosts: they still steer neighbouring roof variants, so the
+    // houses kept inside the walk guards look exactly as before. Ghosts never occupy ground.
+    const ghosts = new Map();
+    let ghostPlaced = false;
+    function pickVariant(kind, x, z) {
+      const keys = variants[kind];
+      if (keys.length <= 1 || fittedRoofs[kind]?.some(([a, b]) => Math.hypot(x - a, z - b) < .28)) return 0;
+      const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
+      const costs = keys.map(() => 0);
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+        for (const p of cells.get(i + ',' + j) ?? []) {
+          if (p.kind === kind) costs[p.variant] += 1 / (1 + (x - p.x) ** 2 + (z - p.z) ** 2);
+        }
+        for (const p of ghosts.get(i + ',' + j) ?? []) {
+          if (p.kind === kind) costs[p.variant] += 1 / (1 + (x - p.x) ** 2 + (z - p.z) ** 2);
+        }
+      }
+      return chooseVariant(costs, x, z);
+    }
     function buildLot(kind, {x, z}, yaw, scale, height, {tight = false, maskCore = false} = {}) {
+      ghostPlaced = false;
       if (maskCore && coreMaskedAt(cityGround.coreGuards, x, z)) {
         cityGround.coreMasked++;
+        if (!lotClear(x, z, yaw, scale)) return false;
+        const key = Math.floor(x / cellSize) + ',' + Math.floor(z / cellSize);
+        if (!ghosts.has(key)) ghosts.set(key, []);
+        ghosts.get(key).push({ x, z, kind, variant: pickVariant(kind, x, z) });
+        ghostPlaced = true;
         return false;
       }
       if (tight) {
         if (!tightClear(x, z, yaw, scale) || !fits(x, z, yaw, scale)) return false;
-      } else {
-        const lotRadius = Math.hypot(halfWidth, halfDepth)*scale;
-        const nearby = protectedPaths.get(Math.floor(x/cellSize)+','+Math.floor(z/cellSize));
-        if (nearby?.some(path =>
-          distanceToPath(x, z, path) < path.width/2 + lotRadius + .18)) return false;
-        if (occupied(x, z, lotRadius+.24) || !fits(x, z, yaw, scale)) return false;
-      }
+      } else if (!lotClear(x, z, yaw, scale)) return false;
       dummy.position.set(x, LAND_Y - .10, z);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(scale, height, scale);
@@ -3234,16 +3261,7 @@
       lots[kind].push(matrix);
       const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
       const keys = variants[kind];
-      let variant = 0;
-      if (keys.length > 1 && !fittedRoofs[kind]?.some(([a, b]) => Math.hypot(x - a, z - b) < .28)) {
-        const costs = keys.map(() => 0);
-        for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
-          for (const p of cells.get(i + ',' + j) ?? []) {
-            if (p.kind === kind) costs[p.variant] += 1 / (1 + (x - p.x) ** 2 + (z - p.z) ** 2);
-          }
-        }
-        variant = chooseVariant(costs, x, z);
-      }
+      const variant = pickVariant(kind, x, z);
       lotVariants.set(matrix, keys[variant]);
       const key = cx + ',' + cz;
       if (!cells.has(key)) cells.set(key, []);
@@ -3338,22 +3356,27 @@
           const lotYaw = yaw + (side > 0 ? Math.PI : 0);
           const built = buildLot(kind, { x, z }, lotYaw, scale, height, { maskCore: true });
           if (built) cityGround.districtLots.push({ x, z, c: Math.cos(lotYaw), s: Math.sin(lotYaw), scale });
-          // A vacant lot next to the approaches still belongs to its street block; masked lots do not.
-          const masked = !built && coreMaskedAt(cityGround.coreGuards, x, z);
-          if (built || (!masked && (roadAt(x,z)?.distance ?? Infinity) < 8 && fits(x,z,yaw,scale,false))) {
+          // A vacant lot next to the approaches still belongs to its street block.
+          // Masked lots register their block as before, so kept neighbours keep their streets.
+          if (built || ghostPlaced || ((roadAt(x,z)?.distance ?? Infinity) < 8 && fits(x,z,yaw,scale,false))) {
             blocks.set(row + ',' + col, {x: x0, z: z0, row, col});
           }
         }
       }
+      // A street with both ends in the masked part of a core box gives way to the OSM streets.
+      const plan = (a, b, width) => {
+        if (!(coreMaskedAt(cityGround.coreGuards, a.x, a.z) && coreMaskedAt(cityGround.coreGuards, b.x, b.z)))
+          plannedStreets.push([a, b, width]);
+      };
       for (const block of blocks.values()) {
         const previous = blocks.get(block.row + ',' + (block.col - 1));
         const next = blocks.get(block.row + ',' + (block.col + 1));
         const end = next || {x: block.x + c * 12, z: block.z - s * 12};
-        plannedStreets.push([previous ? block : {x: block.x - c * 12, z: block.z + s * 12}, end, 1.48]);
+        plan(previous ? block : {x: block.x - c * 12, z: block.z + s * 12}, end, 1.48);
         const across = blocks.get((block.row + 1) + ',' + block.col);
         if (across && block.col % 3 === 1) {
           // Cross streets sit in the gap between the two pairs of lots.
-          plannedStreets.push([block, across, 1.08]);
+          plan(block, across, 1.08);
         }
       }
     }
@@ -3478,7 +3501,9 @@
     plannedStreets.forEach(([a, b, width]) => pavedLine(a, b, width));
     const localStreets = cityGround.streets.filter(street => !street.group);
     for (const { point, ...route } of routeEnds) {
-      let target, nearest = 30;
+      // Ends in the masked part of a core box are left open and joined to the OSM streets later.
+      const deferred = coreMaskedAt(cityGround.coreGuards, point.x, point.z);
+      let target, nearest = deferred ? 0 : 30;
       for (const { a, b, width } of localStreets) {
         const dx = b.x-a.x, dz = b.z-a.z, length = Math.hypot(dx,dz);
         const t = THREE.MathUtils.clamp(((point.x-a.x)*dx+(point.z-a.z)*dz)/(length*length), 0, 1);
@@ -3493,6 +3518,11 @@
         if (clear) { target = p; nearest = distance; }
       }
       if (target && nearest > .15) districtRoute({ ...route, points:[point,target] });
+      // Open ends inside a core box are kept for the OSM streets to join.
+      else if (!target && coreAreaAt(point.x, point.z)) {
+        const { name, group, width, material, earthy } = route;
+        cityGround.coreRouteEnds.push({ point: { x: point.x, z: point.z }, name, group, width, material, earthy });
+      }
     }
     // Add the waterfront walks after the original blocks and street endpoints have settled.
     // Original vegetation reads that same city layout before nearby conflicts are removed.

@@ -33,8 +33,16 @@ function capture() {
     }
     grid[key] = { x0, z0, w, h, cell: 1, flags: pack(flags) };
   }
-  const handStreets = cityGround.streets.filter(s => s.group)
-    .map(({ a, b, width, group }) => ({ a: [round(a.x), round(a.z)], b: [round(b.x), round(b.z)], width: round(width), group }));
+  // Hand-drawn main streets bound the OSM blocks; every other grouped or riverfront path is only avoided.
+  const HAND_GROUPS = new Set(['汉阳两桥街道', '武昌两桥街道', '武昌内陆街廊', '汉口商埠', '武昌古城']);
+  const seg = ({ a, b, width }) => ({ a: [round(a.x), round(a.z)], b: [round(b.x), round(b.z)], width: round(width) });
+  const hand = cityGround.streets.filter(s => HAND_GROUPS.has(s.group) && !s.riverfront);
+  const handStreets = hand.map(s => ({ ...seg(s), group: s.group }));
+  const handSet = new Set(hand);
+  const avoidPaths = [...new Set([...cityGround.streets, ...cityGround.riverfrontPaths])]
+    .filter(s => !handSet.has(s) && (s.group || s.riverfront)).map(seg);
+  const handGroups = {};
+  for (const s of hand) handGroups[s.group] = (handGroups[s.group] || 0) + 1;
   const towers = [], seen = new Set();
   for (const node of scene.children) {
     if (!node.isInstancedMesh || !/^City \/ (highrise|terrace_tower|slab_tower)/.test(node.name)) continue;
@@ -50,7 +58,7 @@ function capture() {
     }
   }
   const guards = cityGround.coreGuards.map(({ x, z, r }) => ({ x, z, r }));
-  return { areas, grid, handStreets, towers, guards, coreMasked: cityGround.coreMasked };
+  return { areas, grid, handStreets, avoidPaths, towers, guards, coreMasked: cityGround.coreMasked, handGroups };
 }
 
 (async () => {
@@ -67,15 +75,16 @@ function capture() {
     await page.waitForFunction(() => window.__ready && window.__dbg, null, { timeout: 60000 });
     if (!await page.evaluate(() => !!window.__dbg.CORE_BOXES && !!window.__dbg.cityGround.landmarkBoxes))
       throw new Error('Core-area hooks missing. Rebuild dist/index.html before capture.');
-    const { coreMasked, ...context } = await page.evaluate(capture);
-    if (context.handStreets.length < 10 || context.towers.length < 15 || !context.guards.length)
+    const { coreMasked, handGroups, ...context } = await page.evaluate(capture);
+    if (context.handStreets.length < 10 || Object.keys(handGroups).length !== 5 || !context.avoidPaths.length || context.towers.length < 15 || !context.guards.length)
       throw new Error('Too few hand streets, towers or guards in the captured map.');
     for (const [key, g] of Object.entries(context.grid)) {
       const bytes = Buffer.from(g.flags, 'base64');
       const land = bytes.reduce((n, f) => n + (f & 1), 0);
       console.log(`${key}: grid ${g.w}x${g.h} at (${g.x0}, ${g.z0}), ${(100 * land / bytes.length).toFixed(1)}% land`);
     }
-    console.log(`handStreets ${context.handStreets.length}, towers ${context.towers.length}, ` +
+    console.log('handStreets by group', JSON.stringify(handGroups));
+    console.log(`handStreets ${context.handStreets.length}, avoidPaths ${context.avoidPaths.length}, towers ${context.towers.length}, ` +
       `guards ${context.guards.length}, masked district lots ${coreMasked}`);
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, 'core-context.json'), JSON.stringify(context));
