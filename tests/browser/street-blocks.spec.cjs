@@ -37,9 +37,25 @@ test('core boxes are cleared of grid districts outside the walk guards', async (
   const result = await page.evaluate(() => {
     const { cityGround, coreAreaAt, inGuard } = window.__dbg;
     const stray = cityGround.districtLots.filter(({x, z}) => coreAreaAt(x, z) && !inGuard(cityGround.coreGuards, x, z));
-    return { stray: stray.length, masked: cityGround.coreMasked, lots: cityGround.districtLots.length };
+    // Old grid streets ({a, b, width} with no group or name) may not cross the masked part of a
+    // core box, unless they also reach into a walk guard: those stay exactly as in the base build.
+    const maskedStreets = cityGround.streets.filter(street => {
+      const {group, a, b} = street;
+      if (group || 'name' in street) return false;
+      const length = Math.hypot(b.x - a.x, b.z - a.z), steps = Math.ceil(length / .5);
+      let masked = false, guarded = false;
+      for (let i = 0; i <= steps; i++) {
+        const x = a.x + (b.x - a.x) * i / steps, z = a.z + (b.z - a.z) * i / steps;
+        if (inGuard(cityGround.coreGuards, x, z)) guarded = true;
+        else if (coreAreaAt(x, z)) masked = true;
+      }
+      return masked && !guarded;
+    });
+    return { stray: stray.length, masked: cityGround.coreMasked, lots: cityGround.districtLots.length,
+      maskedStreets: maskedStreets.map(({a, b}) => [a.x, a.z, b.x, b.z]) };
   });
   expect(result.stray).toBe(0);
+  expect(result.maskedStreets).toEqual([]);
   expect(result.masked).toBeGreaterThan(50);
   expect(result.lots).toBeGreaterThan(100);
 });

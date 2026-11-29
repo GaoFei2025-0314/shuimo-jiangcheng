@@ -3165,6 +3165,16 @@
       const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
       if (length < .15) return;
       const steps = Math.ceil(length / 2), sideX = -dz / length, sideZ = dx / length;
+      // Old grid streets never pave the masked part of a core box; the OSM streets take it over.
+      // A street that reaches into a walk guard is kept whole, so the walk views stay as they were.
+      const maskSteps = Math.ceil(length / .5);
+      let masked = false, guarded = false;
+      for (let i = 0; i <= maskSteps; i++) {
+        const px = a.x + dx * i / maskSteps, pz = a.z + dz * i / maskSteps;
+        if (inGuard(cityGround.coreGuards, px, pz)) guarded = true;
+        else if (coreAreaAt(px, pz)) masked = true;
+      }
+      if (masked && !guarded) return;
       for (let i = 0; i <= steps; i++) {
         const t = i / steps, x = a.x + dx * t, z = a.z + dz * t;
         if (occupied(x, z, width / 2 + .63)) return;
