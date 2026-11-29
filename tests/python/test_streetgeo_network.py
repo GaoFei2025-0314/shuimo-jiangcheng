@@ -139,10 +139,33 @@ class BlocksTest(unittest.TestCase):
         elements.append(way('tertiary', [(10, 10), (16, 10), (16, 16), (10, 16), (10, 10)]))
         # A 6 x 6 corner cut off another block by two short streets.
         elements.append(way('tertiary', [(36, 30), (36, 36), (30, 36)]))
-        blocks = sg.blocks(sg.network(elements, ctx), ctx)
+        routes = sg.network(elements, ctx)
+        blocks = sg.blocks(routes, ctx)
         self.assertEqual(len(blocks), 4)
         for block in blocks:
             self.assertGreaterEqual(block['area'], 60)
+        # The loop and the merged-away corner no longer stand as routes.
+        for r in routes:
+            for x, z in r['points']:
+                self.assertFalse(9 < x < 17 and 9 < z < 17)
+            for a, b in zip(r['points'], r['points'][1:]):
+                m = ((a[0] + b[0]) / 2, (a[1] + b[1]) / 2)
+                for block in blocks:
+                    if sg._inside(m, block['ring']):
+                        self.assertLess(sg._ring_dist(m, block['ring']), 1e-3)
+
+    def test_osm_meets_hand_street(self):
+        hand = [{'a': [0, 0], 'b': [30, 0], 'width': 3.0, 'group': 'hand'}]
+        ctx = context(handStreets=hand)
+        elements = [way('primary', [(-30, 0.6), (0, 0.6), (30, 0.6), (60, 0.6)]),
+                    way('tertiary', [(-30, 30), (60, 30)])]
+        for x in (-30, 0, 30, 60):
+            elements.append(way('tertiary', [(x, 0.6), (x, 30)]))
+        blocks = sg.blocks(sg.network(elements, ctx), ctx)
+        self.assertEqual(len(blocks), 3)
+        middle = [b for b in blocks if 0 < centroid(b['ring'])[0] < 30]
+        self.assertEqual(len(middle), 1)
+        self.assertIn('hand', [e['cls'] for e in middle[0]['edges']])
 
     def test_large_block_split(self):
         ctx = context()
@@ -193,6 +216,22 @@ class BlocksTest(unittest.TestCase):
             self.assertLess(abs(e['b'][0] - 30), 0.5)
         for b in blocks:
             self.assertLess(centroid(b['ring'])[0], 30)
+
+
+    def test_grid_border_is_not_shore(self):
+        w = h = 100
+        grid = {'x0': 0, 'z0': 0, 'w': w, 'h': h, 'cell': 1,
+                'flags': base64.b64encode(bytes([1]) * (w * h)).decode('ascii')}
+        ctx = context(grid=grid)
+        elements = [
+            way('tertiary', [(35, 35), (65, 35)]),
+            way('tertiary', [(65, 35), (65, 65)]),
+            way('tertiary', [(65, 65), (35, 65)]),
+            way('tertiary', [(35, 65), (35, 35)]),
+        ]
+        blocks = sg.blocks(sg.network(elements, ctx), ctx)
+        self.assertEqual(len(blocks), 1)
+        self.assertNotIn('shore', [e['cls'] for e in blocks[0]['edges']])
 
 
 if __name__ == '__main__':

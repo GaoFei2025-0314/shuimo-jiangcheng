@@ -490,7 +490,8 @@ def _merge_dual(lines):
             continue
         pts = _dedupe(L["points"])
         if len(pts) >= 2:
-            out.append({"cls": L["cls"], "name": L["name"], "points": pts})
+            out.append({"cls": L["cls"], "name": L["name"], "points": pts,
+                        "cut": L.get("cut", (False, False))})
     return out
 
 
@@ -571,6 +572,34 @@ def _snap_junctions(lines):
     return [L for L in lines if len(L["points"]) >= 2]
 
 
+def _snap_to_hand(lines, hand):
+    """Move OSM ends near a hand street onto it (SNAP, or HAND_GAP for cut ends)."""
+    if not hand:
+        return
+    at = defaultdict(list)
+    for li, L in enumerate(lines):
+        for e in (0, -1):
+            at[_key(L["points"][e])].append((li, e))
+    for members in at.values():
+        li0, e0 = members[0]
+        c = lines[li0]["points"][e0]
+        cut = any(lines[li]["cut"][0 if e == 0 else 1] for li, e in members)
+        reach = HAND_GAP if cut else SNAP
+        best = None
+        for a, b in hand:
+            q, _ = _closest(c, a, b)
+            d = _dist(c, q)
+            if d < reach and (best is None or d < best[0]):
+                best = (d, q)
+        if best is None or best[0] < 1e-9:
+            continue
+        for li, e in members:
+            lines[li]["points"][e] = best[1]
+    for L in lines:
+        L["points"] = _dedupe(L["points"])
+    lines[:] = [L for L in lines if len(L["points"]) >= 2]
+
+
 def _on_any(p, lines, skip, tol=1e-3):
     for i, L in enumerate(lines):
         if i in skip:
@@ -584,7 +613,7 @@ def _on_any(p, lines, skip, tol=1e-3):
     return False
 
 
-def _filter_lanes(lines):
+def _filter_lanes(lines, hand=()):
     """Join lane pieces end to end, then keep lanes tied to higher roads at both ends."""
     joined = True
     while joined:
@@ -609,6 +638,7 @@ def _filter_lanes(lines):
             joined = True
             break
     higher_lines = [L for L in lines if L["cls"] != "lane"]
+    higher_lines += [{"points": [a, b]} for a, b in hand]
     out = []
     for L in lines:
         if L["cls"] != "lane":
@@ -640,11 +670,16 @@ def network(elements, context):
             continue
         name = tags.get("name") or ""
         for run in _drop_hand_duplicates(pts, hand):
+            # Ends created by dropping a hand-street duplicate reach farther.
+            cut = (_dist(run[0], pts[0]) > EPS, _dist(run[-1], pts[-1]) > EPS)
             for piece in _clip(_resample(run, RESAMPLE), ok):
-                lines.append({"cls": cls, "name": name, "points": piece})
+                lines.append({"cls": cls, "name": name, "points": piece,
+                              "cut": (cut[0] and piece[0] == run[0],
+                                      cut[1] and piece[-1] == run[-1])})
     lines = _merge_dual(lines)
     lines = _snap_junctions(lines)
-    lines = _filter_lanes(lines)
+    _snap_to_hand(lines, hand)
+    lines = _filter_lanes(lines, hand)
     keep = set()
     for L in lines:
         keep.add(_key(L["points"][0]))
@@ -806,17 +841,18 @@ def _shore_segments(grid):
     data = _grid_bytes(grid)
 
     def land(ix, iz):
-        return 0 <= ix < w and 0 <= iz < h and data[iz * w + ix] & LAND
+        return bool(data[iz * w + ix] & LAND)
 
+    # Only land next to in-grid water is shore; the grid border never is.
     unit = []
     for iz in range(h):
-        for i in range(w + 1):
+        for i in range(1, w):
             left, right = land(i - 1, iz), land(i, iz)
             if right and not left:
                 unit.append(((i, iz + 1), (i, iz)))
             elif left and not right:
                 unit.append(((i, iz), (i, iz + 1)))
-    for j in range(h + 1):
+    for j in range(1, h):
         for ix in range(w):
             below, above = land(ix, j - 1), land(ix, j)
             if above and not below:
@@ -1023,6 +1059,15 @@ def _ring_key(points):
     return (round(cx, 2), round(cz, 2), len(points))
 
 
+def _touches_border(points, grid):
+    cell = grid.get("cell", 1) or 1
+    x0, z0 = grid["x0"], grid["z0"]
+    x1, z1 = x0 + grid["w"] * cell, z0 + grid["h"] * cell
+    tol = 0.01 * cell
+    return any(x < x0 + tol or x > x1 - tol or z < z0 + tol or z > z1 - tol
+               for x, z in points)
+
+
 def _valid_faces(graph, grid):
     faces = graph.faces()
     owner = {}
@@ -1034,9 +1079,11 @@ def _valid_faces(graph, grid):
         pts = [graph.nodes[n] for n in ring]
         if len(pts) < 3 or _shoelace(pts) <= 1e-6:
             continue
-        if grid is not None and not _on_land(pts, grid):
+        if grid is not None and (_touches_border(pts, grid) or not _on_land(pts, grid)):
             continue
         info = [graph.edge(ring[k], ring[(k + 1) % len(ring)]) for k in range(len(ring))]
+        if all(c == "shore" for c, _ in info):
+            continue
         cpts, cinf = _collapse(pts, info)
         valid[fi] = (ring, cpts, cinf, _net_area(cpts, _halves(cinf)), pts, info)
     return valid, owner
@@ -1074,6 +1121,57 @@ def _merge_tiny(graph, valid, owner):
     return removed
 
 
+def _ring_dist(p, ring):
+    n = len(ring)
+    return min(_seg_dist(p, ring[k], ring[(k + 1) % n]) for k in range(n))
+
+
+def _enclosing(p, rings, tol=1e-3):
+    """Index of the block whose interior holds p (off its boundary), else None."""
+    for i, (ring, box) in enumerate(rings):
+        if box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3] \
+                and _inside(p, ring) and _ring_dist(p, ring) > tol:
+            return i
+    return None
+
+
+def _within(p, ring, tol=1e-3):
+    return _inside(p, ring) or _ring_dist(p, ring) <= tol
+
+
+def _drop_enclosed(routes, rings):
+    """Remove route pieces that bound no block and run inside one.
+
+    A piece is a run of segments whose midpoints lie strictly inside the same
+    block, with every vertex inside or on that block. This takes out isolated
+    loops, boundaries merged away and dead ends left inside blocks.
+    """
+    out = []
+    for r in routes:
+        pts = r["points"]
+        segs = [_enclosing(_mid(a, b), rings) for a, b in zip(pts, pts[1:])]
+        drop = [False] * len(segs)
+        k = 0
+        while k < len(segs):
+            if segs[k] is None:
+                k += 1
+                continue
+            j = k
+            while j + 1 < len(segs) and segs[j + 1] == segs[k]:
+                j += 1
+            ring = rings[segs[k]][0]
+            if all(_within(p, ring) for p in pts[k:j + 2]):
+                for m in range(k, j + 1):
+                    drop[m] = True
+            k = j + 1
+        if not any(drop):
+            out.append(r)
+            continue
+        for run in _runs(pts, [not d for d in drop]):
+            out.append({"cls": r["cls"], "points": run})
+    return out
+
+
 def blocks(routes, context):
     """Cut routes (plus hand streets and, with a grid, the shore) into blocks.
 
@@ -1081,6 +1179,9 @@ def blocks(routes, context):
              "edges": [{"a", "b", "cls", "width"}] with edges[i] = ring[i] -> ring[i+1],
              "area": net area after half road widths are taken off}.
     Edge cls is a road class, "hand" for hand-drawn streets or "shore".
+    With a grid, faces touching the grid border and faces bounded only by
+    shore are not blocks. Route pieces left inside a block (isolated loops,
+    merged-away edges, dead ends) are removed from `routes` in place.
     """
     context = context or {}
     grid = context.get("grid")
@@ -1124,13 +1225,15 @@ def blocks(routes, context):
         graph = _planarize(graph.segments() + [(m, h, "lane", lane) for m, h in chords])
         graph.prune()
 
-    out = []
-    for ring, cpts, cinf, net, _, _ in valid.values():
+    out, rings = [], []
+    for ring, cpts, cinf, net, raw, _ in valid.values():
         if net < BLOCK_MIN:
             continue
         n = len(cpts)
         edges = [{"a": cpts[k], "b": cpts[(k + 1) % n], "cls": cinf[k][0], "width": cinf[k][1]}
                  for k in range(n)]
         out.append({"ring": list(cpts), "edges": edges, "area": net})
+        rings.append((raw, _bbox(raw)))
+    routes[:] = _drop_enclosed(routes, rings)
     out.sort(key=lambda b: (min(p[1] for p in b["ring"]), min(p[0] for p in b["ring"])))
     return out
