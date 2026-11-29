@@ -3234,7 +3234,7 @@
     // houses kept inside the walk guards look exactly as before. Ghosts never occupy ground.
     const ghosts = new Map();
     let ghostPlaced = false;
-    function pickVariant(kind, x, z) {
+    function pickVariant(kind, x, z, apart = 0) {
       const keys = variants[kind];
       if (keys.length <= 1 || fittedRoofs[kind]?.some(([a, b]) => Math.hypot(x - a, z - b) < .28)) return 0;
       const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
@@ -3246,6 +3246,15 @@
         for (const p of ghosts.get(i + ',' + j) ?? []) {
           if (p.kind === kind) costs[p.variant] += 1 / (1 + (x - p.x) ** 2 + (z - p.z) ** 2);
         }
+      }
+      // Tight core lots never repeat a variant of the same kind within `apart`; with three variants
+      // this always holds along a row. If every variant is taken, the plain costs decide.
+      if (apart) {
+        const taken = new Set();
+        for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++)
+          for (const p of cells.get(i + ',' + j) ?? [])
+            if (p.kind === kind && Math.hypot(x - p.x, z - p.z) < apart) taken.add(p.variant);
+        if (taken.size < keys.length) return chooseVariant(costs.map((cost, i) => taken.has(i) ? Infinity : cost), x, z);
       }
       return chooseVariant(costs, x, z);
     }
@@ -3273,7 +3282,7 @@
       lots[kind].push(matrix);
       const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
       const keys = variants[kind];
-      const variant = pickVariant(kind, x, z);
+      const variant = pickVariant(kind, x, z, tight ? 1.5 * 2 * halfWidth * scale : 0);
       lotVariants.set(matrix, keys[variant]);
       const key = cx + ',' + cz;
       if (!cells.has(key)) cells.set(key, []);

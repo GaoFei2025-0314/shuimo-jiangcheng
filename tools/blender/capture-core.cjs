@@ -36,29 +36,50 @@ function capture() {
   // Hand-drawn main streets bound the OSM blocks; every other grouped or riverfront path is only avoided.
   const HAND_GROUPS = new Set(['汉阳两桥街道', '武昌两桥街道', '武昌内陆街廊', '汉口商埠', '武昌古城']);
   const seg = ({ a, b, width }) => ({ a: [round(a.x), round(a.z)], b: [round(b.x), round(b.z)], width: round(width) });
-  const hand = cityGround.streets.filter(s => HAND_GROUPS.has(s.group) && !s.riverfront);
+  // The core streets laid from STREETS (and the connectors to them) are the layout's own output: leave them out.
+  const onConnector = ({ a, b, name }) => (cityGround.coreConnectors ?? []).some(c => c.name === name &&
+    [a, b].every(p => {
+      const dx = c.to.x - c.from.x, dz = c.to.z - c.from.z, l2 = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((p.x - c.from.x) * dx + (p.z - c.from.z) * dz) / l2));
+      return Math.hypot(p.x - c.from.x - dx * t, p.z - c.from.z - dz * t) < .05;
+    }));
+  const streets = cityGround.streets.filter(s => !s.group?.endsWith('真实街区') && !onConnector(s));
+  const hand = streets.filter(s => HAND_GROUPS.has(s.group) && !s.riverfront);
   const handStreets = hand.map(s => ({ ...seg(s), group: s.group }));
   const handSet = new Set(hand);
-  const avoidPaths = [...new Set([...cityGround.streets, ...cityGround.riverfrontPaths])]
+  const avoidPaths = [...new Set([...streets, ...cityGround.riverfrontPaths])]
     .filter(s => !handSet.has(s) && (s.group || s.riverfront)).map(seg);
   const handGroups = {};
   for (const s of hand) handGroups[s.group] = (handGroups[s.group] || 0) + 1;
-  const towers = [], seen = new Set();
+  // Towers keep a wide pad offline; every other web house outside the core layout is an obstacle
+  // with only the tight 0.05 gap. Core lots are left out by position, so the capture works on a
+  // build that already lays them. Every web house is a City / instance (buildLot is the only
+  // writer of the occupancy cells), so no hand-fitted house is missed.
+  const spot = (x, z) => Math.round(x * 100) + ',' + Math.round(z * 100);   // instance matrices are float32
+  const core = new Set(cityGround.coreLots.map(({ x, z }) => spot(x, z)));
+  const towers = [], obstacles = [], seen = new Set();
+  let coreFound = 0;
   for (const node of scene.children) {
-    if (!node.isInstancedMesh || !/^City \/ (highrise|terrace_tower|slab_tower)/.test(node.name)) continue;
+    if (!node.isInstancedMesh || !node.name.startsWith('City / ')) continue;
     const variant = node.userData.cityVariant ?? node.name.slice(7);
     if (seen.has(variant)) continue; // every material of a prototype shares the lot transforms
     seen.add(variant);
+    const tower = /^City \/ (highrise|terrace_tower|slab_tower)/.test(node.name);
+    // authoredMatrices holds every placed instance; node.count is only what the view leaves visible.
     const m = node.userData.authoredMatrices ?? node.instanceMatrix.array;
-    for (let i = 0; i < node.count; i++) {
+    const count = node.userData.authoredMatrices ? m.length / 16 : node.count;
+    for (let i = 0; i < count; i++) {
       const e = m.subarray ? m.subarray(i * 16, i * 16 + 16) : m.slice(i * 16, i * 16 + 16);
+      if (core.has(spot(e[12], e[14]))) { coreFound++; continue; }
       const scale = Math.hypot(e[0], e[2]), yaw = Math.atan2(-e[2], e[0]);
-      towers.push({ x: round(e[12]), z: round(e[14]), c: round(Math.cos(yaw)), s: round(Math.sin(yaw)),
-        hw: round(5.25 * scale), hd: round(3.95 * scale) });
+      const rect = { x: round(e[12]), z: round(e[14]), c: round(Math.cos(yaw)), s: round(Math.sin(yaw)),
+        hw: round(5.25 * scale), hd: round(3.95 * scale) };
+      (tower ? towers : obstacles).push(rect);
     }
   }
   const guards = cityGround.coreGuards.map(({ x, z, r }) => ({ x, z, r }));
-  return { areas, grid, handStreets, avoidPaths, towers, guards, coreMasked: cityGround.coreMasked, handGroups };
+  return { areas, grid, handStreets, avoidPaths, towers, obstacles, guards, coreMasked: cityGround.coreMasked, handGroups,
+    coreSkipped: coreFound, coreLots: cityGround.coreLots.length };
 }
 
 (async () => {
@@ -75,7 +96,8 @@ function capture() {
     await page.waitForFunction(() => window.__ready && window.__dbg, null, { timeout: 60000 });
     if (!await page.evaluate(() => !!window.__dbg.CORE_BOXES && !!window.__dbg.cityGround.landmarkBoxes))
       throw new Error('Core-area hooks missing. Rebuild dist/index.html before capture.');
-    const { coreMasked, handGroups, ...context } = await page.evaluate(capture);
+    const { coreMasked, handGroups, coreSkipped, coreLots, ...context } = await page.evaluate(capture);
+    if (coreSkipped !== coreLots) throw new Error(`Matched ${coreSkipped} of ${coreLots} core lots among the City instances.`);
     if (context.handStreets.length < 10 || Object.keys(handGroups).length !== 5 || !context.avoidPaths.length || context.towers.length < 15 || !context.guards.length)
       throw new Error('Too few hand streets, towers or guards in the captured map.');
     for (const [key, g] of Object.entries(context.grid)) {
@@ -84,7 +106,7 @@ function capture() {
       console.log(`${key}: grid ${g.w}x${g.h} at (${g.x0}, ${g.z0}), ${(100 * land / bytes.length).toFixed(1)}% land`);
     }
     console.log('handStreets by group', JSON.stringify(handGroups));
-    console.log(`handStreets ${context.handStreets.length}, avoidPaths ${context.avoidPaths.length}, towers ${context.towers.length}, ` +
+    console.log(`handStreets ${context.handStreets.length}, avoidPaths ${context.avoidPaths.length}, towers ${context.towers.length}, obstacles ${context.obstacles.length} (core lots left out ${coreSkipped}), ` +
       `guards ${context.guards.length}, masked district lots ${coreMasked}`);
     fs.mkdirSync(out, { recursive: true });
     fs.writeFileSync(path.join(out, 'core-context.json'), JSON.stringify(context));

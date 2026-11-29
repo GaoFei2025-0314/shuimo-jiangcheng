@@ -413,6 +413,26 @@ class LayoutTest(unittest.TestCase):
         bare = sg.facilities(sg.network(elements, context()), [], school, context(avoidPaths=avoid))
         self.assertEqual(too_close(dict(empty, gates=bare['gates'], walls=bare['walls'])),
                          {'lots': 0, 'lamps': 0, 'verges': 0, 'walls': 0, 'gates': 0})
+    def test_obstacle_house_keeps_lots_off(self):
+        # A web house beside the street (not in the core layout) is an obstacle:
+        # no lot may overlap it, but unlike a tower it is not grown by 2.
+        street = [way('tertiary', [(0, 0), (80, 0)])]
+        elements = street + [area({'landuse': 'residential'}, square(40, 0, 50))]
+        base = sg.layout('wuchang', elements, context())['lots']
+        lot = tuple(base[len(base) // 2])
+        _, x, z, yaw, scale, _ = lot
+        obstacle = {'x': x + 1.0, 'z': z, 'c': math.cos(yaw), 's': math.sin(yaw),
+                    'hw': HW * scale, 'hd': HD * scale}
+        shadow = ('lane', obstacle['x'], z, yaw, scale, None)
+        self.assertTrue(any(overlap(tuple(q), shadow) for q in base))
+        out = sg.layout('wuchang', elements, context(obstacles=[obstacle]))['lots']
+        self.assertTrue(out)
+        self.assertFalse(any(overlap(tuple(q), shadow) for q in out))
+        # No tower pad: the lots two places away along the same row stay.
+        far = [q for q in base if abs(q[1] - obstacle['x']) > 2 * HW * scale + 2.5 and q[2] * z > 0]
+        self.assertTrue(far)
+        for q in far:
+            self.assertIn(q, out)
     def test_open_frontage_on_a_lone_street(self):
         # No closing roads, so no blocks: the street still gets a row each side.
         street = [way('tertiary', [(0, 0), (80, 0)])]

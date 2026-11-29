@@ -5,7 +5,7 @@ network and cuts it into street blocks. It runs unchanged in unit tests and
 inside Blender, so it must not import bpy or third-party packages.
 
 Every public function takes a per-area context:
-    {"grid": <grid dict or None>, "handStreets": [...], "towers": [...], "guards": [...]}
+    {"grid": <grid dict or None>, "handStreets": [...], "towers": [...], "obstacles": [...], "guards": [...]}
 grid=None means every point is buildable land.
 
 Sections:
@@ -1313,6 +1313,7 @@ HOUSE_HW = 5.25         # house half width at scale 1 (local x)
 HOUSE_HD = 3.95         # house half depth at scale 1 (local z, front is +z)
 BLOCKED = LANDMARK | APPROACH | STEEP
 TOWER_PAD = 2.0         # towers are grown by this before anything may stand near
+OBSTACLE_PAD = 0.06     # other web houses: the web tight check's 0.05 house gap, plus 0.01 for the rounded capture
 AVOID_CLEAR = 0.15      # avoid paths keep this far past their edge from houses and furniture
 
 
@@ -1379,10 +1380,13 @@ class _Checker:
         context = context or {}
         self.grid = context.get("grid")
         self.towers = []
-        for t in context.get("towers") or []:
+        # Towers keep TOWER_PAD around them; obstacles (every other house on the
+        # web outside the core layout) only keep the web's 0.05 house gap.
+        for t, pad in [(t, TOWER_PAD) for t in context.get("towers") or []] + \
+                [(t, OBSTACLE_PAD) for t in context.get("obstacles") or []]:
             x, z = float(t["x"]), float(t["z"])
             c, s = float(t.get("c", 1.0)), float(t.get("s", 0.0))
-            hw, hd = float(t["hw"]) + TOWER_PAD, float(t["hd"]) + TOWER_PAD
+            hw, hd = float(t["hw"]) + pad, float(t["hd"]) + pad
             ax, az = (c, -s), (s, c)
             poly = [(x + ax[0] * hw * i + az[0] * hd * j, z + ax[1] * hw * i + az[1] * hd * j)
                     for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]

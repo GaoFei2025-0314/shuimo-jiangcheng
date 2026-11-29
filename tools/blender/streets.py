@@ -60,6 +60,7 @@ def area_context(core, key):
         "handStreets": [s for s in core["handStreets"] if _seg_in_box(box, s)],
         "avoidPaths": [s for s in core["avoidPaths"] if _seg_in_box(box, s)],
         "towers": [t for t in core["towers"] if _in_box(box, t["x"], t["z"], CONTEXT_PAD + 10)],
+        "obstacles": [t for t in core.get("obstacles", []) if _in_box(box, t["x"], t["z"], CONTEXT_PAD + 10)],
         "guards": list(core["guards"]),
     }
 
@@ -218,7 +219,7 @@ def build_area(bpy, key, layout, ctx, coll):
     mats = {"water": _material(bpy, "water", "a9c3c0"), "land": _material(bpy, "land", "ece6d6"),
             "hill": _material(bpy, "blocked land", "c9cdb7"), "hand": _material(bpy, "hand street", "c49a6c"),
             "avoid": _material(bpy, "avoid path", "8fa58a"), "guard": _material(bpy, "guard", "c0574a"),
-            "tower": _material(bpy, "tower", "2f3b45"), "lamp": _material(bpy, "lamp", "d7a32b"),
+            "tower": _material(bpy, "tower", "2f3b45"), "obstacle": _material(bpy, "obstacle", "8c8f93"), "lamp": _material(bpy, "lamp", "d7a32b"),
             "verge": _material(bpy, "verge", "4e7a45"), "wall": _material(bpy, "wall", "7a3b2e"),
             "gate": _material(bpy, "gate", "b2312a"), "plaza": _material(bpy, "plaza", "d9cfae")}
     grid = ctx["grid"]
@@ -259,6 +260,10 @@ def build_area(bpy, key, layout, ctx, coll):
                     for t in ctx["towers"])
     if towers[1]:
         _object(bpy, f"{key} · 塔楼", *towers, mats["tower"], coll)
+    obstacles = _merge(_box(t["x"], t["z"], math.atan2(t.get("s", 0.0), t.get("c", 1.0)), t["hw"], t["hd"], 0.5)
+                       for t in ctx.get("obstacles", []))
+    if obstacles[1]:
+        _object(bpy, f"{key} · 既有屋舍", *obstacles, mats["obstacle"], coll)
     for name, pts, r, mat in (("路灯", [(x, z) for x, z, _ in layout["lamps"]], 0.35, "lamp"),
                               ("行道树", [tuple(p) for p in layout["verges"]], 0.55, "verge"),
                               ("门", [(x, z) for x, z, _ in layout["gates"]], 0.7, "gate")):

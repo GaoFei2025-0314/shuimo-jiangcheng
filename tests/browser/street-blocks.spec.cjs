@@ -267,7 +267,7 @@ test('core density stays in range', async ({ page }) => {
     const lots = window.__dbg.cityGround.coreLots;
     return Object.fromEntries(keys.map(key => [key, lots.filter(lot => lot.area === key).length]));
   }, CORE_KEYS);
-  const minimum = { hankou: 80, wuchang: 80, hanyang: 40 };
+  const minimum = { hankou: 60, wuchang: 60, hanyang: 30 };
   for (const key of CORE_KEYS) {
     expect(counts[key], key).toBeGreaterThanOrEqual(minimum[key]);
     expect(counts[key], key).toBeLessThanOrEqual(320);
