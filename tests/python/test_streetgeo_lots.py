@@ -363,6 +363,56 @@ class LayoutTest(unittest.TestCase):
             for lot in out['lots']:
                 self.assertFalse(sg._inside((x, z), corners(tuple(lot))))
 
+    def test_layout_keeps_lots_and_furniture_off_avoid_paths(self):
+        # Riverfront walks and park paths are not roads: they bound no block,
+        # but nothing may stand within width / 2 + 0.15 of them.
+        elements = [way('primary', [(-40, 0), (100, 0)])]
+        elements += [way('tertiary', [(0, z), (60, z)]) for z in (30, 60)]
+        elements += [way('tertiary', [(x, -30), (x, 60)]) for x in (0, 30, 60)]
+        elements.append(area({'landuse': 'residential'}, square(30, 15, 50)))
+        elements.append(area({'amenity': 'school'}, [(36, 36), (54, 36), (54, 54), (36, 54)]))
+        base = sg.layout('wuchang', elements, context())
+        avoid = [{'a': [0, 4], 'b': [60, 4], 'width': 1.2},       # through the row on z = 0
+                 {'a': [-40, -1.6], 'b': [100, -1.6], 'width': 0.8},  # along the lamps and verges
+                 {'a': [45, 30], 'b': [45, 60], 'width': 1.0},     # across the school
+                 {'a': [30, 45], 'b': [60, 45], 'width': 1.0}]     # ... both ways, through its gate
+        out = sg.layout('wuchang', elements, context(avoidPaths=avoid))
+        # Avoid paths are not roads: the network is unchanged.
+        self.assertEqual(out['routes'], base['routes'])
+        self.assertTrue(out['lots'])
+
+        def dense(line, step=0.25):
+            for (x0, z0), (x1, z1) in zip(line, line[1:]):
+                n = max(1, math.ceil(math.hypot(x1 - x0, z1 - z0) / step))
+                for k in range(n + 1):
+                    yield (x0 + (x1 - x0) * k / n, z0 + (z1 - z0) * k / n)
+
+        def too_close(layout):
+            bad = {'lots': 0, 'lamps': 0, 'verges': 0, 'walls': 0, 'gates': 0}
+            for path in avoid:
+                a, b = tuple(path['a']), tuple(path['b'])
+                r = path['width'] / 2 + 0.15 - 0.01
+                bad['lots'] += sum(sg._poly_seg_dist(corners(tuple(lot)), a, b) < r
+                                   for lot in layout['lots'])
+                for key in ('lamps', 'gates', 'verges'):
+                    bad[key] += sum(seg_dist((p[0], p[1]), a, b) < r for p in layout[key])
+                bad['walls'] += sum(seg_dist(p, a, b) < r
+                                    for w in layout['walls'] for p in dense(w))
+            return bad
+
+        before = too_close(base)
+        for key in ('lots', 'lamps', 'verges', 'walls'):
+            self.assertGreater(before[key], 0, key)    # the paths do cut through each kind
+        self.assertEqual(too_close(out), {'lots': 0, 'lamps': 0, 'verges': 0, 'walls': 0, 'gates': 0})
+        # Gates: houses hide this school's gate in the layout, so check the
+        # furniture step alone, without lots.
+        school = [e for e in elements if e['tags'].get('amenity') == 'school']
+        empty = {'lots': [], 'lamps': [], 'verges': [], 'walls': [], 'gates': []}
+        bare = sg.facilities(sg.network(elements, context()), [], school, context())
+        self.assertGreater(too_close(dict(empty, gates=bare['gates']))['gates'], 0)
+        bare = sg.facilities(sg.network(elements, context()), [], school, context(avoidPaths=avoid))
+        self.assertEqual(too_close(dict(empty, gates=bare['gates'], walls=bare['walls'])),
+                         {'lots': 0, 'lamps': 0, 'verges': 0, 'walls': 0, 'gates': 0})
 
 if __name__ == '__main__':
     unittest.main()

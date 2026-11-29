@@ -1313,6 +1313,7 @@ HOUSE_HW = 5.25         # house half width at scale 1 (local x)
 HOUSE_HD = 3.95         # house half depth at scale 1 (local z, front is +z)
 BLOCKED = LANDMARK | APPROACH | STEEP
 TOWER_PAD = 2.0         # towers are grown by this before anything may stand near
+AVOID_CLEAR = 0.15      # avoid paths keep this far past their edge from houses and furniture
 
 
 def _front(yaw):
@@ -1388,7 +1389,22 @@ class _Checker:
             self.towers.append((x, z, ax, az, hw, hd, poly, math.hypot(hw, hd)))
         self.guards = [(float(g["x"]), float(g["z"]), float(g["r"]))
                        for g in context.get("guards") or []]
+        # Riverfront walks, park and bridgehead paths: not roads (they bound
+        # no block), but no house or furniture may come within half width +
+        # AVOID_CLEAR of them.
+        self.avoid = [(tuple(p["a"]), tuple(p["b"]), float(p.get("width", 0.0)) / 2 + AVOID_CLEAR)
+                      for p in context.get("avoidPaths") or []
+                      if _dist(tuple(p["a"]), tuple(p["b"])) > EPS]
+        self.avoid_index = _SegIndex([(a, b) for a, b, _ in self.avoid], cell=8.0)
+        self.avoid_reach = max([r for _, _, r in self.avoid], default=0.0)
+        self.use_avoid = True
         self.free = None    # optional ok(x, z) for points, e.g. "not inside a house"
+
+    def _near_avoid(self, x0, z0, x1, z1):
+        if not self.use_avoid or not self.avoid:
+            return ()
+        g = self.avoid_reach
+        return (self.avoid[k] for k in self.avoid_index.near(x0 - g, z0 - g, x1 + g, z1 + g))
 
     def land(self, x, z):
         f = grid_flags(self.grid, x, z)
@@ -1404,6 +1420,9 @@ class _Checker:
         for gx, gz, r in self.guards:
             if (x - gx) ** 2 + (z - gz) ** 2 < r * r:
                 return False
+        for a, b, r in self._near_avoid(x, z, x, z):
+            if _seg_dist((x, z), a, b) < r:
+                return False
         return self.free is None or self.free(x, z)
 
     def rect(self, poly, center):
@@ -1416,6 +1435,9 @@ class _Checker:
                 return False
         for gx, gz, r in self.guards:
             if _poly_point_dist(poly, (gx, gz)) < r:
+                return False
+        for a, b, r in self._near_avoid(*_bbox(poly)):
+            if _poly_seg_dist(poly, a, b) < r:
                 return False
         return True
 
@@ -2099,6 +2121,7 @@ def facilities(routes, blocks, elements, context, lots=None):
     lamps, verges = _lamps_and_verges(routes, roads, check)
     walls, gates = _walls_and_gates(feat["compounds"], roads, check)
     check.free = None   # squares carry no houses; a house edge may brush one
+    check.use_avoid = False   # ...and paths may cross a square
     plazas = []
     for ring in feat["plazas"]:
         if all(check.point(*p) for p in ring) and check.point(*_centroid(ring)):
