@@ -1,4 +1,4 @@
-const { test, expect, ready } = require('./fixtures.cjs');
+const { test, expect, ready, STARTUP } = require('./fixtures.cjs');
 
 function neighbouringPairs(placements, distance) {
   let total = 0, repeated = 0;
@@ -15,9 +15,12 @@ function neighbouringPairs(placements, distance) {
 }
 
 test('neighbouring houses use different variants', async ({ page }) => {
-  await ready(page);
+  // The debug build exposes cityGround, whose core lots (real street blocks) are compared only with
+  // their adjacent neighbours; every other house keeps the 16-unit neighbourhood rule.
+  await page.goto('/?debug');
+  await expect.poll(() => page.evaluate(() => window.__ready === true && !!window.__dbg), STARTUP).toBe(true);
   const houses = await page.evaluate(() => {
-    const batches = new Set(), kinds = {};
+    const batches = new Set(), kinds = {}, core = window.__dbg.cityGround.coreLots;
     for (const mesh of window.__testScene.children) {
       const { authoredMatrices, cityVariant } = mesh.userData;
       if (!mesh.name.startsWith('City / ') || !authoredMatrices || batches.has(authoredMatrices)) continue;
@@ -25,7 +28,9 @@ test('neighbouring houses use different variants', async ({ page }) => {
       const kind = mesh.name.slice('City / '.length);
       const placements = kinds[kind] ||= [];
       for (let i = 0; i < authoredMatrices.length; i += 16) {
-        placements.push({ x: authoredMatrices[i + 12], z: authoredMatrices[i + 14], variant: cityVariant ?? kind });
+        const x = authoredMatrices[i + 12], z = authoredMatrices[i + 14];
+        const lot = core.find(l => Math.hypot(l.x - x, l.z - z) < .05);
+        placements.push({ x, z, variant: cityVariant ?? kind, core: !!lot, scale: lot?.scale ?? 0 });
       }
     }
     return kinds;
@@ -36,21 +41,34 @@ test('neighbouring houses use different variants', async ({ page }) => {
   });
   let total = 0, repeated = 0;
   for (const placements of Object.values(houses)) {
-    const pairs = neighbouringPairs(placements, 16);
+    const pairs = neighbouringPairs(placements.filter(p => !p.core), 16);
     total += pairs.total;
     repeated += pairs.repeated;
   }
   expect(total).toBeGreaterThan(500);
   expect(repeated / total).toBeLessThan(.03);
+  // Core lots: every same-kind core lot within 1.2 of a lot's own width shows a different variant.
+  const adjacentPairs = [];
+  for (const placements of Object.values(houses)) {
+    const core = placements.filter(p => p.core);
+    for (const a of core) for (const b of core)
+      if (a !== b && Math.hypot(a.x - b.x, a.z - b.z) < 1.2 * 2 * 5.25 * a.scale) adjacentPairs.push([a, b]);
+  }
+  const repeats = adjacentPairs.filter(([a, b]) => a.variant === b.variant)
+    .map(([a, b]) => [a.variant, +a.x.toFixed(2), +a.z.toFixed(2), +b.x.toFixed(2), +b.z.toFixed(2)]);
+  expect(adjacentPairs.length).toBeGreaterThanOrEqual(100);
+  expect(repeats).toEqual([]);
   for (const [name, x, z, radius] of [['Hankou', -50, -330, 62], ['Tanhualin', 3, -51, 48]]) {
     let pairs = 0, duplicates = 0;
     for (const placements of Object.values(houses)) {
-      const local = placements.filter(p => Math.hypot(p.x - x, p.z - z) < radius);
+      const local = placements.filter(p => !p.core && Math.hypot(p.x - x, p.z - z) < radius);
       const result = neighbouringPairs(local, 16);
       pairs += result.total;
       duplicates += result.repeated;
     }
-    expect(pairs, name).toBeGreaterThanOrEqual(10);
+    // The Tanhualin circle now lies mostly in the Wuchang core box: its core lots count as adjacent pairs.
+    const inside = ([a]) => Math.hypot(a.x - x, a.z - z) < radius;
+    expect(pairs + adjacentPairs.filter(inside).length, name).toBeGreaterThanOrEqual(10);
     expect(duplicates, name).toBe(0);
   }
 });

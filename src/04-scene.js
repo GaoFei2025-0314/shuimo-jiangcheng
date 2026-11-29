@@ -3249,12 +3249,17 @@
       }
       // Tight core lots never repeat a variant of the same kind within `apart`; with three variants
       // this always holds along a row. If every variant is taken, the plain costs decide.
+      // When all are taken, the variants of the adjacent lots (within 0.8 of that, 1.2 lot widths)
+      // are still kept out; failing that, the variant whose nearest twin is farthest wins.
       if (apart) {
-        const taken = new Set();
+        const nearest = keys.map(() => Infinity);
         for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++)
           for (const p of cells.get(i + ',' + j) ?? [])
-            if (p.kind === kind && Math.hypot(x - p.x, z - p.z) < apart) taken.add(p.variant);
-        if (taken.size < keys.length) return chooseVariant(costs.map((cost, i) => taken.has(i) ? Infinity : cost), x, z);
+            if (p.kind === kind) nearest[p.variant] = Math.min(nearest[p.variant], Math.hypot(x - p.x, z - p.z));
+        for (const reach of [apart, apart * .8]) {
+          if (nearest.some(d => d >= reach)) return chooseVariant(costs.map((cost, i) => nearest[i] < reach ? Infinity : cost), x, z);
+        }
+        return nearest.indexOf(Math.max(...nearest));
       }
       return chooseVariant(costs, x, z);
     }
