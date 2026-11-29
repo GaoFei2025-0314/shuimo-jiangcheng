@@ -79,7 +79,7 @@
 
   /* ═════════ 核心区街块：新布局占用的地面 ═════════ */
   // 旧网格屋舍和旧街只在新布局（STREETS）落屋或铺路的地方让位，其余空地照旧保留（用户决定 2026-11-29）。
-  // 屋：矩形与任一 STREETS 屋（外扩 1.0）相交，或离 STREETS 路中线不到 半路宽 + .3。
+  // 屋：矩形与任一 STREETS 屋（外扩 1.0）相交；旧屋压着的新路由网页端按占地切开（控制方裁定 2026-11-29）。
   // 路点：离 STREETS 路中线不到 两半路宽 + .3，或离 STREETS 屋矩形 1.0 以内。
   const CORE_ROUTE_WIDTH = { main: 3.3, street: 2.4, lane: 1.5, walk: 1.8 };
   const CORE_CLAIM = (() => {
@@ -122,8 +122,6 @@
     const reach = Math.hypot(rect.hw, rect.hd);
     for (const o of CORE_CLAIM.near(CORE_CLAIM.lots, rect.x, rect.z, reach))
       if (rectsOverlap(rect, { ...o, hw: o.hw + 1, hd: o.hd + 1 })) return true;
-    for (const r of CORE_CLAIM.near(CORE_CLAIM.routes, rect.x, rect.z, reach))
-      if (rectToSegment(rect, r.a, r.b) < r.width / 2 + .3) return true;
     return false;
   }
   function corePointClaimed(x, z, width) {
@@ -160,6 +158,14 @@
     [[4.9, 26.94], [5.69, 28.1], [6.52, 28.75], [7.45, 29.39]]
   ].flatMap(points => points.slice(1).map(([x, z], i) =>
     ({ a: { x: points[i][0], z: points[i][1] }, b: { x, z }, width: 1.69 })));
+  // 四处引道收口望向桥头堡的视线（与 visual-study 的桥头视线测试同一组测点）：核心区行道树不进这条走廊。
+  const CORE_SIGHT_LINES = [
+    [[[7.85, 40.56], [8.15, 35.44]], [-60.561, -19.678]],          // 武昌引道 → 长江大桥桥头堡
+    [[[-264.91, -24.42], [-265.09, -19.58]], [-147.981, -67.468]], // 汉阳引道
+    [[[-45.84, 162.84], [-41.88, 153.22]], [-97.819, 131.607]],    // 鹦鹉洲武昌引道
+    [[[-259.41, 68.85], [-263.37, 78.47]], [-208.224, 102.028]]    // 鹦鹉洲汉阳引道
+  ].flatMap(([ends, [tx, tz]]) => ends.map(([x, z]) => ({ a: { x, z }, b: { x: tx, z: tz } })));
+  const CORE_SIGHT_CLEAR = 3;
   // 先铺路（按 1 单位取样，避开屋舍、引道和保护圈），再接上等待的旧路口，然后紧排屋舍，
   // 收回附近没有屋舍的短路段，最后种行道树。
   function buildCoreStreets({ route, unroute, lastPaving, houseCentres, lot, occupied, roadAt, approachHalfWidth, guards, streets, landmarkAt, explain }) {
@@ -302,6 +308,8 @@
     }
     for (const layout of Object.values(STREETS)) {
       for (const [x, z] of layout?.verges ?? []) {
+        const point = { x, z, c: 1, s: 0, hw: 0, hd: 0 };
+        if (CORE_SIGHT_LINES.some(({ a, b }) => rectToSegment(point, a, b) < CORE_SIGHT_CLEAR)) continue;
         if (!onLand(x, z) || inGuard(guards, x, z, 2) || nearApproach(x, z, .5) || occupied(x, z, .8) ||
           nearStreet({ x, z, c: 1, s: 0, hw: 0, hd: 0 }, 0, .4)) continue;
         cityGround.verges.push({ x, z });
