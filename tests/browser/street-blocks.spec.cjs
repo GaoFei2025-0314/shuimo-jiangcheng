@@ -23,13 +23,15 @@ test('fitted walk houses keep their places', async ({ page }) => {
       if (seen.has(variant)) continue;
       seen.add(variant);
       const m = node.userData.authoredMatrices ?? node.instanceMatrix.array;
-      for (let i = 0; i < node.count; i++) places.push([m[i*16+12], m[i*16+14]]);
+      // Read every authored instance: node.count is only what the current view leaves visible.
+      const count = node.userData.authoredMatrices ? m.length / 16 : node.count;
+      for (let i = 0; i < count; i++) places.push([m[i*16+12], m[i*16+14]]);
     }
     return fitted.map(([x, z]) => places.filter(([px, pz]) => Math.hypot(px-x, pz-z) < .28).length);
   }, FITTED);
-  // [-218,29] is already refused on main: the 汉阳鹦鹉洲桥头接岸步道 riverfront walk reserves its spot.
-  // The mask must not change that baseline, so every other fitted roof keeps exactly one house.
-  expect(counts).toEqual(FITTED.map((_, i) => i === 0 ? 0 : 1));
+  // Every fitted roof keeps exactly one house. ([-218,29] is the riverfront home laid there; an
+  // earlier version of this test read only the visible instance count and so missed it.)
+  expect(counts).toEqual(FITTED.map(() => 1));
 });
 
 test('core boxes are cleared of grid districts outside the walk guards', async ({ page }) => {
@@ -107,6 +109,8 @@ test('tight placement packs rectangles that the round check would refuse', async
 
 // Recorded from the base build 6477df9: every City / instance and every unnamed street segment
 // within 18 of a walk guard centre. Masking the core boxes must leave these untouched.
+// The three riverfront homes at the end were missed by the first recording, which read only the
+// visible instance count; they stand in the base build at 6b58afd as well.
 const BASE_GUARD_LOTS = [
   ["apartment_2", -246.47, -0.14],
   ["apartment_3", -215.01, -5.43],
@@ -133,7 +137,10 @@ const BASE_GUARD_LOTS = [
   ["lane", -72.17, 112.68],
   ["lane", -72.55, 70.54],
   ["lane", -76.14, 123.58],
-  ["wharf_2", -208.43, 42.13]
+  ["wharf_2", -208.43, 42.13],
+  ["lane", -218, 29],
+  ["lane_3", -61, 107],
+  ["lane_2", -222, 45]
 ];
 const BASE_GUARD_STREETS = [
   [-228.24, 15.56, -204.54, 11.81],
@@ -165,7 +172,8 @@ test('walk guards keep the base houses and streets exactly', async ({ page }) =>
       if (seen.has(variant)) continue;
       seen.add(variant);
       const m = node.userData.authoredMatrices ?? node.instanceMatrix.array;
-      for (let i = 0; i < node.count; i++) if (near(m[i*16+12], m[i*16+14])) lots.push([variant, m[i*16+12], m[i*16+14]]);
+      const count = node.userData.authoredMatrices ? m.length / 16 : node.count;
+      for (let i = 0; i < count; i++) if (near(m[i*16+12], m[i*16+14])) lots.push([variant, m[i*16+12], m[i*16+14]]);
     }
     const streets = cityGround.streets.filter(s => !s.group && guards.some(g => segment(g.x, g.z, s.a, s.b) < g.r))
       .map(s => [s.a.x, s.a.z, s.b.x, s.b.z]);
@@ -188,4 +196,107 @@ test('open route ends inside the core boxes wait for the OSM streets', async ({ 
   expect(Math.hypot(slope[0].point.x - 71, slope[0].point.z - 50)).toBeLessThan(.05);
   expect(slope[0]).toMatchObject({ group: '武昌古城', material: 'Path' });
   expect(slope[0].width).toBeGreaterThan(0);
+});
+
+const CORE_KEYS = ['hankou', 'wuchang', 'hanyang'];
+
+test('core houses face a street', async ({ page }) => {
+  await debugReady(page);
+  const share = await page.evaluate(keys => {
+    const { cityGround } = window.__dbg, routes = cityGround.coreRoutes;
+    const toSegment = (px, pz, a, b) => {
+      const dx = b.x - a.x, dz = b.z - a.z;
+      const t = Math.max(0, Math.min(1, ((px - a.x) * dx + (pz - a.z) * dz) / (dx * dx + dz * dz || 1)));
+      return Math.hypot(px - a.x - dx * t, pz - a.z - dz * t);
+    };
+    return Object.fromEntries(keys.map(key => {
+      const lots = cityGround.coreLots.filter(lot => lot.area === key);
+      const facing = lots.filter(({ x, z, c, s, scale }) => {
+        const fx = x + s * 3.95 * scale, fz = z + c * 3.95 * scale;
+        let best = null, distance = Infinity;
+        for (const route of routes) {
+          const d = toSegment(fx, fz, route.a, route.b);
+          if (d < distance) { distance = d; best = route; }
+        }
+        if (!best) return false;
+        const dx = best.b.x - best.a.x, dz = best.b.z - best.a.z, length = Math.hypot(dx, dz) || 1;
+        return distance <= best.width / 2 + 1.2 && Math.abs((s * dx + c * dz) / length) <= .259;
+      });
+      return [key, lots.length ? facing.length / lots.length : 0];
+    }));
+  }, CORE_KEYS);
+  for (const key of CORE_KEYS) expect(share[key], key).toBeGreaterThanOrEqual(.85);
+});
+
+test('core houses stay off every road', async ({ page }) => {
+  await debugReady(page);
+  const hits = await page.evaluate(() => {
+    const { cityGround } = window.__dbg, hits = [];
+    for (const { x, z, c, s, scale } of cityGround.coreLots) {
+      const rect = { x, z, c, s, hw: 5.25 * scale, hd: 3.95 * scale };
+      for (const street of cityGround.streets) {
+        if (Math.hypot(street.a.x - x, street.a.z - z) > 60 && Math.hypot(street.b.x - x, street.b.z - z) > 60) continue;
+        const d = cityGround.rectToSegment(rect, street.a, street.b);
+        if (d < street.width / 2) hits.push([x, z, street.name ?? '', +d.toFixed(2)]);
+      }
+    }
+    return hits;
+  });
+  expect(hits).toEqual([]);
+});
+
+test('core lots stand on flat land', async ({ page }) => {
+  await debugReady(page);
+  const bad = await page.evaluate(() => {
+    const { cityGround, onLand, terrainTop, LAND_Y } = window.__dbg, bad = [];
+    for (const { x, z, c, s, scale } of cityGround.coreLots) {
+      for (const [u, v] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) {
+        const pu = u * 5.25 * scale, pv = v * 3.95 * scale;
+        const px = x + c * pu + s * pv, pz = z - s * pu + c * pv;
+        if (!onLand(px, pz) || terrainTop(px, pz) > LAND_Y + .48) { bad.push([x, z]); break; }
+      }
+    }
+    return bad;
+  });
+  expect(bad).toEqual([]);
+});
+
+test('core density stays in range', async ({ page }) => {
+  await debugReady(page);
+  const counts = await page.evaluate(keys => {
+    const lots = window.__dbg.cityGround.coreLots;
+    return Object.fromEntries(keys.map(key => [key, lots.filter(lot => lot.area === key).length]));
+  }, CORE_KEYS);
+  const minimum = { hankou: 80, wuchang: 80, hanyang: 40 };
+  for (const key of CORE_KEYS) {
+    expect(counts[key], key).toBeGreaterThanOrEqual(minimum[key]);
+    expect(counts[key], key).toBeLessThanOrEqual(320);
+  }
+  expect(counts.hankou + counts.wuchang + counts.hanyang).toBeLessThanOrEqual(750);
+});
+
+test('core roads avoid guards and approaches', async ({ page }) => {
+  await debugReady(page);
+  const result = await page.evaluate(() => {
+    const { cityGround, inGuard, roadAt, approachHalfWidth } = window.__dbg, bad = [];
+    for (const { a, b } of cityGround.coreRoutes) {
+      for (const p of [a, b, { x: (a.x + b.x) / 2, z: (a.z + b.z) / 2 }]) {
+        if (inGuard(cityGround.coreGuards, p.x, p.z) || (roadAt(p.x, p.z)?.distance ?? Infinity) < approachHalfWidth + .85)
+          bad.push([p.x, p.z]);
+      }
+    }
+    return { routes: cityGround.coreRoutes.length, bad };
+  });
+  expect(result.routes).toBeGreaterThan(100);
+  expect(result.bad).toEqual([]);
+});
+
+test('the open 蛇山 route end joins the core streets', async ({ page }) => {
+  await debugReady(page);
+  const joined = await page.evaluate(() => {
+    const { cityGround } = window.__dbg, name = '蛇山脚坡街与首义街口';
+    // The original route ends at (71, 50); a connector starts there.
+    return cityGround.streets.filter(s => s.name === name && Math.hypot(s.a.x - 71, s.a.z - 50) < .05).length;
+  });
+  expect(joined).toBeGreaterThan(0);
 });

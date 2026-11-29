@@ -3249,6 +3249,8 @@
       }
       return chooseVariant(costs, x, z);
     }
+    // Which pass laid a lot; the core density check reports whose house refused a core lot.
+    let lotSource = 'hand';
     function buildLot(kind, {x, z}, yaw, scale, height, {tight = false, maskCore = false} = {}) {
       ghostPlaced = false;
       if (maskCore && coreMaskedAt(cityGround.coreGuards, x, z)) {
@@ -3275,7 +3277,7 @@
       lotVariants.set(matrix, keys[variant]);
       const key = cx + ',' + cz;
       if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), scale, matrix, kind, variant });
+      cells.get(key).push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), scale, matrix, kind, variant, source: lotSource });
       return true;
     }
     const skylineClearance = [[AT.tower, 51], [AT.tv, 57], [AT.qc, 46], [AT.customs, 47], [AT.watertower, 29],
@@ -3415,7 +3417,7 @@
       }
     }
 
-    function districtRoute({ name, group, points, width, widthAt, planted = false, riverfront = false, material = 'Path', terrace = false, earthy = false, connect = false, gradeStart = null, entryHeight = null, plain = false, surfaceLift = 0, junctionLift = 0 }) {
+    function districtRoute({ name, group, points, width, widthAt, planted = false, riverfront = false, material = 'Path', terrace = false, earthy = false, connect = false, gradeStart = null, entryHeight = null, plain = false, surfaceLift = 0, junctionLift = 0, edged = false }) {
       const vertices = [], indices = [], onSurface = [];
       const rows = [];
       for (let i = 0; i < points.length-1; i++) {
@@ -3480,8 +3482,9 @@
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
       geometry.setIndex(indices); geometry.computeVertexNormals();
-      if (riverfront) {
-        layWalkDetails(group,name,worldPoints,onSurface);
+      // Edged routes share the riverfront stone wear but none of its deferral or tooling.
+      if (riverfront) layWalkDetails(group,name,worldPoints,onSurface);
+      if (riverfront || edged) {
         const edge = new Float32Array(vertices.length/3);
         for (let i=0; i<worldPoints.length; i++) {
           edge[i*3] = -1;
@@ -3489,15 +3492,17 @@
         }
         geometry.setAttribute('walkEdge',new THREE.Float32BufferAttribute(edge,1));
       }
-      const key = group+' / '+material+(earthy ? ' / soil' : '');
-      if (!districtPaving.has(key)) districtPaving.set(key, { name, group, material, earthy, riverfront, tiles: new Acc() });
+      const key = group+' / '+material+(earthy ? ' / soil' : '')+(edged ? ' / edged' : '');
+      if (!districtPaving.has(key)) districtPaving.set(key, { name, group, material, earthy, riverfront, edged, tiles: new Acc() });
       districtPaving.get(key).tiles.push(geometry);
       return worldPoints;
     }
     buildDistrictRoutes(districtRoute, buildLot, reservePath);
+    lotSource = 'urbanCore';
     urbanCore(114.277, 30.583, 25, 42, 'slab_tower');          // 汉口商埠背后的内城
     urbanCore(114.260, 30.544, 13, 45, 'terrace_tower');       // 汉阳内街，桥上远望
     urbanCore(114.3074, 30.553, -26, 19.5, 'slab_tower');      // 武昌楼群东退，蛇山近侧保留中层街坊
+    lotSource = 'district';
     district(114.292, 30.580, 11, 11, 36, oldTown);   // 汉口沿江商埠
     district(114.272, 30.587, 11, 12, 23, suburbs, [[114.269, 30.586, 77, 8.9]]);   // 汉口腹地
     district(114.266, 30.554, 10, 10, -13, port);     // 汉阳港区与龟山两侧
@@ -3567,6 +3572,7 @@
       }));
     }
     for (const [kind, matrices] of Object.entries(lots)) lots[kind] = matrices.filter(matrix => !removed.has(matrix));
+    lotSource = 'riverfront';
     for (const { yaw, homes } of riverfrontBlocks) {
       for (const [i,[x,z,kind]] of homes.entries()) {
         const scale = .58 + (i%3)*.045;
@@ -3577,6 +3583,26 @@
         buildLot(kind ?? (i%4===2 ? 'arcade' : 'lane'),{x,z},rotation,scale,.5+(i%3)*.1);
       }
     }
+    // Why a tight core lot was refused, for the density check (same order as fits, then tightClear).
+    function lotRejection(x, z, yaw, scale) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      for (const [u, v] of [[0, 0], [-halfWidth, -halfDepth], [-halfWidth, halfDepth], [halfWidth, -halfDepth], [halfWidth, halfDepth]]) {
+        const px = x + scale * (c * u + s * v), pz = z + scale * (-s * u + c * v);
+        if (!onLand(px, pz)) return 'land';
+        if (!offBridge(px, pz, true)) return 'approach';
+        if (terrainTop(px, pz) > LAND_Y + .48) return 'slope';
+        if (landmarkAt(px, pz)) return 'landmark';
+      }
+      const rect = { x, z, c, s, hw: halfWidth*scale, hd: halfDepth*scale };
+      for (const places of cells.values()) for (const p of places)
+        if (Math.hypot(p.x - x, p.z - z) < 30 && rectsOverlap(rect,
+          { x: p.x, z: p.z, c: p.c, s: p.s, hw: halfWidth*p.scale, hd: halfDepth*p.scale }, .05))
+          return 'house (' + p.source + ' ' + p.kind + ')';
+      return 'path';
+    }
+    lotSource = 'core';
+    buildCoreStreets({ route: districtRoute, lot: buildLot, occupied, roadAt, approachHalfWidth,
+      guards: cityGround.coreGuards, streets: cityGround.streets, landmarkAt, explain: lotRejection });
     cityGround.occupied = (x, z, radius) => occupied(x, z, radius);
     Object.assign(cityGround, { tightClear, rectsOverlap, rectToSegment });
     buildRiverfrontAlleys(lots);
@@ -3591,9 +3617,9 @@
     streets.name = 'City streets';
     scene.add(streets);
     const earthPath = inkMat(.23, false, ['#788074', '#a9ad99']);
-    for (const { name, group, material, earthy, riverfront, tiles } of districtPaving.values()) {
+    for (const { name, group, material, earthy, riverfront, edged, tiles } of districtPaving.values()) {
       const base=earthy ? earthPath : material==='BankStone' ? M.bankStone : M.bankPath;
-      const mesh=tiles.mesh(riverfront ? riverfrontPavingInk(base,true) : base,false);
+      const mesh=tiles.mesh(riverfront || edged ? riverfrontPavingInk(base,true) : base,false);
       mesh.name = name;
       mesh.userData.landscapeSurface = { group, name, material };
       mesh.raycast = function () {};

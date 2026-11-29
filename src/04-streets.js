@@ -76,3 +76,117 @@
     for (const [i, j] of [[-1, -1], [-1, 1], [1, -1], [1, 1]]) best = Math.min(best, toSegment(i * r.hw, j * r.hd));
     return best;
   }
+
+  /* ═════════ 核心区街块：落位道路、沿街屋舍与行道树 ═════════ */
+  const CORE_NAMES = { hankou: '汉口', wuchang: '武昌', hanyang: '汉阳' };
+  const CORE_ROUTE_WIDTH = { main: 3.3, street: 2.4, lane: 1.5, walk: 1.8 };
+  const CORE_ROUTE_STYLE = {
+    main: { label: '干道', plain: true, edged: true },
+    street: { label: '街道', plain: true, edged: true },
+    lane: { label: '里巷', earthy: true },
+    walk: { label: '步行街', material: 'BankStone', edged: true }
+  };
+  const CORE_PIECE_MIN = 3;
+  // 黄鹤楼前后坡石径的坡脚（04-landmark-grounds.js 在城市之后才铺），核心区屋舍提前避让。
+  const CORE_LATE_PATHS = [
+    [[-5.06, -27.79], [-5.85, -28.94], [-6.67, -29.6], [-7.6, -30.24]],
+    [[4.9, 26.94], [5.69, 28.1], [6.52, 28.75], [7.45, 29.39]]
+  ].flatMap(points => points.slice(1).map(([x, z], i) =>
+    ({ a: { x: points[i][0], z: points[i][1] }, b: { x, z }, width: 1.69 })));
+  // 先铺路（按 1 单位取样，避开屋舍、引道和保护圈），再接上等待的旧路口，然后紧排屋舍，最后种行道树。
+  function buildCoreStreets({ route, lot, occupied, roadAt, approachHalfWidth, guards, streets, landmarkAt, explain }) {
+    const coreRoutes = cityGround.coreRoutes = [];
+    const rejects = cityGround.coreRejects = {};
+    const nearApproach = (x, z, pad = 0) => (roadAt(x, z)?.distance ?? Infinity) < approachHalfWidth + .85 + pad;
+    const laid = (start, extra) => {
+      for (let i = start; i < streets.length; i++) {
+        const { a, b, width } = streets[i];
+        coreRoutes.push({ a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, width, ...extra });
+      }
+    };
+    for (const [area, layout] of Object.entries(STREETS)) {
+      if (!layout) continue;
+      const group = CORE_NAMES[area] + '真实街区';
+      for (const { cls, points } of layout.routes) {
+        const width = CORE_ROUTE_WIDTH[cls], { label, ...style } = CORE_ROUTE_STYLE[cls];
+        const clear = (x, z) => !occupied(x, z, width / 2 + .3) && !inGuard(guards, x, z, width / 2) &&
+          !nearApproach(x, z, width / 2);
+        // Dense samples along the polyline, keeping the original corners.
+        const samples = [];
+        for (let i = 0; i < points.length - 1; i++) {
+          const [ax, az] = points[i], [bx, bz] = points[i + 1];
+          const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
+          for (let j = 0; j < steps; j++) samples.push({ x: ax + (bx - ax) * j / steps, z: az + (bz - az) * j / steps });
+        }
+        const [lx, lz] = points.at(-1);
+        samples.push({ x: lx, z: lz });
+        let piece = [];
+        const flush = () => {
+          let length = 0;
+          for (let i = 1; i < piece.length; i++) length += Math.hypot(piece[i].x - piece[i - 1].x, piece[i].z - piece[i - 1].z);
+          if (length >= CORE_PIECE_MIN) {
+            const start = streets.length;
+            route({ name: group + label, group, points: piece, width, ...style });
+            laid(start, { cls, area });
+          }
+          piece = [];
+        };
+        for (const p of samples) {
+          if (clear(p.x, p.z)) piece.push(p);
+          else flush();
+        }
+        flush();
+      }
+    }
+    // Old route ends left open in the masked boxes join the nearest clear core street.
+    cityGround.coreConnectors = [];
+    for (const { point, ...end } of cityGround.coreRouteEnds) {
+      let target = null, nearest = 30;
+      for (const { a, b } of coreRoutes) {
+        const dx = b.x - a.x, dz = b.z - a.z;
+        const t = Math.max(0, Math.min(1, ((point.x - a.x) * dx + (point.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
+        const p = { x: a.x + dx * t, z: a.z + dz * t }, distance = Math.hypot(point.x - p.x, point.z - p.z);
+        if (distance >= nearest) continue;
+        const steps = Math.max(1, Math.ceil(distance / 1.5));
+        let ok = true;
+        for (let i = 0; i <= steps && ok; i++) {
+          const x = point.x + (p.x - point.x) * i / steps, z = point.z + (p.z - point.z) * i / steps;
+          ok = onLand(x, z) && !occupied(x, z, end.width * .5 + .3) && !landmarkAt(x, z);
+        }
+        if (ok) { target = p; nearest = distance; }
+      }
+      if (!target || nearest < .15) continue;
+      const { name, group, width, material, earthy } = end;
+      route({ name, group, width, material, earthy, points: [point, target] });
+      cityGround.coreConnectors.push({ name, from: point, to: target });
+    }
+    // Houses after the roads, so the tight check sees every core street.
+    const nearStreet = (rect, reach, pad) => [...streets, ...CORE_LATE_PATHS].some(({ a, b, width }) =>
+      Math.min(Math.hypot(a.x - rect.x, a.z - rect.z), Math.hypot(b.x - rect.x, b.z - rect.z)) <
+        reach + Math.hypot(b.x - a.x, b.z - a.z) + width &&
+      rectToSegment(rect, a, b) < width / 2 + pad);
+    for (const [area, layout] of Object.entries(STREETS)) {
+      if (!layout) continue;
+      const counts = rejects[area] = { offline: layout.lots.length, placed: 0 };
+      for (const [kind, x, z, yaw, scale, height] of layout.lots) {
+        const c = Math.cos(yaw), s = Math.sin(yaw);
+        const rect = { x, z, c, s, hw: 5.25 * scale, hd: 3.95 * scale };
+        let reason = null;
+        // Streets that never reserve ground (the old grid kept by the guards) are checked here.
+        // Walk views keep exactly their base houses: no core lot reaches into a guard.
+        if (inGuard(guards, x, z, Math.hypot(rect.hw, rect.hd))) reason = 'guard';
+        else if (nearStreet(rect, Math.hypot(rect.hw, rect.hd), .15)) reason = 'street';
+        else if (!lot(kind, { x, z }, yaw, scale, height, { tight: true })) reason = explain(x, z, yaw, scale);
+        if (reason) { counts[reason] = (counts[reason] ?? 0) + 1; continue; }
+        counts.placed++;
+        cityGround.coreLots.push({ x, z, c, s, scale, kind, area });
+      }
+    }
+    for (const layout of Object.values(STREETS)) {
+      for (const [x, z] of layout?.verges ?? []) {
+        if (!onLand(x, z) || inGuard(guards, x, z, 2) || nearApproach(x, z, .5) || occupied(x, z, .8) ||
+          nearStreet({ x, z, c: 1, s: 0, hw: 0, hd: 0 }, 0, .4)) continue;
+        cityGround.verges.push({ x, z });
+      }
+    }
+  }
