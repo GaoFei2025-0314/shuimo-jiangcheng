@@ -60,10 +60,12 @@ src/
   architecture.gen.js  Blender 导出的顶点、索引和天空可见度，供 build.sh 内嵌
   architecture-plates.gen.js  由同次渲染生成，包含建筑图录和细部镜头的 JPEG
   vegetation.gen.js  Blender 烘焙的树木三级网格、着色和笔触属性、纸花小枝锚点
+  streets.gen.js     三处核心区的 OpenStreetMap 街块数据（生成文件；尚未生成时为空占位）
   02-landmarks.js    加载景点网格与材质，构建江上舟船
   03-terrain.js      两江河道、湖、山体（读 geodata.gen.js）与由此推出的三镇陆块、水纹图与江面 Shader
   04-bridge-roads.js 两桥共用的桥面设色、鹦鹉洲大桥两岸引道与桥头街坊
   04-districts.js    三镇街廊、连接两桥的岸上道路、街旁房舍与景点连接线
+  04-streets.js      核心区经纬框、步行保护圈、网格街坊遮罩与紧排几何
   04-landmark-grounds.js  听涛两桥、北馆前庭与蛇山登楼石阶
   04-scene.js        景点落位、山顶台地、街区与道路、舟船、飞鸟、烟波
   04-tower-park.js   黄鹤楼公园西区的台地、池院、建筑与山脚园路
@@ -78,6 +80,7 @@ tools/blender/       地标、街屋与树木建模，全城工程组装和渲�
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           四类树木的 12 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
+  capture-core.cjs   从网页采集核心区的陆地格网、手绘街道、楼群与保护圈，写 output/osm/core-context.json
 tests/               单文件构建、浏览器交互回归与取景截图
 docs/                设计资料、视觉对照与验收记录
 output/              本地模型工程、渲染、地形工作数据与测试证据

@@ -3092,6 +3092,12 @@
     };
     const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
       .map(g => { g.updateMatrixWorld(true); return new THREE.Box3().setFromObject(g).expandByScalar(2.2); });
+    // 核心区遮罩只裁 district() 的网格屋舍；步行保护圈以 walk 镜头和手工贴合屋位为圆心。
+    cityGround.landmarkBoxes = landmarks;
+    cityGround.coreGuards = coreGuards(CORE_WALK_POINTS, Object.values(fittedRoofs).flat());
+    cityGround.coreMasked = 0;
+    cityGround.districtLots = [];
+    cityGround.coreLots = [];
     const cells = new Map(), cellSize = 14;
     const streetsMesh = new Acc(), streetSurface = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const plannedStreets = [], routeEnds = [], districtPaving = new Map(), protectedPaths = new Map();
@@ -3190,12 +3196,36 @@
       }
       return true;
     }
-    function buildLot(kind, {x, z}, yaw, scale, height) {
-      const lotRadius = Math.hypot(halfWidth, halfDepth)*scale;
-      const nearby = protectedPaths.get(Math.floor(x/cellSize)+','+Math.floor(z/cellSize));
-      if (nearby?.some(path =>
-        distanceToPath(x, z, path) < path.width/2 + lotRadius + .18)) return false;
-      if (occupied(x, z, lotRadius+.24) || !fits(x, z, yaw, scale)) return false;
+    // 沿街紧排：屋与屋用矩形分离轴判断（间隙 .05），屋与路用矩形到路段的距离（半路宽 + .15）。
+    function tightClear(x, z, yaw, scale) {
+      const rect = { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw: halfWidth*scale, hd: halfDepth*scale };
+      const reach = Math.hypot(rect.hw, rect.hd);
+      const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
+      const cellsToCheck = Math.ceil((reach + 9) / cellSize);
+      for (let i = cx - cellsToCheck; i <= cx + cellsToCheck; i++) for (let j = cz - cellsToCheck; j <= cz + cellsToCheck; j++) {
+        if (cells.get(i + ',' + j)?.some(p => rectsOverlap(rect,
+          { x: p.x, z: p.z, c: p.c, s: p.s, hw: halfWidth*p.scale, hd: halfDepth*p.scale }, .05))) return false;
+      }
+      const paths = new Set();
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++)
+        for (const path of protectedPaths.get(i + ',' + j) ?? []) paths.add(path);
+      for (const path of paths) if (rectToSegment(rect, path.a, path.b) < path.width/2 + .15) return false;
+      return true;
+    }
+    function buildLot(kind, {x, z}, yaw, scale, height, {tight = false, maskCore = false} = {}) {
+      if (maskCore && coreMaskedAt(cityGround.coreGuards, x, z)) {
+        cityGround.coreMasked++;
+        return false;
+      }
+      if (tight) {
+        if (!tightClear(x, z, yaw, scale) || !fits(x, z, yaw, scale)) return false;
+      } else {
+        const lotRadius = Math.hypot(halfWidth, halfDepth)*scale;
+        const nearby = protectedPaths.get(Math.floor(x/cellSize)+','+Math.floor(z/cellSize));
+        if (nearby?.some(path =>
+          distanceToPath(x, z, path) < path.width/2 + lotRadius + .18)) return false;
+        if (occupied(x, z, lotRadius+.24) || !fits(x, z, yaw, scale)) return false;
+      }
       dummy.position.set(x, LAND_Y - .10, z);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(scale, height, scale);
@@ -3305,9 +3335,12 @@
           const x = x0 + c * a + s * b, z = z0 - s * a + c * b;
           const scale = .78 + cityRandom() * .30;
           const height = scale * blockHeight + (kind === 'apartment' && crests.length ? apartmentRise(x, z) : 0);
-          const built = buildLot(kind, { x, z }, yaw + (side > 0 ? Math.PI : 0), scale, height);
-          // A vacant lot next to the approaches still belongs to its street block.
-          if (built || ((roadAt(x,z)?.distance ?? Infinity) < 8 && fits(x,z,yaw,scale,false))) {
+          const lotYaw = yaw + (side > 0 ? Math.PI : 0);
+          const built = buildLot(kind, { x, z }, lotYaw, scale, height, { maskCore: true });
+          if (built) cityGround.districtLots.push({ x, z, c: Math.cos(lotYaw), s: Math.sin(lotYaw), scale });
+          // A vacant lot next to the approaches still belongs to its street block; masked lots do not.
+          const masked = !built && coreMaskedAt(cityGround.coreGuards, x, z);
+          if (built || (!masked && (roadAt(x,z)?.distance ?? Infinity) < 8 && fits(x,z,yaw,scale,false))) {
             blocks.set(row + ',' + col, {x: x0, z: z0, row, col});
           }
         }
@@ -3505,6 +3538,7 @@
       }
     }
     cityGround.occupied = (x, z, radius) => occupied(x, z, radius);
+    Object.assign(cityGround, { tightClear, rectsOverlap, rectToSegment });
     buildRiverfrontAlleys(lots);
     tieHanyangTeaLane();
     dressRiverfrontGround(lots);
