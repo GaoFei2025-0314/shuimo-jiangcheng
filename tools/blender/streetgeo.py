@@ -13,6 +13,11 @@ Sections:
     2. Small vector helpers
     3. Road network cleaning      -> network()
     4. Planar graph and street blocks -> blocks()
+    5. Context checks (grid, towers, guards) and rectangles
+    6. Frontage lots                  -> frontage_lots()
+    7. House kinds and heights        -> assign_kinds()
+    8. Street furniture               -> facilities()
+    9. One area end to end            -> layout()
 """
 
 import base64
@@ -1237,3 +1242,858 @@ def blocks(routes, context):
     routes[:] = _drop_enclosed(routes, rings)
     out.sort(key=lambda b: (min(p[1] for p in b["ring"]), min(p[0] for p in b["ring"])))
     return out
+
+
+# ---------------------------------------------------------------------------
+# 5. Context checks (grid, towers, guards) and rectangles
+# ---------------------------------------------------------------------------
+
+HOUSE_HW = 5.25         # house half width at scale 1 (local x)
+HOUSE_HD = 3.95         # house half depth at scale 1 (local z, front is +z)
+BLOCKED = LANDMARK | APPROACH | STEEP
+TOWER_PAD = 2.0         # towers are grown by this before anything may stand near
+
+
+def _front(yaw):
+    """World direction of a house's front (local +z)."""
+    return (math.sin(yaw), math.cos(yaw))
+
+
+def _yaw(front):
+    return math.atan2(front[0], front[1])
+
+
+def _rect(x, z, yaw, hw, hd):
+    """Corners of a rectangle centred at (x, z); local +x is (cos, -sin), +z (sin, cos)."""
+    f = _front(yaw)
+    r = (f[1], -f[0])
+    return [(x + r[0] * hw * a + f[0] * hd * b, z + r[1] * hw * a + f[1] * hd * b)
+            for a, b in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+
+
+def _sat_overlap(p, q, eps=1e-6):
+    """Separating-axis test on two convex polygons; touching is not overlap."""
+    for poly in (p, q):
+        n = len(poly)
+        for k in range(n):
+            a, b = poly[k], poly[(k + 1) % n]
+            ax = (b[1] - a[1], a[0] - b[0])
+            ll = math.hypot(*ax)
+            if ll < EPS:
+                continue
+            ax = (ax[0] / ll, ax[1] / ll)
+            pa = [c[0] * ax[0] + c[1] * ax[1] for c in p]
+            pb = [c[0] * ax[0] + c[1] * ax[1] for c in q]
+            if max(pa) <= min(pb) + eps or max(pb) <= min(pa) + eps:
+                return False
+    return True
+
+
+def _poly_point_dist(poly, p):
+    if _inside(p, poly):
+        return 0.0
+    return _ring_dist(p, poly)
+
+
+def _poly_seg_dist(poly, a, b):
+    """Distance from a convex polygon to segment ab (0 if they touch)."""
+    if _inside(a, poly) or _inside(b, poly):
+        return 0.0
+    n = len(poly)
+    best = math.inf
+    for k in range(n):
+        c, d = poly[k], poly[(k + 1) % n]
+        if _seg_cuts(c, d, a, b, tol=1e-9):
+            return 0.0
+        best = min(best, _seg_dist(a, c, d), _seg_dist(b, c, d),
+                   _seg_dist(c, a, b), _seg_dist(d, a, b))
+    return best
+
+
+class _Checker:
+    """Where houses and furniture may stand in one area's context."""
+
+    def __init__(self, context):
+        context = context or {}
+        self.grid = context.get("grid")
+        self.towers = []
+        for t in context.get("towers") or []:
+            x, z = float(t["x"]), float(t["z"])
+            c, s = float(t.get("c", 1.0)), float(t.get("s", 0.0))
+            hw, hd = float(t["hw"]) + TOWER_PAD, float(t["hd"]) + TOWER_PAD
+            ax, az = (c, -s), (s, c)
+            poly = [(x + ax[0] * hw * i + az[0] * hd * j, z + ax[1] * hw * i + az[1] * hd * j)
+                    for i, j in ((-1, -1), (1, -1), (1, 1), (-1, 1))]
+            self.towers.append((x, z, ax, az, hw, hd, poly, math.hypot(hw, hd)))
+        self.guards = [(float(g["x"]), float(g["z"]), float(g["r"]))
+                       for g in context.get("guards") or []]
+
+    def land(self, x, z):
+        f = grid_flags(self.grid, x, z)
+        return bool(f & LAND) and not f & BLOCKED
+
+    def point(self, x, z):
+        if not self.land(x, z):
+            return False
+        for tx, tz, ax, az, hw, hd, _, _ in self.towers:
+            dx, dz = x - tx, z - tz
+            if abs(dx * ax[0] + dz * ax[1]) < hw and abs(dx * az[0] + dz * az[1]) < hd:
+                return False
+        for gx, gz, r in self.guards:
+            if (x - gx) ** 2 + (z - gz) ** 2 < r * r:
+                return False
+        return True
+
+    def rect(self, poly, center):
+        for p in list(poly) + [center]:
+            if not self.land(*p):
+                return False
+        reach = max(_dist(center, p) for p in poly)
+        for tx, tz, _, _, _, _, tpoly, tr in self.towers:
+            if _dist(center, (tx, tz)) < reach + tr and _sat_overlap(poly, tpoly):
+                return False
+        for gx, gz, r in self.guards:
+            if _poly_point_dist(poly, (gx, gz)) < r:
+                return False
+        return True
+
+
+# ---------------------------------------------------------------------------
+# 6. Frontage lots
+# ---------------------------------------------------------------------------
+
+SCALE_MIN, SCALE_START, SCALE_MAX = 0.50, 0.56, 0.62
+LOT_GAP = 0.15          # gap between neighbouring houses on one street face
+SETBACK = 0.4           # building line = road half width + this
+BACK_LANE = (1.1, 1.5)  # width of the lane between back-to-back rows
+FRONT_RANK = {"main": 3, "street": 2, "walk": 1, "lane": 0}
+
+
+def _edge_frame(k, e):
+    a, b = tuple(e["a"]), tuple(e["b"])
+    u = _unit(a, b)
+    shore = e["cls"] == "shore"
+    if e["cls"] == "hand":
+        rank = 3 if e["width"] >= CLASS_WIDTH["main"] else 2
+    else:
+        rank = FRONT_RANK.get(e["cls"], 0)
+    length = _dist(a, b)
+    return {"a": a, "b": b, "u": u, "n": (-u[1], u[0]), "len": length,
+            "sb": 0.0 if shore else e["width"] / 2 + SETBACK, "front": not shore,
+            "prio": (not shore, rank, round(length, 6), -k)}
+
+
+def _ray_hit(p, d, fr, skip):
+    """Nearest crossing of ray p + h*d (h > 0) with the edges of `fr` except `skip`."""
+    best = None
+    for j, f in enumerate(fr):
+        if j == skip:
+            continue
+        a, b = f["a"], f["b"]
+        s = (b[0] - a[0], b[1] - a[1])
+        den = _cross(d, s)
+        if abs(den) < 1e-12:
+            continue
+        q = (a[0] - p[0], a[1] - p[1])
+        h = _cross(q, s) / den
+        v = _cross(q, d) / den
+        if h > 1e-6 and -1e-9 <= v <= 1 + 1e-9 and (best is None or h < best[0]):
+            best = (h, j)
+    return best
+
+
+def _interval(i, fr, smax):
+    """Usable stretch [t0, t1] of edge i's building line, given neighbour bands."""
+    f = fr[i]
+    n = len(fr)
+    di = HOUSE_HD * 2 * smax[i]
+    t0, t1 = 0.0, f["len"]
+    lo, hi = -math.inf, math.inf
+    for j, at_end in (((i - 1) % n, False), ((i + 1) % n, True)):
+        g = fr[j]
+        turn = _cross(f["u"], g["u"]) if at_end else _cross(g["u"], f["u"])
+        du = f["u"][0] * g["n"][0] + f["u"][1] * g["n"][1]
+        if abs(turn) < 0.05 or abs(du) < 0.05:
+            continue        # (nearly) straight on: the shared vertex is the limit
+        dn = f["n"][0] * g["n"][0] + f["n"][1] * g["n"][1]
+        k0 = (f["a"][0] - g["a"][0]) * g["n"][0] + (f["a"][1] - g["a"][1]) * g["n"][1]
+        if turn > 0:
+            # Convex: stay out of the neighbour's street, and of its row if it wins.
+            c = g["sb"] + (HOUSE_HD * 2 * smax[j] if g["front"] and g["prio"] > f["prio"] else 0.0)
+            sign = 1
+        else:
+            # Reflex: stop at the neighbour's building line.
+            c = g["sb"]
+            sign = -1
+        for d in (f["sb"], f["sb"] + di):
+            t = (c - k0 - d * dn) / du
+            # sign*(k0 + t*du + d*dn - c) >= 0 bounds t from one side.
+            if sign * du > 0:
+                lo = max(lo, t)
+            else:
+                hi = min(hi, t)
+    if lo > -math.inf:
+        t0 = lo
+    if hi < math.inf:
+        t1 = hi
+    return t0, t1
+
+
+def _depth(i, fr, t0, t1):
+    """Clear depth behind edge i's building line, and the edge it runs into."""
+    f = fr[i]
+    if t1 <= t0:
+        return None
+    best = None
+    for frac in (0.25, 0.375, 0.5, 0.625, 0.75):
+        t = t0 + (t1 - t0) * frac
+        p = (f["a"][0] + f["u"][0] * t, f["a"][1] + f["u"][1] * t)
+        hit = _ray_hit(p, f["n"], fr, i)
+        if hit is None:
+            continue
+        h, j = hit
+        depth = h - f["sb"] - fr[j]["sb"]
+        if best is None or depth < best[0]:
+            best = (depth, j)
+    return best
+
+
+def _scale_range(i, fr, hit):
+    """Allowed (smin, smax) for edge i's houses from the block depth, or None."""
+    if hit is None:
+        return SCALE_MIN, SCALE_MAX
+    depth, j = hit
+    one = 2 * HOUSE_HD
+    if depth < one * SCALE_MIN:
+        return None
+    if not fr[j]["front"]:
+        return SCALE_MIN, min(SCALE_MAX, depth / one)
+    two_min = 2 * one * SCALE_MIN + BACK_LANE[0]
+    two_max = 2 * one * SCALE_MAX + BACK_LANE[1]
+    if depth > two_max:
+        return SCALE_MIN, SCALE_MAX     # rows on both sides, a yard between
+    if depth >= two_min:
+        # Back to back: both rows leave a lane of BACK_LANE width.
+        lo = max(SCALE_MIN, (depth - BACK_LANE[1]) / (2 * one))
+        hi = min(SCALE_MAX, (depth - BACK_LANE[0]) / (2 * one))
+        return (lo, hi) if lo <= hi + 1e-12 else None
+    # Only one row fits: the stronger street keeps it.
+    if fr[i]["prio"] < fr[j]["prio"]:
+        return None
+    return SCALE_MIN, min(SCALE_MAX, depth / one)
+
+
+def _fit(length, smin, smax):
+    """(n, s, leftover) filling `length` with houses of scale in [smin, smax]."""
+    w0 = 2 * HOUSE_HW
+    best = None
+    n_max = math.floor((length + LOT_GAP) / (w0 * smin + LOT_GAP) + 1e-9)
+    for n in range(1, n_max + 1):
+        s = ((length + LOT_GAP) / n - LOT_GAP) / w0
+        s = min(smax, max(smin, s))
+        rest = length - (n * w0 * s + (n - 1) * LOT_GAP)
+        if rest < -1e-9:
+            continue
+        key = (round(rest, 9), abs(s - SCALE_START))
+        if best is None or key < best[0]:
+            best = (key, n, s, max(0.0, rest))
+    if best is None:
+        return None
+    return best[1], best[2], best[3]
+
+
+def _lot_rect(lot):
+    _, x, z, yaw, s, _ = lot
+    return _rect(x, z, yaw, HOUSE_HW * s, HOUSE_HD * s)
+
+
+def frontage_lots(block, context):
+    """Houses along a block's street faces: [(None, x, z, yaw, scale, None)].
+
+    Each street edge gets a building line at road half width + SETBACK; houses
+    of scale 0.50-0.62 fill it front to the street with LOT_GAP between them.
+    Corners that cannot take a house stay empty (the stronger street keeps the
+    corner). Blocks deep enough for two rows leave a back lane of 1.1-1.5
+    between them. Shore edges get no houses. Every lot passes the grid,
+    tower and guard checks.
+    """
+    check = _Checker(context)
+    ring = [tuple(p) for p in block["ring"]]
+    fr = [_edge_frame(k, e) for k, e in enumerate(block["edges"])]
+    n = len(fr)
+    if n < 3:
+        return []
+    smax = [SCALE_MAX] * n
+    ranges = [None] * n
+    for _ in range(2):
+        for i in range(n):
+            if not fr[i]["front"] or fr[i]["len"] < 2 * HOUSE_HW * SCALE_MIN:
+                ranges[i] = None
+                continue
+            t0, t1 = _interval(i, fr, smax)
+            ranges[i] = _scale_range(i, fr, _depth(i, fr, t0, t1))
+        smax = [r[1] if r else SCALE_MAX for r in ranges]
+
+    accepted = []
+    for i in sorted(range(n), key=lambda k: fr[k]["prio"], reverse=True):
+        if ranges[i] is None:
+            continue
+        f = fr[i]
+        t0, t1 = _interval(i, fr, smax)
+        fit = _fit(t1 - t0, *ranges[i])
+        if fit is None:
+            continue
+        count, s, rest = fit
+        w = 2 * HOUSE_HW * s
+        yaw = _yaw((-f["n"][0], -f["n"][1]))
+        off = f["sb"] + HOUSE_HD * s
+        for m in range(count):
+            t = t0 + rest / 2 + w / 2 + m * (w + LOT_GAP)
+            x = f["a"][0] + f["u"][0] * t + f["n"][0] * off
+            z = f["a"][1] + f["u"][1] * t + f["n"][1] * off
+            lot = (None, x, z, yaw, s, None)
+            poly = _lot_rect(lot)
+            if not all(_inside(c, ring) for c in poly):
+                continue
+            if any(g["front"] and _poly_seg_dist(poly, g["a"], g["b"]) < g["sb"] - 1e-6
+                   for g in fr):
+                continue
+            if any(_sat_overlap(poly, q) for _, q, _ in accepted):
+                continue
+            if not check.rect(poly, (x, z)):
+                continue
+            accepted.append(((i, t), poly, lot))
+    accepted.sort(key=lambda a: a[0])
+    return [lot for _, _, lot in accepted]
+
+
+# ---------------------------------------------------------------------------
+# 7. House kinds and heights
+# ---------------------------------------------------------------------------
+
+BUILDING_REACH = 6.0    # an OSM building this close to a lot centre decides its kind
+REF_LEVELS = {"lane": 2, "arcade": 3, "wharf": 2, "apartment": 6}
+AREA_HEIGHT = {"hankou": 0.8, "wuchang": 0.7, "hanyang": 0.65}
+HEIGHT_RANGE = (0.45, 1.1)
+HANKOU_ARCADE = 0.4     # share of lane houses on Hankou main streets turned arcade
+COMPOUND = {"school", "hospital", "university", "place_of_worship"}
+ZONE_KIND = {"residential": "lane", "commercial": "arcade", "retail": "arcade",
+             "industrial": "wharf", "compound": "lane"}
+
+_FEATURES = {}
+
+
+def _close_rings(lines):
+    """Join open polylines end to end into closed rings (open leftovers dropped)."""
+    rings = []
+    lines = [list(l) for l in lines if len(l) >= 2]
+    while lines:
+        cur = lines.pop()
+        grown = True
+        while grown and _dist(cur[0], cur[-1]) > 1e-6:
+            grown = False
+            for k, l in enumerate(lines):
+                if _dist(cur[-1], l[0]) < 1e-6:
+                    cur = cur + l[1:]
+                elif _dist(cur[-1], l[-1]) < 1e-6:
+                    cur = cur + l[::-1][1:]
+                elif _dist(cur[0], l[-1]) < 1e-6:
+                    cur = l + cur[1:]
+                elif _dist(cur[0], l[0]) < 1e-6:
+                    cur = l[::-1] + cur[1:]
+                else:
+                    continue
+                lines.pop(k)
+                grown = True
+                break
+        if _dist(cur[0], cur[-1]) <= 1e-6 and len(cur) >= 4:
+            rings.append(cur[:-1])
+    return rings
+
+
+def _element_rings(el):
+    def pts(geom):
+        return _dedupe([project(g["lon"], g["lat"]) for g in geom or [] if g])
+
+    if el.get("type") == "way":
+        p = pts(el.get("geometry"))
+        if len(p) >= 4 and _dist(p[0], p[-1]) < 1e-6:
+            return [p[:-1]]
+        return []
+    if el.get("type") == "relation":
+        outer = [pts(m.get("geometry")) for m in el.get("members") or []
+                 if m.get("role", "outer") in ("outer", "") and m.get("geometry")]
+        return _close_rings(outer)
+    return []
+
+
+def _centroid(ring):
+    a = _shoelace(ring)
+    if abs(a) < EPS:
+        return (sum(p[0] for p in ring) / len(ring), sum(p[1] for p in ring) / len(ring))
+    cx = cz = 0.0
+    n = len(ring)
+    for i in range(n):
+        x0, z0 = ring[i]
+        x1, z1 = ring[(i + 1) % n]
+        c = x0 * z1 - x1 * z0
+        cx += (x0 + x1) * c
+        cz += (z0 + z1) * c
+    return (cx / (6 * a), cz / (6 * a))
+
+
+def _ccw(ring):
+    return list(ring) if _shoelace(ring) >= 0 else list(ring[::-1])
+
+
+def _features(elements):
+    """Projected buildings, land-use zones, voids (parks, squares) and plazas."""
+    hit = _FEATURES.get("ref")
+    if hit is elements:
+        return _FEATURES["feat"]
+    buildings, zones, voids, plazas, compounds = [], [], [], [], []
+    buckets = defaultdict(list)
+    for el in elements:
+        tags = el.get("tags") or {}
+        rings = _element_rings(el)
+        if not rings:
+            continue
+        if tags.get("building", "no") != "no":
+            for ring in rings:
+                c = _centroid(ring)
+                buckets[(math.floor(c[0] / BUILDING_REACH),
+                         math.floor(c[1] / BUILDING_REACH))].append(len(buildings))
+                buildings.append((c, tags))
+            continue
+        kind = None
+        if tags.get("amenity") in COMPOUND:
+            kind = "compound"
+        elif tags.get("landuse") in ZONE_KIND:
+            kind = tags["landuse"]
+        square = tags.get("place") == "square" or (
+            tags.get("highway") == "pedestrian" and tags.get("area") == "yes")
+        for ring in rings:
+            ring = _ccw(ring)
+            entry = (ring, _bbox(ring), abs(_shoelace(ring)))
+            if tags.get("leisure") == "park" or square:
+                voids.append(entry)
+            if square:
+                plazas.append(ring)
+            if kind:
+                zones.append((kind,) + entry)
+            if kind == "compound":
+                compounds.append(ring)
+    feat = {"buildings": buildings, "buckets": buckets, "zones": zones,
+            "voids": voids, "plazas": plazas, "compounds": compounds}
+    _FEATURES.clear()
+    _FEATURES.update(ref=elements, feat=feat)
+    return feat
+
+
+def _in_entry(p, entry):
+    ring, box = entry[0], entry[1]
+    return box[0] <= p[0] <= box[2] and box[1] <= p[1] <= box[3] and _inside(p, ring)
+
+
+def _levels(tags):
+    raw = str(tags.get("building:levels") or "").strip()
+    num = ""
+    for ch in raw:
+        if ch.isdigit() or (ch == "." and "." not in num):
+            num += ch
+        elif num:
+            break
+    try:
+        v = float(num)
+    except ValueError:
+        return None
+    return v if v > 0 else None
+
+
+def _noise(x, z):
+    v = math.sin(x * 12.9898 + z * 78.233) * 43758.5453
+    return v - math.floor(v)
+
+
+def _faces_main(lot, block):
+    """True if the lot's front edge is a main street (or a main-width hand street)."""
+    _, x, z, yaw, s, _ = lot
+    f = _front(yaw)
+    m = (x + f[0] * HOUSE_HD * s, z + f[1] * HOUSE_HD * s)
+    edge = min(block["edges"], key=lambda e: _seg_dist(m, tuple(e["a"]), tuple(e["b"])))
+    return edge["cls"] == "main" or (edge["cls"] == "hand" and edge["width"] >= CLASS_WIDTH["main"])
+
+
+def assign_kinds(lots, block, elements, area_key):
+    """Fill kind and height; drop lots left blank.
+
+    A building within BUILDING_REACH of the lot centre decides the kind from
+    its tags. Without one, the land use under the lot does (residential and
+    compounds -> lane, commercial -> arcade, industrial -> wharf); with
+    neither the lot is dropped. Parks and squares never get houses.
+    """
+    feat = _features(elements)
+    out = []
+    for lot in lots:
+        _, x, z, yaw, s, _ = lot
+        p = (x, z)
+        if any(_in_entry(p, v) for v in feat["voids"]):
+            continue
+        main = _faces_main(lot, block)
+        best = None
+        cx, cz = math.floor(x / BUILDING_REACH), math.floor(z / BUILDING_REACH)
+        for dx in (-1, 0, 1):
+            for dz in (-1, 0, 1):
+                for k in feat["buckets"].get((cx + dx, cz + dz), ()):
+                    c, tags = feat["buildings"][k]
+                    d = _dist(p, c)
+                    if d <= BUILDING_REACH and (best is None or d < best[0]):
+                        best = (d, tags)
+        levels = None
+        if best is not None:
+            tags = best[1]
+            b = tags.get("building")
+            levels = _levels(tags)
+            if b in ("industrial", "warehouse"):
+                kind = "wharf"
+            elif b == "apartments" or (levels is not None and levels >= 6):
+                kind = "apartment"
+            elif main and (b in ("commercial", "retail") or tags.get("shop")):
+                kind = "arcade"
+            else:
+                kind = "lane"
+        else:
+            zone = None
+            for entry in feat["zones"]:
+                if _in_entry(p, entry[1:]) and (zone is None or entry[3] < zone[3]):
+                    zone = entry
+            if zone is None:
+                continue
+            kind = ZONE_KIND[zone[0]]
+        if area_key == "hankou" and main and kind == "lane" and _noise(x, z) < HANKOU_ARCADE:
+            kind = "arcade"
+        if levels is not None:
+            height = min(HEIGHT_RANGE[1], max(HEIGHT_RANGE[0], levels / REF_LEVELS[kind]))
+        else:
+            height = AREA_HEIGHT.get(area_key, 0.7)
+        out.append((kind, x, z, yaw, s, height))
+    return out
+
+
+# ---------------------------------------------------------------------------
+# 8. Street furniture
+# ---------------------------------------------------------------------------
+
+LAMP_STEP = 8.0         # lamps every 8 along main streets and streets (7-9)
+LAMP_OFFSET = 0.35      # lamps stand this far past the road edge
+JUNCTION_CLEAR = 4.0    # no lamps or verge trees this close to a junction
+VERGE_STEP = 10.0       # verge trees every 10 along main streets (9-11)
+VERGE_LAMP_CLEAR = 1.5  # verge trees keep this far from lamps
+WALL_ROAD_CLEAR = 0.2   # walls keep this far past the road edge
+GATE_REACH = 6.0        # a wall edge this close to a road edge faces the street
+WALL_MIN = 2.0
+
+
+class _Roads:
+    """Route and hand-street centre segments with their half widths."""
+
+    def __init__(self, routes, context):
+        self.segs = []
+        for ri, r in enumerate(routes):
+            half = CLASS_WIDTH[r["cls"]] / 2
+            pts = [tuple(p) for p in r["points"]]
+            for a, b in zip(pts, pts[1:]):
+                self.segs.append((a, b, half, ri))
+        for h in (context or {}).get("handStreets") or []:
+            a, b = tuple(h["a"]), tuple(h["b"])
+            if _dist(a, b) > EPS:
+                self.segs.append((a, b, float(h.get("width", CLASS_WIDTH["main"])) / 2, -1))
+        self.index = _SegIndex([(a, b) for a, b, _, _ in self.segs], cell=8.0)
+
+    def near(self, p, reach):
+        for k in self.index.near(p[0] - reach, p[1] - reach, p[0] + reach, p[1] + reach):
+            yield self.segs[k]
+
+    def clear(self, p, extra):
+        """True if p is at least half width + extra from every road."""
+        for a, b, half, _ in self.near(p, 3.0 + extra):
+            if _seg_dist(p, a, b) < half + extra - 1e-6:
+                return False
+        return True
+
+    def nearest(self, p, reach):
+        best = None
+        for a, b, half, _ in self.near(p, reach):
+            q, _ = _closest(p, a, b)
+            d = _dist(p, q) - half
+            if best is None or d < best[0]:
+                best = (d, q)
+        return best
+
+
+def _junctions(routes, roads):
+    """Route ends plus every crossing between different roads."""
+    pts = []
+    for r in routes:
+        pts.append(tuple(r["points"][0]))
+        pts.append(tuple(r["points"][-1]))
+    for i, (a, b, _, ri) in enumerate(roads.segs):
+        if ri < 0:
+            continue
+        for j in roads.index.near(min(a[0], b[0]), min(a[1], b[1]), max(a[0], b[0]), max(a[1], b[1])):
+            c, d, _, rj = roads.segs[j]
+            if rj == ri or (rj >= 0 and j < i):
+                continue
+            for t, _ in _seg_cuts(a, b, c, d):
+                pts.append(_lerp(a, b, t))
+    out = []
+    for p in pts:
+        if all(_dist(p, q) > 1e-3 for q in out):
+            out.append(p)
+    return out
+
+
+def _stations(points, junctions, step, clear):
+    """Arclength stations at `step`, centred in each run between junctions."""
+    cum = [0.0]
+    for a, b in zip(points, points[1:]):
+        cum.append(cum[-1] + _dist(a, b))
+    total = cum[-1]
+    cuts = {0.0, total}
+    for j in junctions:
+        for k, (a, b) in enumerate(zip(points, points[1:])):
+            q, t = _closest(j, a, b)
+            if _dist(j, q) < 0.05:
+                cuts.add(cum[k] + t * (cum[k + 1] - cum[k]))
+    cuts = sorted(cuts)
+    out = []
+    for s0, s1 in zip(cuts, cuts[1:]):
+        span = (s1 - clear) - (s0 + clear)
+        if span < 0:
+            continue
+        n = math.floor(span / step + 1e-9) + 1
+        start = s0 + clear + (span - step * (n - 1)) / 2
+        out.extend(start + step * m for m in range(n))
+    return out, cum
+
+
+def _at(points, cum, s):
+    """Point and unit direction at arclength s."""
+    for k in range(len(points) - 1):
+        if s <= cum[k + 1] or k == len(points) - 2:
+            seg = cum[k + 1] - cum[k]
+            t = 0.0 if seg < EPS else min(1.0, max(0.0, (s - cum[k]) / seg))
+            return _lerp(points[k], points[k + 1], t), _unit(points[k], points[k + 1])
+    return points[0], (1.0, 0.0)
+
+
+def _far_from(p, pts, r):
+    return all(_dist(p, q) >= r - 1e-6 for q in pts)
+
+
+def _lamps_and_verges(routes, roads, check):
+    junctions = _junctions(routes, roads)
+    lamps, verges = [], []
+    for r in routes:
+        if r["cls"] not in ("main", "street"):
+            continue
+        pts = [tuple(p) for p in r["points"]]
+        half = CLASS_WIDTH[r["cls"]] / 2
+        off = half + LAMP_OFFSET
+        stations, cum = _stations(pts, junctions, LAMP_STEP, JUNCTION_CLEAR)
+        mine = []
+        for s in stations:
+            c, u = _at(pts, cum, s)
+            n = (-u[1], u[0])
+            for side in (1, -1):
+                p = (c[0] + n[0] * side * off, c[1] + n[1] * side * off)
+                if not check.point(*p) or not roads.clear(p, LAMP_OFFSET - 0.05):
+                    continue
+                if not _far_from(p, junctions, JUNCTION_CLEAR):
+                    continue
+                lamps.append((p[0], p[1], _yaw((-n[0] * side, -n[1] * side))))
+                mine.append(p)
+        if r["cls"] != "main":
+            continue
+        stations, cum = _stations(pts, junctions, VERGE_STEP, JUNCTION_CLEAR)
+        for m, s in enumerate(stations):
+            side = 1 if m % 2 == 0 else -1
+            for shift in (0.0, 2.0, -2.0):
+                c, u = _at(pts, cum, min(cum[-1], max(0.0, s + shift)))
+                n = (-u[1], u[0])
+                p = (c[0] + n[0] * side * off, c[1] + n[1] * side * off)
+                if (check.point(*p) and roads.clear(p, LAMP_OFFSET - 0.05)
+                        and _far_from(p, junctions, JUNCTION_CLEAR)
+                        and _far_from(p, mine, VERGE_LAMP_CLEAR)):
+                    verges.append(p)
+                    break
+    return lamps, verges
+
+
+def _walls_and_gates(compounds, roads, check):
+    def ok(x, z):
+        return check.point(x, z) and roads.clear((x, z), WALL_ROAD_CLEAR)
+
+    walls, gates = [], []
+    for ring in compounds:
+        closed = list(ring) + [ring[0]]
+        runs = _clip(closed, ok)
+        if len(runs) > 1 and _dist(runs[0][0], closed[0]) < EPS and _dist(runs[-1][-1], closed[0]) < EPS:
+            runs = [runs[-1] + runs[0][1:]] + runs[1:-1]
+        walls.extend(run for run in runs if _length(run) >= WALL_MIN)
+        best = None
+        n = len(ring)
+        for k in range(n):
+            a, b = ring[k], ring[(k + 1) % n]
+            length = _dist(a, b)
+            if length < 3.0:
+                continue
+            m = _mid(a, b)
+            near = roads.nearest(m, GATE_REACH + 3.0)
+            if near is None or near[0] > GATE_REACH:
+                continue
+            if best is None or length > best[0]:
+                best = (length, m, a, b, near[1])
+        if best is None:
+            continue
+        _, m, a, b, q = best
+        u = _unit(a, b)
+        nrm = (u[1], -u[0])
+        if (q[0] - m[0]) * nrm[0] + (q[1] - m[1]) * nrm[1] < 0:
+            nrm = (-nrm[0], -nrm[1])
+        if ok(*m):
+            gates.append((m[0], m[1], _yaw(nrm)))
+    return walls, gates
+
+
+def facilities(routes, blocks, elements, context):
+    """Street furniture for one area.
+
+    walls: compound boundaries (school, hospital, university, place of
+    worship) cut back from roads; gates: one at the midpoint of each
+    compound's longest street-facing side; lamps: both sides of main streets
+    and streets every LAMP_STEP; verges: tree points along main streets every
+    VERGE_STEP, alternating sides; plazas: squares and pedestrian areas.
+    Everything passes the grid, tower and guard checks and keeps
+    JUNCTION_CLEAR from junctions. `blocks` is accepted for symmetry with the
+    other steps; furniture is placed from routes and elements alone.
+    """
+    check = _Checker(context)
+    feat = _features(elements)
+    roads = _Roads(routes, context)
+    lamps, verges = _lamps_and_verges(routes, roads, check)
+    walls, gates = _walls_and_gates(feat["compounds"], roads, check)
+    plazas = []
+    for ring in feat["plazas"]:
+        if all(check.point(*p) for p in ring) and check.point(*_centroid(ring)):
+            plazas.append(list(ring))
+    return {"walls": walls, "gates": gates, "lamps": lamps, "plazas": plazas, "verges": verges}
+
+
+# ---------------------------------------------------------------------------
+# 9. One area end to end
+# ---------------------------------------------------------------------------
+
+def _clear_of_lots(lots, grow=0.1):
+    """ok(x, z): False inside any lot rectangle grown by `grow`."""
+    cell = 8.0
+    buckets = defaultdict(list)
+    rects = []
+    for lot in lots:
+        _, x, z, yaw, s, _ = lot
+        poly = _rect(x, z, yaw, HOUSE_HW * s + grow, HOUSE_HD * s + grow)
+        box = _bbox(poly)
+        for ix in range(math.floor(box[0] / cell), math.floor(box[2] / cell) + 1):
+            for iz in range(math.floor(box[1] / cell), math.floor(box[3] / cell) + 1):
+                buckets[(ix, iz)].append(len(rects))
+        rects.append(poly)
+
+    def ok(x, z):
+        for k in buckets.get((math.floor(x / cell), math.floor(z / cell)), ()):
+            if _inside((x, z), rects[k]):
+                return False
+        return True
+
+    return ok
+
+
+LOT_ROAD_CLEAR = 0.15   # any road keeps this far past its edge from a house (web tight rule)
+EDGE_MATCH = 0.3        # a block edge this close to a route is already drawn
+
+
+def _missing_edges(found, routes, context):
+    """Routes for block edges no route draws (the lanes blocks() adds to split big blocks)."""
+    roads = _Roads(routes, context)
+    out, seen = [], set()
+    for b in found:
+        for e in b["edges"]:
+            if e["cls"] not in CLASS_WIDTH:
+                continue
+            a, c = tuple(e["a"]), tuple(e["b"])
+            key = tuple(sorted((_key(a), _key(c))))
+            if key in seen:
+                continue
+            m = _mid(a, c)
+            near = roads.nearest(m, 2 * EDGE_MATCH + 3.0)
+            if near is not None and near[0] + e["width"] / 2 <= EDGE_MATCH:
+                continue
+            seen.add(key)
+            out.append({"cls": e["cls"], "points": [a, c]})
+    return out
+
+
+def _lot_clear(lot, roads):
+    """False if any road (not only the block's own edges) comes too close to the lot."""
+    poly = _lot_rect(lot)
+    center = (lot[1], lot[2])
+    reach = HOUSE_HW + HOUSE_HD + 3.0
+    for a, b, half, _ in roads.near(center, reach):
+        if _poly_seg_dist(poly, a, b) < half + LOT_ROAD_CLEAR:
+            return False
+    return True
+
+
+def layout(area_key, elements, context):
+    """Routes, lots and furniture for one area (coordinates rounded to 0.01).
+
+    Returns {"routes": [{"cls", "points"}], "lots": [[kind, x, z, yaw, scale, height]],
+    "walls": [[[x, z], ...]], "gates": [[x, z, yaw]], "lamps": [[x, z, yaw]],
+    "plazas": [[[x, z], ...]], "verges": [[x, z]]}.
+    Block edges no route draws (lanes that split big blocks) are added to the
+    routes; lots any road crosses, and furniture inside lots, are dropped.
+    """
+    context = context or {}
+    routes = network(elements, context)
+    found = blocks(routes, context)
+    routes.extend(_missing_edges(found, routes, context))
+    roads = _Roads(routes, context)
+    lots = []
+    for b in found:
+        for lot in assign_kinds(frontage_lots(b, context), b, elements, area_key):
+            if _lot_clear(lot, roads):
+                lots.append(lot)
+    fac = facilities(routes, found, elements, context)
+    free = _clear_of_lots(lots)
+    walls = []
+    for wall in fac["walls"]:
+        walls.extend(run for run in _clip(wall, free) if _length(run) >= WALL_MIN)
+    gates = [g for g in fac["gates"] if free(g[0], g[1])]
+    lamps = [l for l in fac["lamps"] if free(l[0], l[1])]
+    verges = [v for v in fac["verges"] if free(v[0], v[1])]
+
+    def r2(v):
+        return round(v + 0.0, 2) + 0.0
+
+    def pt(p):
+        return [r2(p[0]), r2(p[1])]
+
+    return {
+        "routes": [{"cls": r["cls"], "points": [pt(p) for p in r["points"]]} for r in routes],
+        "lots": [[k, r2(x), r2(z), round(yaw, 4), round(s, 4), round(h, 3)]
+                 for k, x, z, yaw, s, h in lots],
+        "walls": [[pt(p) for p in w] for w in walls],
+        "gates": [[r2(x), r2(z), round(yaw, 4)] for x, z, yaw in gates],
+        "lamps": [[r2(x), r2(z), round(yaw, 4)] for x, z, yaw in lamps],
+        "plazas": [[pt(p) for p in ring] for ring in fac["plazas"]],
+        "verges": [pt(p) for p in verges],
+    }
