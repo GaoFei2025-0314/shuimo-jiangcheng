@@ -5,3 +5,4 @@ dist/
 .venv-geo/
 /output
 output/playwright/
+__pycache__/

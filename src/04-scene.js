@@ -3092,6 +3092,14 @@
     };
     const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
       .map(g => { g.updateMatrixWorld(true); return new THREE.Box3().setFromObject(g).expandByScalar(2.2); });
+    // 核心区遮罩只裁 district() 中被新布局占用的网格屋舍；步行保护圈以 walk 镜头和手工贴合屋位为圆心。
+    cityGround.landmarkBoxes = landmarks;
+    cityGround.coreGuards = coreGuards(CORE_WALK_POINTS, Object.values(fittedRoofs).flat());
+    cityGround.coreMasked = 0;
+    cityGround.coreClaimedLots = [];
+    cityGround.districtLots = [];
+    cityGround.coreLots = [];
+    cityGround.coreRouteEnds = [];
     const cells = new Map(), cellSize = 14;
     const streetsMesh = new Acc(), streetSurface = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
     const plannedStreets = [], routeEnds = [], districtPaving = new Map(), protectedPaths = new Map();
@@ -3158,6 +3166,17 @@
       const dx = b.x - a.x, dz = b.z - a.z, length = Math.hypot(dx, dz);
       if (length < .15) return;
       const steps = Math.ceil(length / 2), sideX = -dz / length, sideZ = dx / length;
+      // Old grid streets give way only where the OSM layout lays a road or a house nearby; in the
+      // rest of a core box they pave as before. A street that reaches into a walk guard is kept
+      // whole, so the walk views stay as they were.
+      const maskSteps = Math.ceil(length / .5);
+      let masked = false, guarded = false;
+      for (let i = 0; i <= maskSteps; i++) {
+        const px = a.x + dx * i / maskSteps, pz = a.z + dz * i / maskSteps;
+        if (inGuard(cityGround.coreGuards, px, pz)) guarded = true;
+        else if (coreAreaAt(px, pz) && corePointClaimed(px, pz, width)) masked = true;
+      }
+      if (masked && !guarded) return;
       for (let i = 0; i <= steps; i++) {
         const t = i / steps, x = a.x + dx * t, z = a.z + dz * t;
         if (occupied(x, z, width / 2 + .63)) return;
@@ -3190,12 +3209,80 @@
       }
       return true;
     }
-    function buildLot(kind, {x, z}, yaw, scale, height) {
+    // 沿街紧排：屋与屋用矩形分离轴判断（间隙 .05），屋与路用矩形到路段的距离（半路宽 + .15）。
+    function tightClear(x, z, yaw, scale) {
+      const rect = { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw: halfWidth*scale, hd: halfDepth*scale };
+      const reach = Math.hypot(rect.hw, rect.hd);
+      const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
+      const cellsToCheck = Math.ceil((reach + 9) / cellSize);
+      for (let i = cx - cellsToCheck; i <= cx + cellsToCheck; i++) for (let j = cz - cellsToCheck; j <= cz + cellsToCheck; j++) {
+        if (cells.get(i + ',' + j)?.some(p => rectsOverlap(rect,
+          { x: p.x, z: p.z, c: p.c, s: p.s, hw: halfWidth*p.scale, hd: halfDepth*p.scale }, .05))) return false;
+      }
+      const paths = new Set();
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++)
+        for (const path of protectedPaths.get(i + ',' + j) ?? []) paths.add(path);
+      for (const path of paths) if (rectToSegment(rect, path.a, path.b) < path.width/2 + .15) return false;
+      return true;
+    }
+    function lotClear(x, z, yaw, scale) {
       const lotRadius = Math.hypot(halfWidth, halfDepth)*scale;
       const nearby = protectedPaths.get(Math.floor(x/cellSize)+','+Math.floor(z/cellSize));
       if (nearby?.some(path =>
         distanceToPath(x, z, path) < path.width/2 + lotRadius + .18)) return false;
-      if (occupied(x, z, lotRadius+.24) || !fits(x, z, yaw, scale)) return false;
+      return !occupied(x, z, lotRadius+.24) && fits(x, z, yaw, scale);
+    }
+    // Masked grid lots stay as ghosts: they still steer neighbouring roof variants, so the
+    // houses kept inside the walk guards look exactly as before. Ghosts never occupy ground.
+    const ghosts = new Map();
+    let ghostPlaced = false;
+    function pickVariant(kind, x, z, apart = 0) {
+      const keys = variants[kind];
+      if (keys.length <= 1 || fittedRoofs[kind]?.some(([a, b]) => Math.hypot(x - a, z - b) < .28)) return 0;
+      const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
+      const costs = keys.map(() => 0);
+      for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
+        for (const p of cells.get(i + ',' + j) ?? []) {
+          if (p.kind === kind) costs[p.variant] += 1 / (1 + (x - p.x) ** 2 + (z - p.z) ** 2);
+        }
+        for (const p of ghosts.get(i + ',' + j) ?? []) {
+          if (p.kind === kind) costs[p.variant] += 1 / (1 + (x - p.x) ** 2 + (z - p.z) ** 2);
+        }
+      }
+      // Tight core lots never repeat a variant of the same kind within `apart`; with three variants
+      // this always holds along a row. If every variant is taken, the plain costs decide.
+      // When all are taken, the variants of the adjacent lots (within 0.8 of that, 1.2 lot widths)
+      // are still kept out; failing that, the variant whose nearest twin is farthest wins.
+      if (apart) {
+        const nearest = keys.map(() => Infinity);
+        for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++)
+          for (const p of cells.get(i + ',' + j) ?? [])
+            if (p.kind === kind) nearest[p.variant] = Math.min(nearest[p.variant], Math.hypot(x - p.x, z - p.z));
+        for (const reach of [apart, apart * .8]) {
+          if (nearest.some(d => d >= reach)) return chooseVariant(costs.map((cost, i) => nearest[i] < reach ? Infinity : cost), x, z);
+        }
+        return nearest.indexOf(Math.max(...nearest));
+      }
+      return chooseVariant(costs, x, z);
+    }
+    // Which pass laid a lot; the core density check reports whose house refused a core lot.
+    let lotSource = 'hand';
+    function buildLot(kind, {x, z}, yaw, scale, height, {tight = false, maskCore = false} = {}) {
+      ghostPlaced = false;
+      if (maskCore && coreClaimedAt(cityGround.coreGuards,
+        { x, z, c: Math.cos(yaw), s: Math.sin(yaw), hw: halfWidth * scale, hd: halfDepth * scale })) {
+        cityGround.coreMasked++;
+        cityGround.coreClaimedLots.push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), scale });
+        if (!lotClear(x, z, yaw, scale)) return false;
+        const key = Math.floor(x / cellSize) + ',' + Math.floor(z / cellSize);
+        if (!ghosts.has(key)) ghosts.set(key, []);
+        ghosts.get(key).push({ x, z, kind, variant: pickVariant(kind, x, z) });
+        ghostPlaced = true;
+        return false;
+      }
+      if (tight) {
+        if (!tightClear(x, z, yaw, scale) || !fits(x, z, yaw, scale)) return false;
+      } else if (!lotClear(x, z, yaw, scale)) return false;
       dummy.position.set(x, LAND_Y - .10, z);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(scale, height, scale);
@@ -3204,20 +3291,11 @@
       lots[kind].push(matrix);
       const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize);
       const keys = variants[kind];
-      let variant = 0;
-      if (keys.length > 1 && !fittedRoofs[kind]?.some(([a, b]) => Math.hypot(x - a, z - b) < .28)) {
-        const costs = keys.map(() => 0);
-        for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
-          for (const p of cells.get(i + ',' + j) ?? []) {
-            if (p.kind === kind) costs[p.variant] += 1 / (1 + (x - p.x) ** 2 + (z - p.z) ** 2);
-          }
-        }
-        variant = chooseVariant(costs, x, z);
-      }
+      const variant = pickVariant(kind, x, z, tight ? 1.5 * 2 * halfWidth * scale : 0);
       lotVariants.set(matrix, keys[variant]);
       const key = cx + ',' + cz;
       if (!cells.has(key)) cells.set(key, []);
-      cells.get(key).push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), scale, matrix, kind, variant });
+      cells.get(key).push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), scale, matrix, kind, variant, source: lotSource });
       return true;
     }
     const skylineClearance = [[AT.tower, 51], [AT.tv, 57], [AT.qc, 46], [AT.customs, 47], [AT.watertower, 29],
@@ -3305,22 +3383,30 @@
           const x = x0 + c * a + s * b, z = z0 - s * a + c * b;
           const scale = .78 + cityRandom() * .30;
           const height = scale * blockHeight + (kind === 'apartment' && crests.length ? apartmentRise(x, z) : 0);
-          const built = buildLot(kind, { x, z }, yaw + (side > 0 ? Math.PI : 0), scale, height);
+          const lotYaw = yaw + (side > 0 ? Math.PI : 0);
+          const built = buildLot(kind, { x, z }, lotYaw, scale, height, { maskCore: true });
+          if (built) cityGround.districtLots.push({ x, z, c: Math.cos(lotYaw), s: Math.sin(lotYaw), scale });
           // A vacant lot next to the approaches still belongs to its street block.
-          if (built || ((roadAt(x,z)?.distance ?? Infinity) < 8 && fits(x,z,yaw,scale,false))) {
+          // Masked lots register their block as before, so kept neighbours keep their streets.
+          if (built || ghostPlaced || ((roadAt(x,z)?.distance ?? Infinity) < 8 && fits(x,z,yaw,scale,false))) {
             blocks.set(row + ',' + col, {x: x0, z: z0, row, col});
           }
         }
       }
+      // A street with both ends on claimed core ground gives way to the OSM streets.
+      const plan = (a, b, width) => {
+        if (!(corePointClaimedAt(cityGround.coreGuards, a.x, a.z, width) && corePointClaimedAt(cityGround.coreGuards, b.x, b.z, width)))
+          plannedStreets.push([a, b, width]);
+      };
       for (const block of blocks.values()) {
         const previous = blocks.get(block.row + ',' + (block.col - 1));
         const next = blocks.get(block.row + ',' + (block.col + 1));
         const end = next || {x: block.x + c * 12, z: block.z - s * 12};
-        plannedStreets.push([previous ? block : {x: block.x - c * 12, z: block.z + s * 12}, end, 1.48]);
+        plan(previous ? block : {x: block.x - c * 12, z: block.z + s * 12}, end, 1.48);
         const across = blocks.get((block.row + 1) + ',' + block.col);
         if (across && block.col % 3 === 1) {
           // Cross streets sit in the gap between the two pairs of lots.
-          plannedStreets.push([block, across, 1.08]);
+          plan(block, across, 1.08);
         }
       }
     }
@@ -3349,7 +3435,10 @@
       }
     }
 
-    function districtRoute({ name, group, points, width, widthAt, planted = false, riverfront = false, material = 'Path', terrace = false, earthy = false, connect = false, gradeStart = null, entryHeight = null, plain = false, surfaceLift = 0, junctionLift = 0 }) {
+    // The paving tiles the last districtRoute call added, so a core road piece can be taken back.
+    let lastPaving = null;
+    function districtRoute({ name, group, points, width, widthAt, planted = false, riverfront = false, material = 'Path', terrace = false, earthy = false, connect = false, gradeStart = null, entryHeight = null, plain = false, surfaceLift = 0, junctionLift = 0, edged = false }) {
+      lastPaving = null;
       const vertices = [], indices = [], onSurface = [];
       const rows = [];
       for (let i = 0; i < points.length-1; i++) {
@@ -3414,8 +3503,9 @@
       const geometry = new THREE.BufferGeometry();
       geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
       geometry.setIndex(indices); geometry.computeVertexNormals();
-      if (riverfront) {
-        layWalkDetails(group,name,worldPoints,onSurface);
+      // Edged routes share the riverfront stone wear but none of its deferral or tooling.
+      if (riverfront) layWalkDetails(group,name,worldPoints,onSurface);
+      if (riverfront || edged) {
         const edge = new Float32Array(vertices.length/3);
         for (let i=0; i<worldPoints.length; i++) {
           edge[i*3] = -1;
@@ -3423,15 +3513,19 @@
         }
         geometry.setAttribute('walkEdge',new THREE.Float32BufferAttribute(edge,1));
       }
-      const key = group+' / '+material+(earthy ? ' / soil' : '');
-      if (!districtPaving.has(key)) districtPaving.set(key, { name, group, material, earthy, riverfront, tiles: new Acc() });
-      districtPaving.get(key).tiles.push(geometry);
+      const key = group+' / '+material+(earthy ? ' / soil' : '')+(edged ? ' / edged' : '');
+      if (!districtPaving.has(key)) districtPaving.set(key, { name, group, material, earthy, riverfront, edged, tiles: new Acc() });
+      const { tiles } = districtPaving.get(key);
+      tiles.push(geometry);
+      lastPaving = { tiles, geometry: tiles.l.at(-1) };
       return worldPoints;
     }
     buildDistrictRoutes(districtRoute, buildLot, reservePath);
+    lotSource = 'urbanCore';
     urbanCore(114.277, 30.583, 25, 42, 'slab_tower');          // 汉口商埠背后的内城
     urbanCore(114.260, 30.544, 13, 45, 'terrace_tower');       // 汉阳内街，桥上远望
     urbanCore(114.3074, 30.553, -26, 19.5, 'slab_tower');      // 武昌楼群东退，蛇山近侧保留中层街坊
+    lotSource = 'district';
     district(114.292, 30.580, 11, 11, 36, oldTown);   // 汉口沿江商埠
     district(114.272, 30.587, 11, 12, 23, suburbs, [[114.269, 30.586, 77, 8.9]]);   // 汉口腹地
     district(114.266, 30.554, 10, 10, -13, port);     // 汉阳港区与龟山两侧
@@ -3445,7 +3539,9 @@
     plannedStreets.forEach(([a, b, width]) => pavedLine(a, b, width));
     const localStreets = cityGround.streets.filter(street => !street.group);
     for (const { point, ...route } of routeEnds) {
-      let target, nearest = 30;
+      // Ends in the masked part of a core box are left open and joined to the OSM streets later.
+      const deferred = coreMaskedAt(cityGround.coreGuards, point.x, point.z);
+      let target, nearest = deferred ? 0 : 30;
       for (const { a, b, width } of localStreets) {
         const dx = b.x-a.x, dz = b.z-a.z, length = Math.hypot(dx,dz);
         const t = THREE.MathUtils.clamp(((point.x-a.x)*dx+(point.z-a.z)*dz)/(length*length), 0, 1);
@@ -3460,6 +3556,11 @@
         if (clear) { target = p; nearest = distance; }
       }
       if (target && nearest > .15) districtRoute({ ...route, points:[point,target] });
+      // Open ends inside a core box are kept for the OSM streets to join.
+      else if (!target && coreAreaAt(point.x, point.z)) {
+        const { name, group, width, material, earthy } = route;
+        cityGround.coreRouteEnds.push({ point: { x: point.x, z: point.z }, name, group, width, material, earthy });
+      }
     }
     // Add the waterfront walks after the original blocks and street endpoints have settled.
     // Original vegetation reads that same city layout before nearby conflicts are removed.
@@ -3494,6 +3595,7 @@
       }));
     }
     for (const [kind, matrices] of Object.entries(lots)) lots[kind] = matrices.filter(matrix => !removed.has(matrix));
+    lotSource = 'riverfront';
     for (const { yaw, homes } of riverfrontBlocks) {
       for (const [i,[x,z,kind]] of homes.entries()) {
         const scale = .58 + (i%3)*.045;
@@ -3504,7 +3606,39 @@
         buildLot(kind ?? (i%4===2 ? 'arcade' : 'lane'),{x,z},rotation,scale,.5+(i%3)*.1);
       }
     }
+    // Why a tight core lot was refused, for the density check (same order as fits, then tightClear).
+    function lotRejection(x, z, yaw, scale) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      for (const [u, v] of [[0, 0], [-halfWidth, -halfDepth], [-halfWidth, halfDepth], [halfWidth, -halfDepth], [halfWidth, halfDepth]]) {
+        const px = x + scale * (c * u + s * v), pz = z + scale * (-s * u + c * v);
+        if (!onLand(px, pz)) return 'land';
+        if (!offBridge(px, pz, true)) return 'approach';
+        if (terrainTop(px, pz) > LAND_Y + .48) return 'slope';
+        if (landmarkAt(px, pz)) return 'landmark';
+      }
+      const rect = { x, z, c, s, hw: halfWidth*scale, hd: halfDepth*scale };
+      for (const places of cells.values()) for (const p of places)
+        if (Math.hypot(p.x - x, p.z - z) < 30 && rectsOverlap(rect,
+          { x: p.x, z: p.z, c: p.c, s: p.s, hw: halfWidth*p.scale, hd: halfDepth*p.scale }, .05))
+          return 'house (' + p.source + ' ' + p.kind + ')';
+      return 'path';
+    }
+    // Take back drawn core road pieces: their paving and every path they reserved.
+    function unroute(pieces) {
+      const paths = new Set(pieces.flatMap(piece => piece.paths)), tiles = new Set(pieces.map(piece => piece.paving?.geometry));
+      const keep = cityGround.streets.filter(path => !paths.has(path));
+      cityGround.streets.length = 0;
+      cityGround.streets.push(...keep);
+      for (const [key, list] of protectedPaths)
+        if (list.some(path => paths.has(path))) protectedPaths.set(key, list.filter(path => !paths.has(path)));
+      for (const { tiles: acc } of districtPaving.values()) acc.l = acc.l.filter(geometry => !tiles.has(geometry));
+    }
+    const houseCentres = () => Object.values(lots).flat().map(({ elements: e }) => ({ x: e[12], z: e[14] }));
+    lotSource = 'core';
+    buildCoreStreets({ route: districtRoute, unroute, lastPaving: () => lastPaving, houseCentres, lot: buildLot, occupied, roadAt, approachHalfWidth,
+      guards: cityGround.coreGuards, streets: cityGround.streets, landmarkAt, explain: lotRejection });
     cityGround.occupied = (x, z, radius) => occupied(x, z, radius);
+    Object.assign(cityGround, { tightClear, rectsOverlap, rectToSegment });
     buildRiverfrontAlleys(lots);
     tieHanyangTeaLane();
     dressRiverfrontGround(lots);
@@ -3517,9 +3651,9 @@
     streets.name = 'City streets';
     scene.add(streets);
     const earthPath = inkMat(.23, false, ['#788074', '#a9ad99']);
-    for (const { name, group, material, earthy, riverfront, tiles } of districtPaving.values()) {
+    for (const { name, group, material, earthy, riverfront, edged, tiles } of districtPaving.values()) {
       const base=earthy ? earthPath : material==='BankStone' ? M.bankStone : M.bankPath;
-      const mesh=tiles.mesh(riverfront ? riverfrontPavingInk(base,true) : base,false);
+      const mesh=tiles.mesh(riverfront || edged ? riverfrontPavingInk(base,true) : base,false);
       mesh.name = name;
       mesh.userData.landscapeSurface = { group, name, material };
       mesh.raycast = function () {};

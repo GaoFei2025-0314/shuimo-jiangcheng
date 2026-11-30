@@ -60,10 +60,12 @@ src/
   architecture.gen.js  Blender 导出的顶点、索引和天空可见度，供 build.sh 内嵌
   architecture-plates.gen.js  由同次渲染生成，包含建筑图录和细部镜头的 JPEG
   vegetation.gen.js  Blender 烘焙的树木三级网格、着色和笔触属性、纸花小枝锚点
+  streets.gen.js     由 tools/blender/streets.py 生成的三处核心区 OpenStreetMap 街块数据：路线、屋基、院墙、门头、路灯、广场与行道树点（routes/lots/walls/gates/lamps/plazas/verges；勿手改）
   02-landmarks.js    加载景点网格与材质，构建江上舟船
   03-terrain.js      两江河道、湖、山体（读 geodata.gen.js）与由此推出的三镇陆块、水纹图与江面 Shader
   04-bridge-roads.js 两桥共用的桥面设色、鹦鹉洲大桥两岸引道与桥头街坊
   04-districts.js    三镇街廊、连接两桥的岸上道路、街旁房舍与景点连接线
+  04-streets.js      核心区经纬框、步行保护圈、网格街坊遮罩与紧排几何；读取 streets.gen.js 的真实街块
   04-landmark-grounds.js  听涛两桥、北馆前庭与蛇山登楼石阶
   04-scene.js        景点落位、山顶台地、街区与道路、舟船、飞鸟、烟波
   04-tower-park.js   黄鹤楼公园西区的台地、池院、建筑与山脚园路
@@ -78,10 +80,15 @@ tools/blender/       地标、街屋与树木建模，全城工程组装和渲�
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           四类树木的 12 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
+  streetgeo.py       街道网络与街块切分的纯几何：中线、街块、屋基与院墙
+  streets.py         读 output/osm/ 的采集与街道数据，在 Blender 中烘焙核心区街块并写 src/streets.gen.js
+  capture-core.cjs   从网页采集核心区的陆地格网、手绘街道、楼群与保护圈，写 output/osm/core-context.json
 tests/               单文件构建、浏览器交互回归与取景截图
+  python/            osm.py、streetgeo.py 的单元测试（npm run test:python）
+  browser/street-blocks.spec.cjs  核心区真实街块的浏览器回归
 docs/                设计资料、视觉对照与验收记录
 output/              本地模型工程、渲染、地形工作数据与测试证据
-tools/geodata/       离线管线：download.py 下载瓦片，prepare.py 拼接裁剪，extract.py 提取，check_geodata.py 校验
+tools/geodata/       离线管线：download.py 下载瓦片，prepare.py 拼接裁剪，extract.py 提取，check_geodata.py 校验，osm.py 下载核心区街道与建筑轮廓
 build.sh             拼接脚本（<script> 与 IIFE 的包裹在此，不在源码里）
 dist/index.html      构建产物（不入库）
 ```
@@ -117,6 +124,30 @@ node tools/blender/capture-city.cjs
 使用同一 Blender MCP 调用运行 `tools/blender/city.py`，生成 `output/architecture/city.blend`、两江近景 `city.png`、全城鸟瞰 `city-wide.png` 和蛇山街景 `city-hillside.png`。从工程的「武汉街坊」集合选择一栋屋舍即可独立移动或旋转，同一变体的屋舍共享网格。十五处建筑均按景点分集合，山林、船只和灯光也可分别编辑。网页版使用实时水墨渲染。全城工程的「镜头与光」集合中有二十台相机。沿江鸟瞰图 `bridge-river.png` 从鹦鹉洲长江大桥上游望向武汉长江大桥，同一画面可见两座桥、两岸路网与黄鹤楼。「长江货船 · 船艉与舱盖」近景输出为 `river-freighter.png`，可核对船身吃水、舱盖和尾迹的位置。四台桥头相机分别面向两座大桥的武昌、汉阳落地点，同时输出 `bridge-wuhan-{wuchang,hanyang}.png` 和 `bridge-yingwuzhou-{wuchang,hanyang}.png`，画面从钢桁梁或橘红桥塔延伸到岸上路口，可沿着引桥检查坡道、步道和横街的衔接。双桥之间另设四台岸边透视相机，两岸各有一台望向武汉长江大桥、一台望向鹦鹉洲长江大桥，输出为 `waterfront-{hanyang,wuchang}-{wuhan,yingwuzhou}.png`。另两台低机位分别从江边望向汉阳旧码头和武昌观景石凳，细部图为 `waterfront-hanyang-mooring.png` 和 `waterfront-wuchang-bench.png`。从江边看进街巷的两幅为 `waterfront-hanyang-tea-lane.png` 和 `waterfront-wuchang-courtyard-lane.png`，从巷口回望桥与江面的两幅为 `waterfront-{hanyang,wuchang}-lane-to-bridge.png`。
 
 同一次运行还会输出蛇山西段独立工程 `output/architecture/tower-park.blend` 和西入口俯视图 `output/architecture/tower-park.png`。可以单独选择胜像宝塔、三楚一楼牌坊、归鹤池铜鹤、两座侧亭与园路，也可以从周边街道转到主楼检查坡地衔接。这些模型与网页共用 `tools/blender/tower_park.py` 的构件以及网页采集的场地坐标。
+
+### 重新生成核心街区
+
+汉口、武昌、汉阳三处核心区的街道和街块来自 OpenStreetMap，由下面四步烘焙进 `src/streets.gen.js`。日常构建不需要执行。
+
+```bash
+python3 tools/geodata/osm.py                       # 1. 下载街道与建筑轮廓
+npm run build && node tools/blender/capture-core.cjs   # 2. 采集网页中的陆地、手绘街道与保护圈
+```
+
+Homebrew 的 Python 若提示 TLS 证书校验失败，先设置 `SSL_CERT_FILE=/etc/ssl/cert.pem`。
+
+3. 在 Blender 里通过 MCP 的 `execute_blender_code` 运行 `tools/blender/streets.py`（路径换成项目的绝对路径）：
+
+```python
+import runpy
+runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/streets.py", run_name="__main__")
+```
+
+不开 Blender 时也可以直接运行 `python3 tools/blender/streets.py`：同样写出 `src/streets.gen.js`，只是不渲染审阅图。
+
+4. 再运行 `npm run build`，让新街块进入单文件地图。
+
+纯几何部分有单元测试：`npm run test:python`。
 
 ## 坐标系统
 
@@ -194,7 +225,7 @@ node tools/blender/capture-city.cjs
 > The organisations in charge of the Copernicus programme by law or by delegation do not incur
 > any liability for any use of the Copernicus WorldDEM-30.
 
-地名与景点坐标：OpenStreetMap 与 Nominatim，© OpenStreetMap 贡献者，ODbL 1.0。
+地名与景点坐标：OpenStreetMap 与 Nominatim，© OpenStreetMap 贡献者，ODbL 1.0。三处核心区的街道和街块也来自 OpenStreetMap（ODbL 1.0），署名与上面相同，页面右下角已展示。
 
 重新生成数据（原始瓦片约 430 MB，拼接后整个目录约 560 MB，放在不入库的 `output/dem-wuhan/`）：
 

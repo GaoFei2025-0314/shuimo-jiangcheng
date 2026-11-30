@@ -5,7 +5,8 @@
     "build": "bash build.sh",
     "test:build": "node --test tests/build.test.cjs",
     "test:browser": "playwright test",
-    "test": "npm run test:build && npm run test:browser"
+    "test:python": "python3 -m unittest discover -s tests/python",
+    "test": "npm run test:build && npm run test:python && npm run test:browser"
   },
   "devDependencies": {
     "@playwright/test": "1.61.1",

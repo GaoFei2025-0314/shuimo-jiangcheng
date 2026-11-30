@@ -808,7 +808,9 @@ test('the tea stall and courtyard entrances meet the riverside lanes at walking 
     const {scene,cityGround} = __dbg;
     const issues = [], ray = new THREE.Raycaster();
     const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
-    const walks = scene.children.filter(mesh => mesh.geometry?.getAttribute('walkEdge'));
+    // The real core streets (groups 汉口/武昌/汉阳真实街区) carry walkEdge too; this count is the riverfront set.
+    const walks = scene.children.filter(mesh => mesh.geometry?.getAttribute('walkEdge') &&
+      !mesh.userData.landscapeSurface?.group?.endsWith('真实街区'));
     if (walks.length !== 8) issues.push('expected two promenades, four bridge links and two cross lanes');
     for (const walk of walks) {
       const side = walk.geometry.getAttribute('walkEdge');
