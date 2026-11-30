@@ -76,6 +76,10 @@
       attribute float walkEdge;
       varying float vWalkEdge;
     #endif
+    #ifdef CORE_SLABS
+      attribute float walkRun;
+      varying float vWalkRun;
+    #endif
     #ifdef ARCHITECTURE_AO
       attribute float skyVisibility; varying float vSky;
     #endif
@@ -98,6 +102,9 @@
       #endif
       #ifdef WALK_WEAR
         vWalkEdge = walkEdge;
+      #endif
+      #ifdef CORE_SLABS
+        vWalkRun = walkRun;
       #endif
       #ifdef ARCHITECTURE_AO
         vSky = skyVisibility;
@@ -151,6 +158,9 @@
     #endif
     #ifdef WALK_WEAR
       varying float vWalkEdge;
+    #endif
+    #ifdef CORE_SLABS
+      varying float vWalkRun;
     #endif
     #ifdef ARCHITECTURE_AO
       varying float vSky;
@@ -288,6 +298,24 @@
         float wearMask = smoothstep(.27,.76,vnoise(vW.xz*.39));
         float weathering = 1. + wearMask * mix(.016,-.034,margin) + .032*(grain-.5);
         col *= mix(1.,weathering,1.-smoothstep(62.,165.,vD));
+        #ifdef CORE_SLABS
+          // Street slabs: staggered courses across, joints along, and a curb line at each edge.
+          float slabNear = 1.-smoothstep(45.,140.,vD);
+          if (slabNear > .001) {
+            float across = abs(vWalkEdge);
+            float course = (vWalkEdge*.5+.5)*3.;
+            float lane = floor(course);
+            float along = vWalkRun*.95 + .5*mod(lane,2.) + .23*hash(vec2(lane,3.));
+            float aaA = clamp(fwidth(along),.006,.3), aaC = clamp(fwidth(course),.006,.3);
+            float jointA = 1.-smoothstep(.0,.06+aaA,1.-abs(fract(along)-.5)*2.);
+            float jointC = 1.-smoothstep(.0,.05+aaC,1.-abs(fract(course)-.5)*2.);
+            float slab = hash(vec2(floor(along),lane));
+            float curb = smoothstep(.80,.88,across)*(1.-smoothstep(.97,1.,across)*.4);
+            float edgeInk = smoothstep(.90,.985,across);
+            float joints = max(jointA, jointC)*(1.-curb)*(.55+.45*slab);
+            col *= 1. - slabNear*(.05*(slab-.5) + .17*joints + .07*curb + .20*edgeInk);
+          }
+        #endif
       #endif
       #ifdef COURT_EARTH
         col = mix(col, plainWash(uFog,vW.xz), surveyMargin(vW.xz));
@@ -514,6 +542,35 @@
               col *= 1. - cityNear * surface;
               col = mix(col,uInk,cityNear*(.085*foot+.14*shoe*upright));
             #endif
+          }
+        #endif
+        #ifdef CITY_DETAIL
+          // Middle distance: houses are washed, not modelled. Ink pools at the wall foot with a
+          // ragged tide line, dry strokes run down walls and roof slopes, sunlit walls keep
+          // flecks of bare paper, and each small quarter carries its own depth of ink.
+          float cityMid = (1. - smoothstep(240., 430., vD)) * (1. - focusWash);
+          if (cityMid > .001) {
+            vec3 midNormal = normalize(vCityNormal);
+            float midUp = 1. - smoothstep(.18, .65, abs(midNormal.y));
+            float midH = vCityPosition.y;
+            float midFace = abs(midNormal.x) > abs(midNormal.z) ? vCityPosition.z : vCityPosition.x;
+            // One wall noise sets both the ragged tide line and the dry streaks.
+            float wallNoise = vnoise(vec2(midFace * 1.3, midH * .17) + vW.xz * .03);
+            float pool = (1. - smoothstep(.15, 1.35 + .95 * wallNoise, midH)) * midUp;
+            float streak = smoothstep(.60, .86, wallNoise) * midUp;
+            float roofSlope = smoothstep(.25, .60, midNormal.y) * (1. - smoothstep(.95, 1., midNormal.y));
+            float dryRoof = 0.;
+            if (roofSlope > .001) {
+              vec2 slopeXZ = abs(midNormal.z) >= abs(midNormal.x) ? vCityPosition.xz : vCityPosition.zx;
+              dryRoof = smoothstep(.52, .84, vnoise(vec2(slopeXZ.x * 2.9, slopeXZ.y * .45) + vW.xz * .03)) * roofSlope;
+            }
+            float quarter = vnoise(vW.xz * .085 + 11.) - .5;
+            // Upper walls fade toward paper; the eave line itself stays dark under its own shadow.
+            float upperWall = smoothstep(1.6, 4.2, midH) * midUp * (.45 + .55 * vSky);
+            // Walls turned from the light take a second wash, so every corner reads as a brush edge.
+            float shadeSide = (1. - smoothstep(-.25, .45, dot(n, normalize(uLight)))) * midUp;
+            float load = .36 * pool + .18 * streak + .20 * dryRoof + .18 * quarter + .17 * shadeSide - .08 * upperWall;
+            col = mix(col, load < 0. ? uPaper : vec3(.19, .21, .20), cityMid * clamp(abs(load), 0., .44));
           }
         #endif
         #ifdef ARCHITECTURE_WASH

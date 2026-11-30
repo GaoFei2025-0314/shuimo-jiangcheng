@@ -6,3 +6,4 @@ dist/
 /output
 output/playwright/
 __pycache__/
+.scratch/
