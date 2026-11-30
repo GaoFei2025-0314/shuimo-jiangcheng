@@ -748,7 +748,7 @@
     { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27] },
     // Baotong's halls step down from the pagoda court to the plain. The court keeps the height
     // the temple was modelled for, 2.97 above the plain, wherever the finer survey puts the crest.
-    { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, 7.5], level: LAND_Y + BAOTONG_COURT },
+    { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, 7.5], level: LAND_Y + BAOTONG_COURT, bank: 16 },
     // The ancestral hall's step sits a little above the plain; a tight apron keeps the stairs clear.
     { at: AT.hongshan, yaw: 0, scale: .74, x: [-3.2, 3.2], z: [10.2, 12.75], level: LAND_Y + .23, apron: .3, bank: 2.5 }
   ].map(seat => ({ ...seat, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) }));
