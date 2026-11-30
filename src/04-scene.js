@@ -610,13 +610,14 @@
   }
 
   const riverfrontStoneInk=new Map();
-  function riverfrontPavingInk(base,worn=false) {
+  function riverfrontPavingInk(base,worn=false,slabs=false) {
     if (!riverfrontStoneInk.has(base)) riverfrontStoneInk.set(base,new Map());
-    const variants=riverfrontStoneInk.get(base);
-    if (variants.has(worn)) return variants.get(worn);
+    const variants=riverfrontStoneInk.get(base), variant=worn+'/'+slabs;
+    if (variants.has(variant)) return variants.get(variant);
     const stone=base.clone();
     stone.uniforms=base.uniforms;
     if (worn) stone.defines={...base.defines,WALK_WEAR:1};
+    if (slabs) { stone.defines={...stone.defines,CORE_SLABS:1}; stone.extensions.derivatives=true; }
     stone.fragmentShader=stone.fragmentShader.replace('vec3 col = mix(uInk, uPaper, tone);',`
       vec3 col = mix(uInk, uPaper, tone);
       float quartz = vnoise(vW.xz*29.4) - .5;
@@ -625,7 +626,7 @@
       col *= 1. + (quartz*.072 + streak*.069 - patina*.035) *
         (1. - smoothstep(28.,107.,vD));
     `);
-    variants.set(worn,stone);
+    variants.set(variant,stone);
     return stone;
   }
   const walkJointInk=inkMat(.49,false,['#827866','#b4ab91']);
@@ -3512,6 +3513,16 @@
           edge[i*3+2] = 1;
         }
         geometry.setAttribute('walkEdge',new THREE.Float32BufferAttribute(edge,1));
+        if (edged) {
+          // Distance along the street lets the paving shader set out slab courses.
+          const run = new Float32Array(vertices.length/3);
+          let along = 0;
+          for (let i=0; i<worldPoints.length; i++) {
+            if (i) along += Math.hypot(worldPoints[i][1][0]-worldPoints[i-1][1][0], worldPoints[i][1][2]-worldPoints[i-1][1][2]);
+            run[i*3] = run[i*3+1] = run[i*3+2] = along;
+          }
+          geometry.setAttribute('walkRun',new THREE.Float32BufferAttribute(run,1));
+        }
       }
       const key = group+' / '+material+(earthy ? ' / soil' : '')+(edged ? ' / edged' : '');
       if (!districtPaving.has(key)) districtPaving.set(key, { name, group, material, earthy, riverfront, edged, tiles: new Acc() });
@@ -3653,7 +3664,7 @@
     const earthPath = inkMat(.23, false, ['#788074', '#a9ad99']);
     for (const { name, group, material, earthy, riverfront, edged, tiles } of districtPaving.values()) {
       const base=earthy ? earthPath : material==='BankStone' ? M.bankStone : M.bankPath;
-      const mesh=tiles.mesh(riverfront || edged ? riverfrontPavingInk(base,true) : base,false);
+      const mesh=tiles.mesh(edged ? riverfrontPavingInk(base,true,true) : riverfront ? riverfrontPavingInk(base,true) : base,false);
       mesh.name = name;
       mesh.userData.landscapeSurface = { group, name, material };
       mesh.raycast = function () {};

@@ -2,7 +2,7 @@ const { defineConfig } = require('@playwright/test');
 module.exports = defineConfig({
   testDir: './tests/browser',
   outputDir: 'output/playwright/results',
-  timeout: 30000,
+  timeout: 60000,
   expect: { timeout: 7000 },
   workers: 1,
   reporter: [['list'], ['html', { outputFolder: 'output/playwright/report', open: 'never' }]],

@@ -197,6 +197,8 @@
   @media (min-width: 641px) and (min-height: 501px) {
     body[data-poem-rest] #poem:not(:hover):not(:focus-within) :is(p, .seal) { opacity: .35; }
     body[data-poem-rest] #poem:not(:hover):not(:focus-within)::before { opacity: .4; }
+    body[data-poem-rest][data-poem-near] #poem:not(:hover):not(:focus-within) :is(p, .seal) { opacity: .1; }
+    body[data-poem-rest][data-poem-near] #poem:not(:hover):not(:focus-within)::before { opacity: .12; }
   }
   #poem p span {
     font-family: var(--brush); font-size: clamp(19px, 2.3vw, 28px); line-height: 1.44;
