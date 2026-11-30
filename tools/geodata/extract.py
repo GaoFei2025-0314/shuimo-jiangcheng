@@ -40,6 +40,14 @@ HANSHUI_ENDS = ((114.0600, 30.6220), (114.2870, 30.5630))
 MAIN_CHANNEL = (114.2830, 30.5520)   # 武汉长江大桥旁的江心（离岸约 490 米）：与它连通的河道才算主河道
 
 HILL_SIGMA_M = 100.0     # 山体最后一道圆滑。150 米会把 250 米宽的龟山抹成 430 米宽的土包
+# 蛇山、龟山上有大量手工贴合的台地、石阶与桥头，仍用上面的粗参数，数据逐字节不变。
+# 其余山体改用细参数：35 米去楼房、40 米圆滑、30 米取点，留下山脊、山沟与山肩。
+COARSE_HILLS = ('蛇山', '龟山')
+FINE_DETAIL_M = 35.0
+FINE_SIGMA_M = 40.0
+FINE_STEP_PX = 1
+EXTRA_RELIEF_M = 12.0    # 补收的小山：高出局部基面 12 米、面积 0.08 平方公里以上
+EXTRA_KM2 = .08
 PLAIN_TRUE_M = 23.0      # 武汉平原实际地面：去建筑后陆地中位 23.1 米（设计文档「可行性结论」）
 # 有权威海拔的山：峰值改用此值。蛇山在 DSM 中已不成形，按山脊线人工补回
 NAMED = {
@@ -348,15 +356,34 @@ def hills(dem, wbm, g, step_px=3):
         best['name'] = nm
     cap = capsule(g, *SHESHAN_AXIS, 130) & land
     patches.append({'mask': cap, 'name': '蛇山', 'synth': ridge_profile(rel, cap, g, *SHESHAN_AXIS)})
+    # 补收低矮小山：只取与已有山体不相交的地块，原有山体的范围与数据不受影响。
+    taken = np.zeros_like(land)
+    for p in patches:
+        taken |= p['mask']
+    lab2, n2 = ndimage.label((rel > EXTRA_RELIEF_M) & land, structure=np.ones((3, 3)))
+    for k in range(1, n2 + 1):
+        comp = lab2 == k
+        if comp.sum() * px_km2 < EXTRA_KM2 or (comp & taken).any():
+            continue
+        r, c = np.unravel_index(np.argmax(np.where(comp, rel, -1e9)), rel.shape)
+        lon, lat = g.ll(r, c)
+        if BBOX[0] <= lon <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]:
+            patches.append({'mask': comp, 'name': ''})
+    s_fine = gauss(dem, g, FINE_DETAIL_M)
+    rel_fine = s_fine - gauss(s_fine, g, 510)
 
     grow = max(1, int(round(g.px(90))))
     out = []
     for p in patches:
+        coarse = p['name'] in COARSE_HILLS
+        step = step_px if coarse else FINE_STEP_PX
         if 'synth' in p:
             src = p['synth']
-        else:
+        elif coarse:
             src = np.maximum(rel, 0) * (ndimage.binary_dilation(p['mask'], iterations=grow) & land)
-        f = gauss(src, g, HILL_SIGMA_M)
+        else:
+            src = np.maximum(rel_fine, 0) * (ndimage.binary_dilation(p['mask'], iterations=grow) & land)
+        f = gauss(src, g, HILL_SIGMA_M if coarse else FINE_SIGMA_M)
         r, c = np.unravel_index(np.argmax(f), f.shape)
         plon, plat = g.ll(r, c)
         measured = float(f.max())
@@ -371,19 +398,19 @@ def hills(dem, wbm, g, step_px=3):
         # 抽样格子对到峰顶那一格（否则峰值落在两个样点之间，矮上两三米），并从峰顶往四边
         # 按整步向外取到 f > .4 的范围之外：格子最外一圈全在山脚以外，拼到平地上没有断口
         rows, cols = np.nonzero(f > .4)
-        r0 = r - ((r - rows.min()) // step_px + 1) * step_px
-        r1 = r + ((rows.max() - r) // step_px + 1) * step_px
-        c0 = c - ((c - cols.min()) // step_px + 1) * step_px
-        c1 = c + ((cols.max() - c) // step_px + 1) * step_px
+        r0 = r - ((r - rows.min()) // step + 1) * step
+        r1 = r + ((rows.max() - r) // step + 1) * step
+        c0 = c - ((c - cols.min()) // step + 1) * step
+        c1 = c + ((cols.max() - c) // step + 1) * step
         assert 0 <= r0 and r1 < g.h and 0 <= c0 and c1 < g.w, '%s 的格子出了工作窗口' % (p['name'] or '无名山')
-        sub = f[r0:r1 + 1:step_px, c0:c1 + 1:step_px]
+        sub = f[r0:r1 + 1:step, c0:c1 + 1:step]
         q = np.clip(np.round(sub / .5), 0, 255).astype(np.uint8)
         lon0, lat0 = g.ll(r0, c0)
         out.append({
             'name': p['name'], 'relief': round(target, 1), 'measured': round(measured, 1),
             'peak': [round(float(plon), 5), round(float(plat), 5)],
             'lon0': round(float(lon0), 6), 'lat0': round(float(lat0), 6),
-            'dlon': round(g.res * step_px, 8), 'dlat': round(-g.res * step_px, 8),
+            'dlon': round(g.res * step, 8), 'dlat': round(-g.res * step, 8),
             'nx': int(q.shape[1]), 'nz': int(q.shape[0]),
             'q': base64.b64encode(q.tobytes()).decode('ascii')})
     out.sort(key=lambda h: (h['name'] == '', h['name'], -h['relief']))

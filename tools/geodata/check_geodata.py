@@ -86,7 +86,8 @@ def main():
     G = load(path)
     size = len(path.read_bytes()) / 1024
     print('%s：%.1f KB' % (path, size))
-    check(size <= 20, '体积不超过 20 KB（实际 %.1f）' % size)
+    # 洪山、珞珈山、磨山与补收的小山按 30 米取点，数据约 40 KB。
+    check(size <= 60, '体积不超过 60 KB（实际 %.1f）' % size)
 
     print('河道')
     for nm, key, lo, hi in [('长江', 'yangtze', 300, 1300), ('汉水', 'hanshui', 80, 400)]:
@@ -133,7 +134,7 @@ def main():
     print('山')
     hills = G['hills']
     named = {h['name']: h for h in hills if h['name']}
-    for nm, lo, hi in [('蛇山', 61, 63), ('龟山', 66, 68), ('珞珈山', 94, 97), ('磨山', 94, 96), ('洪山', 20, 60)]:
+    for nm, lo, hi in [('蛇山', 61, 63), ('龟山', 66, 68), ('珞珈山', 94, 97), ('磨山', 94, 96), ('洪山', 20, 64)]:
         check(nm in named, '%s 在列' % nm)
         if nm in named:
             r = named[nm]['relief']

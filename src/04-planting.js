@@ -294,10 +294,12 @@
         for (let z0 = h.z0 + spacing / 2; z0 < h.z1; z0 += spacing) {
           const x = x0 + (rng() - .5) * spacing * .95, z = z0 + (rng() - .5) * spacing * .95;
           const high = sampleField(h.f, x, z);
-          if (high < 2.4) continue;
+          // Fine 30 m surveys keep narrower slopes; let their woods reach further down the foot.
+          const foot = Math.abs(h.f.dx) > 4 ? 2.4 : 1.2;
+          if (high < foot) continue;
           const clusters = .54 + .23 * Math.sin(x * .064 + z * .037)
             + .21 * Math.cos(z * .147 - x * .031) + .13 * Math.sin(x * .175 + z * .118);
-          const edge = THREE.MathUtils.smoothstep(high, 2.4, 9.2);
+          const edge = THREE.MathUtils.smoothstep(high, foot, 9.2);
           if (rng() > clusters * density * (.37 + edge * .77)) continue;
           const spread = (.58 + rng() * .59 + (rng() > .88 ? .28 : 0)) * (.71 + edge * .36);
           const height = spread * (.87 + rng() * .52);
@@ -311,7 +313,7 @@
       dressHill(HILL[name], 0x34862303 + index * 13201, name === '珞珈山' ? 5.6 : 5.25, 1,
         name === '磨山' || name === '珞珈山' ? .32 : .54);
     HILLS.filter(h => !priorityHills.includes(h.name)).forEach((h, i) =>
-      dressHill(h, 0x5de1108 + 1729 * i, 8.3, .69, .44));
+      dressHill(h, 0x5de1108 + 1729 * i, Math.abs(h.f.dx) > 4 ? 8.3 : 7, .69, .44));
 
     // 河岸按真实中泓线和半宽推算。岸线移入后再次检查实际支承面。
     function riverside(river, from, to, axis, side, seed, setback) {

@@ -742,11 +742,15 @@
   // Hillside landmarks stand on cut terraces. Each seat is the landmark's floor plan as placed in
   // 04-scene.js (centre, yaw, scale, local footprint); hill ground inside it is levelled to the
   // slope's own height at the centre, and the uphill ground falls to that terrace over a short bank.
+  const BAOTONG_COURT = 2.97;
   const landmarkSeats = [
     { at: AT.honglou, yaw: 0, scale: .8, x: [-22.85, 22.85], z: [-9.48, 11.77] },
     { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27] },
-    // Only the front of Baotong's lower court cuts into the slope; the upper halls climb it.
-    { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, -2.5] }
+    // Baotong's halls step down from the pagoda court to the plain. The court keeps the height
+    // the temple was modelled for, 2.97 above the plain, wherever the finer survey puts the crest.
+    { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, 7.5], level: LAND_Y + BAOTONG_COURT, bank: 16 },
+    // The ancestral hall's step sits a little above the plain; a tight apron keeps the stairs clear.
+    { at: AT.hongshan, yaw: 0, scale: .74, x: [-3.2, 3.2], z: [10.2, 12.75], level: LAND_Y + .23, apron: .3, bank: 2.5 }
   ].map(seat => ({ ...seat, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) }));
   const SEAT_APRON = 1.6, SEAT_BANK = 7;
   const hillRise = h => {
@@ -758,20 +762,22 @@
       const dx = x-seat.at.x, dz = z-seat.at.z;
       const u = (seat.cos*dx-seat.sin*dz)/seat.scale, v = (seat.sin*dx+seat.cos*dz)/seat.scale;
       const outside = Math.hypot(Math.max(0, seat.x[0]-u, u-seat.x[1]), Math.max(0, seat.z[0]-v, v-seat.z[1]))*seat.scale;
-      if (outside >= SEAT_APRON+SEAT_BANK) continue;
-      seat.pad ??= new Map();
-      if (!seat.pad.has(field)) seat.pad.set(field, hillRise(sampleField(field, seat.at.x, seat.at.z)));
-      const pad = seat.pad.get(field);
+      const apron = seat.apron ?? SEAT_APRON, bank = seat.bank ?? SEAT_BANK;
+      if (outside >= apron+bank) continue;
+      seat.pads ??= new Map();
+      if (!seat.pads.has(field)) seat.pads.set(field, seat.level ?? hillRise(sampleField(field, seat.at.x, seat.at.z)));
+      const pad = seat.pads.get(field);
       // Level the floor and its apron; beyond that only cut, so the downhill side keeps its own slope.
-      if (outside <= SEAT_APRON) y = pad;
-      else y = Math.min(y, THREE.MathUtils.lerp(pad, y, THREE.MathUtils.smoothstep(outside, SEAT_APRON, SEAT_APRON+SEAT_BANK)));
+      if (outside <= apron) y = pad;
+      else y = Math.min(y, THREE.MathUtils.lerp(pad, y, THREE.MathUtils.smoothstep(outside, apron, apron+bank)));
     }
     return y;
   }
   const hillGround = new Map();
   const HILLS = GEO.hills.map(t => {
     const f = hillField(t), pk = geo(t.peak[0], t.peak[1]), guishan = t.name === '龟山';
-    const SUB = 3, cols = (f.nx - 1) * SUB + 1, rows = (f.nz - 1) * SUB + 1;
+    // Coarse fields (90 m samples) are subdivided; fine fields already sample every 30 m.
+    const SUB = Math.abs(f.dx) > 4 ? 3 : 1, cols = (f.nx - 1) * SUB + 1, rows = (f.nz - 1) * SUB + 1;
     const pos = new Float32Array(cols * rows * 3), idx = [], points = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const x = f.x0 + i / SUB * f.dx, z = f.z0 + j / SUB * f.dz, h = sampleField(f, x, z), k = (j * cols + i) * 3;

@@ -257,7 +257,10 @@
         float nearHill = 1.-smoothstep(145.,540.,vD);
         float wash = fbm(p*.053);
         float body = smoothstep(.27,.69,wash);
-        tone -= steep*(.045+.12*body)*(.48+.52*rise);
+        tone -= steep*(.055+.15*body)*(.48+.52*rise);
+        // Slopes turned from the light take a darker wash, so each spur and gully reads as 山势.
+        float turned = 1.-smoothstep(.34,.70,d);
+        tone -= steep*turned*(.09+.07*body)*(.55+.45*rise);
         if(nearHill > .001){
           // Sample ahead and behind each point instead of drawing unbroken periodic lines.
           vec2 q = p*.19+vec2(vW.y*.025);
@@ -266,7 +269,7 @@
           float group = smoothstep(.31,.65,fbm(p*.082+vec2(14.,7.)));
           float brush = group*smoothstep(.42,.74,trail);
           float lift = smoothstep(.58,.88,d)*(1.-body);
-          tone += nearHill*steep*rise*(.11*lift-.31*brush-.095*body);
+          tone += nearHill*steep*rise*(.13*lift-.40*brush-.11*body);
         }
         tone = clamp(tone+(fbm(p*.027)-.5)*.15,0.,1.);
       }
