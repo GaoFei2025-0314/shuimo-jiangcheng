@@ -567,8 +567,10 @@
             float quarter = vnoise(vW.xz * .085 + 11.) - .5;
             // Upper walls fade toward paper; the eave line itself stays dark under its own shadow.
             float upperWall = smoothstep(1.6, 4.2, midH) * midUp * (.45 + .55 * vSky);
-            float load = .24 * pool + .12 * streak + .16 * dryRoof + .14 * quarter - .07 * upperWall;
-            col = mix(col, load < 0. ? uPaper : vec3(.19, .21, .20), cityMid * clamp(abs(load), 0., .34));
+            // Walls turned from the light take a second wash, so every corner reads as a brush edge.
+            float shadeSide = (1. - smoothstep(-.25, .45, dot(n, normalize(uLight)))) * midUp;
+            float load = .36 * pool + .18 * streak + .20 * dryRoof + .18 * quarter + .17 * shadeSide - .08 * upperWall;
+            col = mix(col, load < 0. ? uPaper : vec3(.19, .21, .20), cityMid * clamp(abs(load), 0., .44));
           }
         #endif
         #ifdef ARCHITECTURE_WASH
