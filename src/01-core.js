@@ -242,7 +242,9 @@
       float blot = fbm(vW.xz * .32 + vW.y * .45) * .28 + fbm(vW.xy * 1.8 + vW.z) * .1;
       float hatch = sin((vW.x + vW.z) * 2.6 + vW.y * 3.5 + fbm(vW.xz * .7) * 7.0) * .5 + .5;
       float t = d + (blot - .17) - smoothstep(.72, 1., hatch) * .1 * (1. - d);
-      float lv = smoothstep(.30,.37,t) + smoothstep(.50,.57,t) + smoothstep(.70,.77,t);
+      // Hills take a wider wash between tone steps, so a ridge's shadow edge never draws as a line.
+      float soft = .07+.09*uCun;
+      float lv = smoothstep(.30,.30+soft,t) + smoothstep(.50,.50+soft,t) + smoothstep(.70,.70+soft,t);
       float tone = mix(.20, .93, lv / 3.0);
       tone -= (1. - smoothstep(0., 9., vW.y)) * .10;
       tone = clamp(mix(clamp(tone, 0., 1.), 1., uTone), 0., 1.);
@@ -260,6 +262,8 @@
         tone -= steep*(.055+.15*body)*(.48+.52*rise);
         // Slopes turned from the light take a darker wash, so each spur and gully reads as 山势.
         float turned = 1.-smoothstep(.34,.70,d);
+        // Dry-brush gaps break the shaded flank into separate strokes instead of one long band.
+        turned *= .38+.62*smoothstep(.30,.62,vnoise(p*.09+downhill*1.7));
         tone -= steep*turned*(.09+.07*body)*(.55+.45*rise);
         if(nearHill > .001){
           // Sample ahead and behind each point instead of drawing unbroken periodic lines.

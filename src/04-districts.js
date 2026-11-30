@@ -35,13 +35,7 @@
 
     // The municipal road hierarchy places Zhongbei, Donghu and Wuluo/Luoyu on these
     // axes. The map simplifies their detail around the registered lakes and hills.
-    const north = points([27,-53],[53,-67],[74,-100],[84,-142],[94,-176],[112,-219],
-      [142,-252],[188,-274],[244,-290],[293,-317],[321,-349],[347,-375],
-      [385,-361],[421,-335],[448,-288],[452,-233],[445,-199]);
-    const northEdge = points([321,-349],[331,-394],[343,-426],[380,-456],[417,-450]);
-    const south = points([71,50],[91,61],[126,69],[166,75],[203,80],[222,94],[227,116],
-      [244,138],[283,149],[318,155],[363,166],[399,184],[437,202],[475,217],[516,220]);
-    const campus = points([399,184],[403,146],[418,119],[426,89],[438,62],[448,42],[457,42]);
+    const [north, northEdge, south, campus] = ['north','northEdge','south','campus'].map(k => points(...INLAND_ROADS[k]));
     const group = '武昌内陆街廊';
     route({ group, name:'中北路至东湖路', points:north, width:3.36, plain:true });
     route({ group, name:'秦园路北侧支路', points:northEdge, width:2.18, plain:true });
@@ -50,7 +44,7 @@
     route({ group, name:'东湖路接省博外围', width:1.44, plain:true,
       points:[north.at(-1), ...local(museum,[40,57],[35,48.9])] });
     route({ group, name:'珞珈山入口园径', width:1.40, earthy:true,
-      points:[campus.at(-1),{x:458,z:47.5},...local(wuda,[34,12])] });
+      points:[campus.at(-1),...local(wuda,[34,12])] });
 
     // Short, staggered frontage groups leave intermittent views across the parks.
     const protectedSites = [[AT.museum,48],[AT.xingyin,35],[AT.wuda,33],[AT.hongshan,28]];
@@ -255,7 +249,7 @@
 
     route({ name: '宝通禅寺山门铺地', group: '宝通禅寺', width: 1.95, earthy: true, connect: true,
       points: local(hongshan,[0,25.3],[0,28],[1,33],[4,37],[7,39]) });
-    route({ name: '磨山楚天台阶前山径', group: '楚天台', width: 2.15, material: 'BankStone',
+    route({ name: '磨山楚天台阶前山径', group: '楚天台', width: 1.6, earthy: true, material: 'BankStone', fadeEnd: 7,
       points: local(chutian,[0,24.5],[0,29],[.5,36],[4,43],[10,49]) });
     for (const x of [-12.65,0,12.65]) {
       route({ name: '武大老斋舍台阶接樱园', group: '珞珈山', width: 1.55,

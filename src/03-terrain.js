@@ -162,6 +162,33 @@
     return y-Math.max(0,y-top)*cut;
   }
 
+  // Wuluo/Luoyu and the Luoshi campus road keep their grade through the foothills: the hill
+  // field is cut to the plain under each carriageway and banks back up beside it.
+  const INLAND_ROADS = {
+    north: [[27,-53],[53,-67],[74,-100],[84,-142],[94,-176],[112,-219],[142,-252],[188,-274],[244,-290],
+      [293,-317],[321,-349],[347,-375],[385,-361],[421,-335],[448,-288],[452,-233],[445,-199]],
+    northEdge: [[321,-349],[331,-394],[343,-426],[380,-456],[417,-450]],
+    south: [[71,50],[91,61],[126,69],[166,75],[203,80],[222,94],[227,116],[244,138],[283,149],[318,155],
+      [363,166],[399,184],[437,202],[475,217],[516,220]],
+    campus: [[399,184],[403,146],[418,119],[426,89],[438,62],[449,47],[456,44]]
+  };
+  const inlandRoadSegments = Object.values(INLAND_ROADS).flatMap(line => line.slice(1).map(([bx,bz],i) => {
+    const [ax,az] = line[i], dx = bx-ax, dz = bz-az;
+    return { ax, az, dx, dz, squared: dx*dx+dz*dz };
+  }));
+  const ROAD_CUT_FLOOR = 2.6, ROAD_CUT_BANK = 9;
+  function cutForInlandRoads(x,z,y) {
+    if (y <= LAND_Y) return y;
+    let nearest = Infinity;
+    for (const { ax, az, dx, dz, squared } of inlandRoadSegments) {
+      const u = THREE.MathUtils.clamp(((x-ax)*dx+(z-az)*dz)/squared,0,1);
+      nearest = Math.min(nearest, Math.hypot(x-ax-u*dx, z-az-u*dz));
+    }
+    if (nearest >= ROAD_CUT_FLOOR+ROAD_CUT_BANK) return y;
+    const cut = 1-THREE.MathUtils.smoothstep(nearest, ROAD_CUT_FLOOR, ROAD_CUT_FLOOR+ROAD_CUT_BANK);
+    return y-(y-LAND_Y)*cut;
+  }
+
   const GROUND_BIN = 12;
   function groundTriangle(bins, a, b, c) {
     const xmin = Math.floor(Math.min(a[0], b[0], c[0])/GROUND_BIN);
@@ -785,7 +812,7 @@
       const y = hillRise(h);
       pos[k] = x - pk.x;
       const grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
-      pos[k+1] = Number.isFinite(coast) || !onLand(x,z) ? -.12 : cutForApproach(x,z,grade);
+      pos[k+1] = Number.isFinite(coast) || !onLand(x,z) ? -.12 : cutForApproach(x,z,cutForInlandRoads(x,z,grade));
       pos[k+2] = z - pk.z;
       points.push([x, pos[k+1], z]);
     }
