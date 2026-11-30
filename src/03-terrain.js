@@ -739,6 +739,35 @@
     const grade = THREE.MathUtils.lerp(qcSite.y-.16, LAND_Y+.07, frontGrade);
     return Math.min(y, THREE.MathUtils.lerp(grade, y, blend));
   }
+  // Hillside landmarks stand on cut terraces. Each seat is the landmark's floor plan as placed in
+  // 04-scene.js (centre, yaw, scale, local footprint); hill ground inside it is levelled to the
+  // slope's own height at the centre, and the uphill ground falls to that terrace over a short bank.
+  const landmarkSeats = [
+    { at: AT.honglou, yaw: 0, scale: .8, x: [-22.85, 22.85], z: [-9.48, 11.77] },
+    { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27] },
+    // Only the front of Baotong's lower court cuts into the slope; the upper halls climb it.
+    { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, -2.5] }
+  ].map(seat => ({ ...seat, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) }));
+  const SEAT_APRON = 1.6, SEAT_BANK = 7;
+  const hillRise = h => {
+    const toe = THREE.MathUtils.smoothstep(h, .04, 1.45);
+    return LAND_Y + (.03+h)*toe - .075*(1-toe);
+  };
+  function cutForSeats(field, x, z, y) {
+    for (const seat of landmarkSeats) {
+      const dx = x-seat.at.x, dz = z-seat.at.z;
+      const u = (seat.cos*dx-seat.sin*dz)/seat.scale, v = (seat.sin*dx+seat.cos*dz)/seat.scale;
+      const outside = Math.hypot(Math.max(0, seat.x[0]-u, u-seat.x[1]), Math.max(0, seat.z[0]-v, v-seat.z[1]))*seat.scale;
+      if (outside >= SEAT_APRON+SEAT_BANK) continue;
+      seat.pad ??= new Map();
+      if (!seat.pad.has(field)) seat.pad.set(field, hillRise(sampleField(field, seat.at.x, seat.at.z)));
+      const pad = seat.pad.get(field);
+      // Level the floor and its apron; beyond that only cut, so the downhill side keeps its own slope.
+      if (outside <= SEAT_APRON) y = pad;
+      else y = Math.min(y, THREE.MathUtils.lerp(pad, y, THREE.MathUtils.smoothstep(outside, SEAT_APRON, SEAT_APRON+SEAT_BANK)));
+    }
+    return y;
+  }
   const hillGround = new Map();
   const HILLS = GEO.hills.map(t => {
     const f = hillField(t), pk = geo(t.peak[0], t.peak[1]), guishan = t.name === '龟山';
@@ -746,11 +775,10 @@
     const pos = new Float32Array(cols * rows * 3), idx = [], points = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const x = f.x0 + i / SUB * f.dx, z = f.z0 + j / SUB * f.dz, h = sampleField(f, x, z), k = (j * cols + i) * 3;
-      const toe = THREE.MathUtils.smoothstep(h, .04, 1.45);
       const coast = groundSampler(coastGround, x, z);
-      const y = LAND_Y + (.03+h)*toe - .075*(1-toe);
+      const y = hillRise(h);
       pos[k] = x - pk.x;
-      const grade = guishan ? cutForQingchuan(x,z,y) : y;
+      const grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
       pos[k+1] = Number.isFinite(coast) || !onLand(x,z) ? -.12 : cutForApproach(x,z,grade);
       pos[k+2] = z - pk.z;
       points.push([x, pos[k+1], z]);

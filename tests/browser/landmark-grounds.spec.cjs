@@ -297,3 +297,43 @@ test('walled temple courtyards stand clear of the terrain they are set into', as
     expect(clearance, key).toBeGreaterThanOrEqual(.05);
   }
 });
+
+test('hillside landmarks sit on cut terraces instead of sinking into the slope', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const result = await page.evaluate(() => {
+    const { scene, terrainTop } = window.__dbg;
+    scene.updateMatrixWorld(true);
+    const out = {};
+    for (const key of ['honglou', 'wuda', 'hongshan', 'tower']) {
+      const site = scene.children.find(node => node.userData.focus === key);
+      const inverse = site.matrixWorld.clone().invert(), local = new THREE.Vector3(), world = new THREE.Vector3();
+      const cells = new Map();
+      site.traverse(mesh => {
+        if (!mesh.isMesh) return;
+        const position = mesh.geometry.attributes.position, toLocal = inverse.clone().multiply(mesh.matrixWorld);
+        for (let i = 0; i < position.count; i++) {
+          // Foundation skirts below the floor are meant to sit in the ground.
+          if (local.fromBufferAttribute(position, i).applyMatrix4(toLocal).y < -.4) continue;
+          world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+          const cell = Math.floor(world.x) + ',' + Math.floor(world.z);
+          if (!(cells.get(cell) <= world.y)) cells.set(cell, world.y);
+        }
+      });
+      let buried = 0, deepest = 0;
+      for (const [cell, lowest] of cells) {
+        const [x, z] = cell.split(',').map(Number);
+        // place() seats every floor .3 below grade; count only ground well above that.
+        const depth = terrainTop(x + .5, z + .5) - lowest;
+        if (depth > .8) buried++;
+        deepest = Math.max(deepest, depth);
+      }
+      out[key] = { share: buried / cells.size, deepest };
+    }
+    return out;
+  });
+  for (const [key, { share, deepest }] of Object.entries(result)) {
+    expect(share, key + ' buried share').toBeLessThan(.02);
+    expect(deepest, key + ' deepest burial').toBeLessThan(1.5);
+  }
+});
