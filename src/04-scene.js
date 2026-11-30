@@ -362,7 +362,7 @@
   xingyin.scale.y = .42; // 在狭小的湖岛上保留三层楼阁的宽高关系。
   const chutian = place(builtLandmark('chutian'), AT.chutian, .82, 0, '东湖 · 楚天台', 'chutian');
   // Blend a grass shoulder under each footing without burying the entrance steps.
-  function summitGround(site, halfWidth, back, front, margin, baseLocal) {
+  function summitGround(site, halfWidth, back, front, margin, baseLocal, wet = false) {
     const divisions = 32, vertices = [], points = [], indices = [], raised = [];
     const base = site.position.y + site.scale.y*baseLocal;
     const bridgeAxis = new THREE.Vector2(bB.x-bA.x,bB.z-bA.z).normalize();
@@ -371,14 +371,16 @@
       const x = (2*col/divisions-1)*(halfWidth+margin);
       const z = -back-margin + row/divisions*(back+front+2*margin);
       const { x: wx, z: wz } = site.localToWorld(V(x,0,z));
-      const ground = terrainTop(wx,wz)-.036;
+      const land = onLand(wx,wz);
+      // A wet summit runs its shoulder on down into the lake where the footing overhangs the shore.
+      const ground = land ? terrainTop(wx,wz)-.036 : -.12;
       const distance = Math.hypot(Math.max(0,Math.abs(x)-halfWidth), Math.max(0,-z-back,z-front));
       const dx = wx-AT.bridge.x, dz = wz-AT.bridge.z;
       const along = dx*bridgeAxis.x+dz*bridgeAxis.y, across = dx*bridgeAxis.y-dz*bridgeAxis.x;
       // Keep the bridgehead faces and both approach carriageways clear of added soil.
       const bridgeClearance = Math.max(THREE.MathUtils.smoothstep(Math.abs(across), 6, 14),
         THREE.MathUtils.smoothstep(Math.abs(along), 51, 55));
-      const fill = onLand(wx,wz) ? Math.max(0,base-ground) * bridgeClearance *
+      const fill = land || wet ? Math.max(0,base-ground) * bridgeClearance *
         (1-THREE.MathUtils.smoothstep(distance,0,margin)) : 0;
       let height = cutForApproach(wx,wz,ground+fill);
       if (site.userData.focus === 'tv') {
@@ -398,7 +400,7 @@
     for (let row = 0; row < divisions; row++) for (let col = 0; col < divisions; col++) {
       const a = row*(divisions+1)+col, b = a+1, c = a+divisions+1, d = c+1;
       for (const tri of [[a,c,b], [b,c,d]])
-        if (tri.some(i => raised[i]) && triangleOnLand(...tri.map(i => points[i]))) indices.push(...tri);
+        if (tri.some(i => raised[i]) && (wet || triangleOnLand(...tri.map(i => points[i])))) indices.push(...tri);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
@@ -410,8 +412,8 @@
     registerPlantingSurface(geometry);
     scene.add(bank);
   }
-  summitGround(tv, 9.5, 10.8, 9.5, 15.5, -.34);
-  summitGround(chutian, 14.5, 26.7, 14.3, 16.2, -.38);
+  summitGround(tv, 10.2, 10.8, 10.2, 15.5, .03);  // the podium footing (local 0) meets the summit soil
+  summitGround(chutian, 14.5, 26.7, 14.3, 16.2, -.38, true);
   const hongshan   = place(builtLandmark('hongshan'), AT.hongshan, .74, 0, '洪山宝塔 · 宝通禅寺', 'hongshan');
   summitGround(hongshan, 13.2, 14, 25.4, 11.3, -.43);
   const watertower = place(builtLandmark('watertower'), AT.watertower, .82, 0, '汉口水塔', 'watertower');

@@ -777,7 +777,12 @@
     // the temple was modelled for, 2.97 above the plain, wherever the finer survey puts the crest.
     { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, 7.5], level: LAND_Y + BAOTONG_COURT, bank: 16 },
     // The ancestral hall's step sits a little above the plain; a tight apron keeps the stairs clear.
-    { at: AT.hongshan, yaw: 0, scale: .74, x: [-3.2, 3.2], z: [10.2, 12.75], level: LAND_Y + .23, apron: .3, bank: 2.5 }
+    { at: AT.hongshan, yaw: 0, scale: .74, x: [-3.2, 3.2], z: [10.2, 12.75], level: LAND_Y + .23, apron: .3, bank: 2.5 },
+    // Chutian's stone podium (and the foot of its front stair) stands on the summit, not over the
+    // gullies the 30 m survey finds beneath its west side: the hill itself is filled up to the
+    // podium's footing and falls back to the slope over a broad shoulder.
+    { at: AT.chutian, yaw: 0, scale: .82, x: [-14.3, 14.3], z: [-14.1, 12.5], drop: .64, apron: 1.2, bank: 5, fill: 13 },
+    { at: AT.chutian, yaw: 0, scale: .82, x: [-6, 6], z: [12.5, 26.5], drop: .64, apron: .8, bank: 4, fill: 9 }
   ].map(seat => ({ ...seat, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) }));
   const SEAT_APRON = 1.6, SEAT_BANK = 7;
   const hillRise = h => {
@@ -789,14 +794,18 @@
       const dx = x-seat.at.x, dz = z-seat.at.z;
       const u = (seat.cos*dx-seat.sin*dz)/seat.scale, v = (seat.sin*dx+seat.cos*dz)/seat.scale;
       const outside = Math.hypot(Math.max(0, seat.x[0]-u, u-seat.x[1]), Math.max(0, seat.z[0]-v, v-seat.z[1]))*seat.scale;
-      const apron = seat.apron ?? SEAT_APRON, bank = seat.bank ?? SEAT_BANK;
-      if (outside >= apron+bank) continue;
+      const apron = seat.apron ?? SEAT_APRON, bank = seat.bank ?? SEAT_BANK, fill = seat.fill ?? 0;
+      if (outside >= apron+Math.max(bank, fill)) continue;
       seat.pads ??= new Map();
-      if (!seat.pads.has(field)) seat.pads.set(field, seat.level ?? hillRise(sampleField(field, seat.at.x, seat.at.z)));
+      if (!seat.pads.has(field)) seat.pads.set(field, seat.level ?? hillRise(sampleField(field, seat.at.x, seat.at.z)) - (seat.drop ?? 0));
       const pad = seat.pads.get(field);
-      // Level the floor and its apron; beyond that only cut, so the downhill side keeps its own slope.
+      // Level the floor and its apron; beyond that only cut, so the downhill side keeps its own slope,
+      // unless the seat also fills: then the ground below the pad swells up to meet it.
       if (outside <= apron) y = pad;
-      else y = Math.min(y, THREE.MathUtils.lerp(pad, y, THREE.MathUtils.smoothstep(outside, apron, apron+bank)));
+      else {
+        y = Math.min(y, THREE.MathUtils.lerp(pad, y, THREE.MathUtils.smoothstep(outside, apron, apron+bank)));
+        if (fill) y = Math.max(y, THREE.MathUtils.lerp(pad, y, THREE.MathUtils.smoothstep(outside, apron, apron+fill)));
+      }
     }
     return y;
   }
@@ -812,7 +821,9 @@
       const y = hillRise(h);
       pos[k] = x - pk.x;
       const grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
-      pos[k+1] = Number.isFinite(coast) || !onLand(x,z) ? -.12 : cutForApproach(x,z,cutForInlandRoads(x,z,grade));
+      // A seat that fills its footing keeps the hill there even where the shore bank would take over.
+      const filled = grade > y+.05;
+      pos[k+1] = (Number.isFinite(coast) && !filled) || !onLand(x,z) ? -.12 : cutForApproach(x,z,cutForInlandRoads(x,z,grade));
       pos[k+2] = z - pk.z;
       points.push([x, pos[k+1], z]);
     }
