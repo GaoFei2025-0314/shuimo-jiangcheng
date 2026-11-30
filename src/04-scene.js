@@ -3438,7 +3438,7 @@
 
     // The paving tiles the last districtRoute call added, so a core road piece can be taken back.
     let lastPaving = null;
-    function districtRoute({ name, group, points, width, widthAt, planted = false, riverfront = false, material = 'Path', terrace = false, earthy = false, connect = false, gradeStart = null, entryHeight = null, plain = false, surfaceLift = 0, junctionLift = 0, edged = false }) {
+    function districtRoute({ name, group, points, width, widthAt, planted = false, riverfront = false, material = 'Path', terrace = false, earthy = false, connect = false, gradeStart = null, entryHeight = null, plain = false, surfaceLift = 0, junctionLift = 0, edged = false, fadeEnd = 0 }) {
       lastPaving = null;
       const vertices = [], indices = [], onSurface = [];
       const rows = [];
@@ -3456,6 +3456,14 @@
         if (i > 0) distance += Math.hypot(p.x-rows[i-1].x,p.z-rows[i-1].z);
         return widthAt ? widthAt(distance) : width;
       });
+      if (fadeEnd) {
+        // A footpath that leaves no road behind narrows into the grass instead of stopping square.
+        let along = distance;
+        for (let i = rows.length-1; i >= 0; i--) {
+          widths[i] *= THREE.MathUtils.lerp(.16,1,THREE.MathUtils.smoothstep(distance-along,0,fadeEnd));
+          if (i) along -= Math.hypot(rows[i].x-rows[i-1].x,rows[i].z-rows[i-1].z);
+        }
+      }
       const worldPoints = rows.map((p, i) => {
         const a = rows[Math.max(0,i-1)], b = rows[Math.min(rows.length-1,i+1)];
         const dx = b.x-a.x, dz = b.z-a.z, length = Math.hypot(dx,dz) || 1;
