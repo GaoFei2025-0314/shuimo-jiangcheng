@@ -68,19 +68,50 @@
   const LAKE_REACH = LAKE_BB.map(b => Math.min(120, .4 * Math.min(b[1] - b[0], b[3] - b[2])));
 
   function inPoly(poly, x, z) {
-    let c = false;
+    let inside = false;
     for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
       const xi = poly[i][0], zi = poly[i][1], xj = poly[j][0], zj = poly[j][1];
-      if (((zi > z) !== (zj > z)) && (x < (xj - xi) * (z - zi) / (zj - zi) + xi)) c = !c;
+      if (((zi > z) !== (zj > z)) && x < (xj - xi) * (z - zi) / (zj - zi) + xi) inside = !inside;
     }
-    return c;
+    return inside;
   }
-  const inLake = (x, z) => LAKES.some((L, i) => {
-    const b = LAKE_BB[i];
-    return x > b[0] && x < b[1] && z > b[2] && z < b[3] && inPoly(L, x, z);
+
+  // Bands select candidate edges. Keep the same ray test and strict comparisons at the shore.
+  const POLYGON_BAND_HEIGHT = 32;
+  function indexPolygon(poly) {
+    const minZ = poly.reduce((min, p) => Math.min(min, p[1]), Infinity);
+    const firstBand = Math.floor(minZ / POLYGON_BAND_HEIGHT);
+    const bands = [];
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, zi] = poly[i], [xj, zj] = poly[j];
+      if (zi === zj) continue;
+      const edge = { xi, zi, zj, dx: xj - xi, dz: zj - zi };
+      const from = Math.floor(Math.min(zi, zj) / POLYGON_BAND_HEIGHT) - firstBand;
+      const to = Math.floor(Math.max(zi, zj) / POLYGON_BAND_HEIGHT) - firstBand;
+      for (let band = from; band <= to; band++) (bands[band] ??= []).push(edge);
+    }
+    return (x, z) => {
+      const edges = bands[Math.floor(z / POLYGON_BAND_HEIGHT) - firstBand];
+      if (!edges) return false;
+      let inside = false;
+      for (const { xi, zi, zj, dx, dz } of edges) {
+        if (((zi > z) !== (zj > z)) && x < dx * (z - zi) / dz + xi) inside = !inside;
+      }
+      return inside;
+    };
+  }
+  const [inHankou, inHanyang, inWuchang] = [HANKOU, HANYANG, WUCHANG].map(indexPolygon);
+  const lakeContains = LAKES.map((lake, i) => {
+    const contains = indexPolygon(lake);
+    const [minX, maxX, minZ, maxZ] = LAKE_BB[i];
+    return (x, z) => x > minX && x < maxX && z > minZ && z < maxZ && contains(x, z);
   });
+  function inLake(x, z) {
+    for (const contains of lakeContains) if (contains(x, z)) return true;
+    return false;
+  }
   const onLand = (x, z) =>
-    (inPoly(WUCHANG, x, z) || inPoly(HANKOU, x, z) || inPoly(HANYANG, x, z)) && !inLake(x, z);
+    (inWuchang(x, z) || inHankou(x, z) || inHanyang(x, z)) && !inLake(x, z);
 
   // Bridge-local stationing is shared by the terrain cut and the bank connectors.
   // Match tools/blender/bridge.py. Positive station is the bend around Guishan.
@@ -292,8 +323,7 @@
         const merger=1-.74*Math.max(tongue*(1-smooth(downstream,24,80)),
           smooth(Math.min(yzField.band,hanField.band),-.05,.23)*(1-smooth(Math.abs(margin),.035,.23)));
         for (let li = 0; li < LAKES.length; li++) {
-          const bb = LAKE_BB[li];
-          if (x <= bb[0] || x >= bb[1] || z <= bb[2] || z >= bb[3] || !inPoly(LAKES[li], x, z)) continue;
+          if (!lakeContains[li](x, z)) continue;
           let de = 1e18;
           for (const p of LK[li]) {
             const dd = (p[0] - x) * (p[0] - x) + (p[1] - z) * (p[1] - z);
@@ -724,8 +754,8 @@
     return m;
   }
   // 湖整个落在哪块陆地里，就在哪块上挖空
-  const holesIn = poly => LAKES.filter(L => L.every(p => inPoly(poly, p[0], p[1])));
-  const LAND_HOLES = [holesIn(HANKOU), holesIn(HANYANG), holesIn(WUCHANG)];
+  const holesIn = contains => LAKES.filter(L => L.every(([x, z]) => contains(x, z)));
+  const LAND_HOLES = [inHankou, inHanyang, inWuchang].map(holesIn);
   scene.add(landMesh(HANKOU, LAND_HOLES[0]), landMesh(HANYANG, LAND_HOLES[1]), landMesh(WUCHANG, LAND_HOLES[2]));
 
   /* ═════════ 六、山：DEM 决定形状和高度 ═════════
