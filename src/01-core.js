@@ -63,7 +63,7 @@
     app.cleanups.push(()=>atlas.dispose());
   }
   const groundContacts = [];
-  const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() } };
+  const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null } };
   const camU = { uCam: { value: new THREE.Vector3() } };        // 逐帧同步镜头位置
   const streetLight = { value: 0 };
   const sharedInk = { uStreetLight: streetLight, uInk: { value: new THREE.Color('#29332f') }, uPaper: { value: PAPER }, uLight: { value: new THREE.Vector3(-.45, .85, .5) } };
@@ -174,7 +174,7 @@
       #endif
     #endif
     #ifdef GROUND_CONTACT
-      uniform sampler2D uContact;
+      uniform sampler2D uContact, uTown;
       uniform vec4 uContactRect;
     #endif
     #if defined(CITY_DETAIL) || defined(COURT_TIMBER)
@@ -352,6 +352,16 @@
         float nearContact = 1.-smoothstep(220.,720.,vD);
         float foot = field * nearContact * smoothstep(.08,.32,n.y);
         col = mix(col,mix(vec3(.46,.43,.36),vec3(.26,.34,.275),uCun),foot);
+        #ifdef COURT_EARTH
+          // From the overview the built-up towns lie as one pale ink wash over the paper.
+          // A deep mip of the same footprint field blurs each house into its town.
+          float townView = smoothstep(260.,720.,vD);
+          if (townView > .001) {
+            float town = smoothstep(.07,.42,texture2D(uTown,uv).r);
+            float grain = .82+.36*fbm(vW.xz*.011);
+            col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain);
+          }
+        #endif
       #endif
       if(uCun > .5) col = mix(uFog * .948, col, smoothstep(.74, 4.3, vW.y));
       #ifdef ARCHITECTURE_AO

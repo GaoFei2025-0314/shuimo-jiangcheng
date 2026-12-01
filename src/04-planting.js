@@ -1220,6 +1220,37 @@
       }
     }
     const format = renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat;
+    // A coarse density of house footprints over the same rectangle lets the overview wash
+    // each built-up town as one mass; trees and single outliers stay on bare paper.
+    const T = 128, density = new Float32Array(T*T);
+    for (const { x, z, rx, rz, tree } of groundContacts) {
+      if (tree) continue;
+      const col = Math.floor((x-xmin)/(pixel.x*size)*T), row = Math.floor((z-zmin)/(pixel.y*size)*T);
+      if (col >= 0 && col < T && row >= 0 && row < T) density[row*T+col] += rx*rz;
+    }
+    let blurred = density;
+    for (let pass = 0; pass < 3; pass++) {
+      const next = new Float32Array(T*T);
+      for (let row = 0; row < T; row++) for (let col = 0; col < T; col++) {
+        let sum = 0, weight = 0;
+        for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) {
+          const r = row+j, c = col+i;
+          if (r < 0 || r >= T || c < 0 || c >= T) continue;
+          sum += blurred[r*T+c]; weight++;
+        }
+        next[row*T+col] = sum/weight;
+      }
+      blurred = next;
+    }
+    const sorted = [...blurred].filter(v => v > 0).sort((a, b) => a-b);
+    const reference = sorted[Math.floor(sorted.length*.9)] || 1;
+    const townBytes = new Uint8Array(T*T);
+    for (let i = 0; i < T*T; i++) townBytes[i] = Math.round(255*Math.min(1, blurred[i]/reference));
+    const town = new THREE.DataTexture(townBytes, T, T, format);
+    town.magFilter = town.minFilter = THREE.LinearFilter;
+    town.needsUpdate = true;
+    contactU.uTown.value = town;
+    app.cleanups.push(() => town.dispose());
     const field = new THREE.DataTexture(bytes, size, size, format);
     field.magFilter = THREE.LinearFilter;
     field.minFilter = THREE.LinearMipmapLinearFilter;
