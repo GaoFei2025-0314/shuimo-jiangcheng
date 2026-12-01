@@ -771,8 +771,8 @@
       && [[a,b], [b,c], [c,a]].every(([p,q]) => onLand((p[0]+q[0])/2, (p[2]+q[2])/2));
   }
   function hillField(t) {
-    const bin = atob(t.q), a = new Float32Array(bin.length);
-    for (let i = 0; i < bin.length; i++) a[i] = bin.charCodeAt(i) * .5 * VEX;
+    const bytes = decodeBase64(t.q), a = new Float32Array(bytes.length);
+    for (let i = 0; i < bytes.length; i++) a[i] = bytes[i] * .5 * VEX;
     const o = geo(t.lon0, t.lat0), e = geo(t.lon0 + t.dlon, t.lat0 + t.dlat);
     return { a, nx: t.nx, nz: t.nz, x0: o.x, z0: o.z, dx: e.x - o.x, dz: e.z - o.z };
   }
