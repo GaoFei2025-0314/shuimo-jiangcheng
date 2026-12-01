@@ -6,6 +6,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
+const fontLicenses = ['ma-shan-zheng-ofl.txt', 'noto-serif-sc-ofl.txt'];
 
 test('architecture data stays under 6.5 MB', () => {
   assert.ok(fs.statSync(path.join(root, 'src/architecture.gen.js')).size <= 6_815_744);
@@ -17,6 +18,8 @@ function fixture(t) {
   fs.cpSync(path.join(root, 'src'), path.join(dir, 'src'), { recursive: true });
   fs.cpSync(path.join(root, 'assets'), path.join(dir, 'assets'), {recursive:true});
   fs.copyFileSync(path.join(root, 'build.sh'), path.join(dir, 'build.sh'));
+  fs.mkdirSync(path.join(dir, 'docs'));
+  for (const file of fontLicenses) fs.copyFileSync(path.join(root, 'docs', file), path.join(dir, 'docs', file));
   fs.mkdirSync(path.join(dir, 'bin'));
   for (const cmd of ['mkdir', 'mktemp', 'rm', 'dirname', 'cat', 'cp', 'mv', 'sed']) {
     const executable = spawnSync('/bin/sh', ['-c', `command -v ${cmd}`], { encoding: 'utf8' }).stdout.trim();
@@ -43,6 +46,23 @@ test('build validates and compresses the application with the installed terser',
   const dir = fixture(t), result = build(dir, true);
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /已用 terser 压缩/);
+});
+
+test('the single file embeds three font faces with their licenses and has no external resource tags', t => {
+  const dir = fixture(t), result = build(dir);
+  assert.equal(result.status, 0, result.stderr);
+  const html = fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf8');
+  const faces = [...html.matchAll(/@font-face\s*\{[^}]*font-family: "([^"]+)";[^}]*font-weight: (\d+);[^}]*base64,([A-Za-z0-9+/=]+)/g)];
+  assert.deepEqual(faces.map(face => face.slice(1, 3)), [['Ma Shan Zheng', '400'], ['Noto Serif SC', '400'], ['Noto Serif SC', '600']]);
+  for (const [index, name] of ['ma-shan-zheng', 'noto-serif-sc-400', 'noto-serif-sc-600'].entries()) {
+    const embedded = Buffer.from(faces[index][3], 'base64');
+    assert.ok(embedded.equals(fs.readFileSync(path.join(root, 'assets/fonts', `${name}.woff2`))), name);
+  }
+  for (const file of fontLicenses) {
+    assert.ok(html.includes(fs.readFileSync(path.join(root, 'docs', file), 'utf8').trimEnd()), file);
+  }
+  assert.ok(!/<(?:link|script|img)\b[^>]*\b(?:href|src)=["']https?:\/\//i.test(html));
+  assert.ok(!/fonts\.(?:googleapis|gstatic)\.com/.test(html));
 });
 
 test('a syntax error does not replace the previous artifact', t => {

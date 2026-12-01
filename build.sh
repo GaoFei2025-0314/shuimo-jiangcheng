@@ -56,7 +56,30 @@ if [ -n "$TERSER" ] && "$TERSER" "$JS" -c inline=false,reduce_funcs=false -m -o 
 fi
 
 {
-  cat src/00-shell.html
+  node <<'NODE'
+const { readFileSync } = require('node:fs');
+const font = (family, weight, file) => {
+  const data = readFileSync(`assets/fonts/${file}.woff2`).toString('base64');
+  return `@font-face {
+    font-family: "${family}";
+    font-weight: ${weight};
+    font-style: normal;
+    font-display: swap;
+    src: url("data:font/woff2;base64,${data}") format("woff2");
+  }`;
+};
+const licenses = ['ma-shan-zheng', 'noto-serif-sc'].map(file =>
+  `/*\n${readFileSync(`docs/${file}-ofl.txt`, 'utf8').trimEnd()}\n*/`);
+const css = [
+  ...licenses,
+  font('Ma Shan Zheng', 400, 'ma-shan-zheng'),
+  font('Noto Serif SC', 400, 'noto-serif-sc-400'),
+  font('Noto Serif SC', 600, 'noto-serif-sc-600')
+].join('\n');
+const shell = readFileSync('src/00-shell.html', 'utf8'), marker = '/* @inline-fonts */';
+if (!shell.includes(marker)) throw new Error('找不到内联字体的位置');
+process.stdout.write(shell.replace(marker, () => css));
+NODE
   printf '<script>\n'
   cat "$MINJS"
   printf '\n</script>\n'
