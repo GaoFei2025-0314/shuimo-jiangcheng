@@ -10,7 +10,8 @@
   const wudaAt = AT.wuda;
   const VIEWS = {
     home:    orbit({ x: 250, z: -130 }, 0, 1150, 8.25, 11),
-    core:    orbit(geo(114.2855, 30.5528), 32, 440, 22, 12),
+    // 顺江下望：龟山、蛇山左右夹江，大桥横锁江心，黄鹤楼立在右岸山头。
+    core:    orbit({ x: -66, z: -42 }, 60, 320, -15, 13.5),
     tower:   orbit(AT.tower, terrainTop(AT.tower.x, AT.tower.z) + 13, 100, -48, 13),
     bridge:  orbit(AT.bridge, 6.2, 174, -71, 11),
     qc:      orbit(qc.position, qc.position.y + 7, 112, 65, 8),
@@ -194,11 +195,13 @@
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
     if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
+    // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
+    if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
     const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill);
     if (key === 'core' && !layout.compact && W >= H) {
-      // 对准江面，前景鹦鹉洲大桥的桥面和引桥留在导览上方。
-      view.target.y -= 31;
-      view.pos.y -= 31;
+      // 江面和大桥压在导览之上，天空留给远山和太阳。
+      view.target.y += -12.0;
+      view.pos.y += -12.0;
     }
     if (key === 'honglou' && !layout.compact) {
       view.pos.y += 1.8;
@@ -765,7 +768,7 @@
     const clip = clipMatrix.elements;
     const pixelsPerUnit = rasterHeight * camera.projectionMatrix.elements[5];
     // Drop leaf and branch subdivisions before switching to the distant silhouette.
-    const fullTreeScale = pixelsPerUnit / 68, midTreeScale = pixelsPerUnit / 18;
+    const fullTreeScale = pixelsPerUnit / 68, midTreeScale = pixelsPerUnit / 20;
     const viewDepth = p => clip[3]*p.x + clip[7]*p.y + clip[11]*p.z + clip[15];
     for (const { node, sphere, detailSize, detailDepth } of projectedDetails) {
       const depth = viewDepth(sphere.center) - sphere.radius;
@@ -1185,7 +1188,9 @@
     controls.update();
     // Follow the target after OrbitControls has applied any damped pan.
     const focusDistance = camera.position.distanceTo(controls.target);
-    const overview = THREE.MathUtils.smoothstep(focusDistance, 250, 430);
+    // 全城和两江都是总览：整城不做焦点淡化，两江的近景镜头也一样。
+    const broadPreset = activeView === 'home' || activeView === 'core';
+    const overview = THREE.MathUtils.smoothstep(focusDistance, broadPreset ? 150 : 250, broadPreset ? 300 : 430);
     const focusInner = Math.max(26, focusDistance * .42) + overview * 600;
     const focusOuter = focusInner + Math.max(68, focusDistance * .76);
     cityFocus.uFocus.value.copy(controls.target);
