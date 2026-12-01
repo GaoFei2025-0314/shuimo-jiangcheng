@@ -357,7 +357,9 @@
           // A deep mip of the same footprint field blurs each house into its town.
           float townView = smoothstep(260.,720.,vD);
           if (townView > .001) {
-            float town = smoothstep(.07,.42,texture2D(uTown,uv).r);
+            // Outside the surveyed rectangle the clamped edge texels would smear into long bands.
+            float inField = step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
+            float town = inField*smoothstep(.07,.42,texture2D(uTown,uv).r);
             float grain = .82+.36*fbm(vW.xz*.011);
             col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain);
           }

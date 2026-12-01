@@ -1246,6 +1246,8 @@
     const reference = sorted[Math.floor(sorted.length*.9)] || 1;
     const townBytes = new Uint8Array(T*T);
     for (let i = 0; i < T*T; i++) townBytes[i] = Math.round(255*Math.min(1, blurred[i]/reference));
+    // Keep a clear border so linear filtering fades to paper at the rectangle's edge.
+    for (let k = 0; k < T; k++) townBytes[k] = townBytes[(T-1)*T+k] = townBytes[k*T] = townBytes[k*T+T-1] = 0;
     const town = new THREE.DataTexture(townBytes, T, T, format);
     town.magFilter = town.minFilter = THREE.LinearFilter;
     town.needsUpdate = true;
