@@ -1,23 +1,39 @@
-const { test, expect, ready, STARTUP } = require('./fixtures.cjs');
+const { join } = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { test, expect, ready, beforeMap, STARTUP } = require('./fixtures.cjs');
 
-test('a stalled font stylesheet does not delay map readiness', async ({ page }) => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  await page.route('https://fonts.googleapis.com/**', async route => { await gate; await route.fulfill({ body: '', contentType: 'text/css' }); });
-  await page.goto('/', { waitUntil: 'commit' });
-  try {
-    await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
-    await expect(page.locator('#nav button:enabled')).toHaveCount(16);
-  } finally { release(); }
+test('the single file opens offline and all three font faces load without network requests', async ({ page, context }) => {
+  const requests = [], errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await context.route('**/*', route => {
+    const url = route.request().url();
+    if (url.startsWith('file:') || url.startsWith('blob:') || url.startsWith('data:')) return route.continue();
+    requests.push(url);
+    return route.abort();
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(pathToFileURL(join(__dirname, '../../dist/index.html')).href, { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
+  await expect(page.locator('#nav button:enabled')).toHaveCount(16);
+  const loaded = await page.evaluate(async () => {
+    const styles = ['400 18px "Ma Shan Zheng"', '400 18px "Noto Serif SC"', '600 18px "Noto Serif SC"'];
+    return Promise.all(styles.map(async style => (await document.fonts.load(style, '水墨江城'))
+      .some(face => face.status === 'loaded')));
+  });
+  expect(loaded).toEqual([true, true, true]);
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test('an initialization exception leaves navigation disabled and offers recovery', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route('**/BufferGeometryUtils.js', route => route.fulfill({ contentType: 'text/javascript',
-    body: 'THREE.BufferGeometryUtils = { mergeBufferGeometries() { throw new Error("Injected initialization failure"); } };' }));
+  await beforeMap(page, () => {
+    THREE.BufferGeometryUtils.mergeBufferGeometries = () => { throw new Error('Injected initialization failure'); };
+  });
   await page.goto('/');
   await expect(page.locator('#retry')).toBeVisible();
+  await expect(page.locator('#loadMessage')).toContainText('三维场景未能初始化');
   await expect(page.locator('#nav button:enabled')).toHaveCount(0);
   expect(await page.evaluate(() => window.__ready)).toBe(false);
   expect(errors).toEqual([]);

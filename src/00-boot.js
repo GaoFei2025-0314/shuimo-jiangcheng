@@ -1,4 +1,4 @@
-  /* 加载与失败只走一条路径，迟到的资源不能重新启动已经失败的场景。 */
+  /* 统一管理地图的就绪状态和失败后的重新加载。 */
   const app = {
     state: 'loading', cleanups: [],
     fail(message) {
@@ -26,36 +26,13 @@
   document.body.dataset.state = 'loading';
   document.getElementById('retry').addEventListener('click', () => window.location.reload());
 
-  function loadScript(url, available) {
-    return new Promise((resolve, reject) => {
-      const script = document.createElement('script');
-      script.src = url;
-      script.onload = () => available() ? resolve() : reject(new Error('场景资源不完整，请重新加载。'));
-      script.onerror = () => reject(new Error('场景资源未能加载，请检查网络后重试。'));
-      document.head.appendChild(script);
-    });
-  }
-  async function loadDependencies() {
-    let timer;
-    const timeout = new Promise((_, reject) => {
-      timer = setTimeout(() => reject(new Error('场景资源加载超时，请检查网络后重试。')), 15000);
-    });
-    const three = loadScript('https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js', () => !!window.THREE)
-      .then(() => {
-        if (app.state !== 'loading') return;
-        return Promise.all([
-          loadScript('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js', () => !!THREE.OrbitControls),
-          loadScript('https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/BufferGeometryUtils.js', () => !!THREE.BufferGeometryUtils)
-        ]);
-      });
-    try {
-      await Promise.race([timeout, Promise.all([
-        three,
-        loadScript('https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js', () => !!window.gsap)
-      ])]);
-    } catch (error) {
-      app.fail(error.message);
-    } finally {
-      clearTimeout(timer);
+  function startMap(initialize) {
+    if (!window.THREE?.OrbitControls || !window.THREE?.BufferGeometryUtils || !window.gsap) {
+      app.fail('内置场景资源不完整，请重新加载。');
+      return;
     }
+    initialize().catch(error => {
+      console.error('Map initialization failed:', error);
+      app.fail('三维场景未能初始化，请检查浏览器图形加速后重新加载。');
+    });
   }

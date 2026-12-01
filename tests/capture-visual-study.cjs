@@ -1,4 +1,4 @@
-// Same framing and fallback fonts on both revisions; this script never enters the shipped HTML.
+// Capture the artifact in reduced-motion mode. Supply pinned scripts for historical builds that used CDNs.
 const { chromium, webkit } = require('@playwright/test');
 const { pathToFileURL } = require('node:url');
 const path = require('node:path');
@@ -25,9 +25,9 @@ const libraries = {
         const file = libraries[new URL(route.request().url()).pathname.split('/').pop()];
         return file ? route.fulfill({ body: fs.readFileSync(path.resolve('node_modules', file)), contentType: 'text/javascript' }) : route.abort();
       });
-      await page.route(/https:\/\/fonts\.(googleapis|gstatic)\.com\//, route => route.fulfill({ body: '', contentType: 'text/css' }));
       await page.goto(pathToFileURL(path.resolve(html)).href);
       await page.waitForFunction(() => window.__ready === true);
+      await page.evaluate(() => document.fonts.ready.then(() => {}));
       for (const view of ['entry', 'tower', 'bridge', 'home', 'wuda', 'tv']) {
         if (view !== 'entry') await page.locator('#b-' + view).click();
         await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));

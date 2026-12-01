@@ -4,7 +4,6 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { webkit } = require('@playwright/test');
-const { scripts } = require('../../tests/browser/fixtures.cjs');
 const root = path.resolve(__dirname, '../..');
 const out = path.join(root, 'output/osm');
 
@@ -86,12 +85,6 @@ function capture() {
   const browser = await webkit.launch();
   try {
     const page = await browser.newPage({ reducedMotion: 'reduce', viewport: { width: 960, height: 650 } });
-    await page.route(/https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net)\//, route => {
-      const file = scripts[new URL(route.request().url()).pathname.split('/').pop()];
-      return file ? route.fulfill({ body: fs.readFileSync(path.join(root, 'node_modules', file)),
-        contentType: 'text/javascript' }) : route.abort();
-    });
-    await page.route(/https:\/\/fonts\./, route => route.fulfill({ body: '', contentType: 'text/css' }));
     await page.goto(pathToFileURL(path.join(root, 'dist/index.html')).href + '?debug');
     await page.waitForFunction(() => window.__ready && window.__dbg, null, { timeout: 60000 });
     if (!await page.evaluate(() => !!window.__dbg.CORE_BOXES && !!window.__dbg.cityGround.landmarkBoxes))

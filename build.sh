@@ -6,12 +6,35 @@ if ! command -v node >/dev/null 2>&1; then
   echo "构建需要 Node.js 执行语法检查；dist/index.html 未更新" >&2
   exit 1
 fi
+LIBRARIES=(
+  node_modules/three/build/three.min.js
+  node_modules/three/examples/js/controls/OrbitControls.js
+  node_modules/three/examples/js/utils/BufferGeometryUtils.js
+  node_modules/gsap/dist/gsap.min.js
+)
+for library in "${LIBRARIES[@]}"; do
+  if [ ! -s "$library" ] || [ ! -r "$library" ]; then
+    echo "缺少内联依赖 ${library}，请先运行 npm ci；dist/index.html 未更新" >&2
+    exit 1
+  fi
+done
 mkdir -p dist
 
 TMPDIR_BUILD="$(mktemp -d)"
 trap 'rm -rf "$TMPDIR_BUILD"' EXIT
+LIB_JS="$TMPDIR_BUILD/libraries.js"
 JS="$TMPDIR_BUILD/bundle.js"
 MINJS_OUT="$TMPDIR_BUILD/bundle.min.js"
+
+{
+  printf '/*\n'
+  cat node_modules/three/LICENSE
+  printf '\n*/\n'
+  for library in "${LIBRARIES[@]}"; do
+    cat "$library"
+    printf '\n'
+  done
+} > "$LIB_JS"
 
 {
   printf '(function () {\n'
@@ -32,13 +55,13 @@ for (const [name, file] of Object.entries(images)) {
 }
 NODE
   cat src/00-boot.js src/geodata.gen.js src/architecture.gen.js src/architecture-plates.gen.js src/vegetation.gen.js src/streets.gen.js
-  printf '\nasync function initialize() {\nawait loadDependencies();\nif (app.state !== "loading") return;\n'
+  printf '\nasync function initialize() {\n'
   cat src/01-core.js src/02-landmarks.js src/03-terrain.js src/04-bridge-roads.js src/04-districts.js src/04-streets.js src/04-scene.js src/04-landmark-grounds.js src/04-tower-park.js src/04-planting.js src/05-layout.js src/05-overlays.js src/05-far-hills.js src/05-runtime.js src/06-audio.js
-  printf '\napp.ready();\n}\ninitialize().catch(error => { console.error("Map initialization failed:", error); app.fail("三维场景未能初始化，请检查浏览器图形加速后重新加载。"); });\n})();\n'
+  printf '\napp.ready();\n}\nstartMap(initialize);\n})();\n'
 } > "$JS"
 
 MINJS="$JS"
-if ! node --check "$JS"; then
+if ! node --check "$LIB_JS" || ! node --check "$JS"; then
   echo "语法检查未通过，已中止构建，dist/index.html 未更新" >&2
   exit 1
 fi
@@ -80,7 +103,9 @@ const shell = readFileSync('src/00-shell.html', 'utf8'), marker = '/* @inline-fo
 if (!shell.includes(marker)) throw new Error('找不到内联字体的位置');
 process.stdout.write(shell.replace(marker, () => css));
 NODE
-  printf '<script>\n'
+  printf '<script id="map-libraries">\n'
+  cat "$LIB_JS"
+  printf '</script>\n<script id="map-app">\n'
   cat "$MINJS"
   printf '\n</script>\n'
 } > "$TMPDIR_BUILD/index.html"

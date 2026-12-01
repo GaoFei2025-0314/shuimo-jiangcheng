@@ -6,6 +6,12 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 
 const root = path.resolve(__dirname, '..');
+const libraries = [
+  'three/build/three.min.js',
+  'three/examples/js/controls/OrbitControls.js',
+  'three/examples/js/utils/BufferGeometryUtils.js',
+  'gsap/dist/gsap.min.js'
+];
 const fontLicenses = ['ma-shan-zheng-ofl.txt', 'noto-serif-sc-ofl.txt'];
 
 test('architecture data stays under 6.5 MB', () => {
@@ -20,6 +26,10 @@ function fixture(t) {
   fs.copyFileSync(path.join(root, 'build.sh'), path.join(dir, 'build.sh'));
   fs.mkdirSync(path.join(dir, 'docs'));
   for (const file of fontLicenses) fs.copyFileSync(path.join(root, 'docs', file), path.join(dir, 'docs', file));
+  fs.mkdirSync(path.join(dir, 'node_modules'));
+  for (const name of ['three', 'gsap']) {
+    fs.symlinkSync(path.join(root, 'node_modules', name), path.join(dir, 'node_modules', name), 'dir');
+  }
   fs.mkdirSync(path.join(dir, 'bin'));
   for (const cmd of ['mkdir', 'mktemp', 'rm', 'dirname', 'cat', 'cp', 'mv', 'sed']) {
     const executable = spawnSync('/bin/sh', ['-c', `command -v ${cmd}`], { encoding: 'utf8' }).stdout.trim();
@@ -48,6 +58,22 @@ test('build validates and compresses the application with the installed terser',
   assert.match(result.stdout, /已用 terser 压缩/);
 });
 
+test('the pinned libraries run inline before the application without CDN URLs', t => {
+  const dir = fixture(t), result = build(dir);
+  assert.equal(result.status, 0, result.stderr);
+  const html = fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf8');
+  let end = html.indexOf('<script id="map-libraries">');
+  assert.ok(end >= 0, 'the library script is present');
+  for (const file of libraries) {
+    const source = fs.readFileSync(path.join(root, 'node_modules', file), 'utf8');
+    const start = html.indexOf(source, end);
+    assert.ok(start >= end, `${file} runs in dependency order`);
+    end = start + source.length;
+  }
+  assert.ok(html.indexOf('async function initialize()', end) > end);
+  assert.ok(!/cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net/.test(html), 'no CDN URLs remain');
+});
+
 test('the single file embeds three font faces with their licenses and has no external resource tags', t => {
   const dir = fixture(t), result = build(dir);
   assert.equal(result.status, 0, result.stderr);
@@ -63,6 +89,17 @@ test('the single file embeds three font faces with their licenses and has no ext
   }
   assert.ok(!/<(?:link|script|img)\b[^>]*\b(?:href|src)=["']https?:\/\//i.test(html));
   assert.ok(!/fonts\.(?:googleapis|gstatic)\.com/.test(html));
+});
+
+test('missing local libraries cannot overwrite the previous artifact', t => {
+  const dir = fixture(t);
+  fs.unlinkSync(path.join(dir, 'node_modules/gsap'));
+  fs.mkdirSync(path.join(dir, 'dist'));
+  fs.writeFileSync(path.join(dir, 'dist/index.html'), 'previous valid artifact');
+  const result = build(dir);
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /npm ci/);
+  assert.equal(fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf8'), 'previous valid artifact');
 });
 
 test('a syntax error does not replace the previous artifact', t => {

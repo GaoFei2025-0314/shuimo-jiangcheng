@@ -1,4 +1,4 @@
-const { test, expect, STARTUP } = require('./fixtures.cjs');
+const { test, expect, beforeMap, STARTUP } = require('./fixtures.cjs');
 
 test.use({ contextOptions: { reducedMotion: 'reduce' } });
 
@@ -79,9 +79,11 @@ test('far hills fade in the riverside walk and return on leaving it', async ({ p
 });
 
 test('far hills are built once even after a retry', async ({ page }) => {
-  await page.route('**/BufferGeometryUtils.js', route => route.fulfill({ contentType: 'text/javascript',
-    body: 'THREE.BufferGeometryUtils = { mergeBufferGeometries() { throw new Error("Injected failure"); } };' }), { times: 1 });
-  await page.goto('/?debug');
+  await beforeMap(page, () => {
+    THREE.BufferGeometryUtils.mergeBufferGeometries = () => { throw new Error('Injected initialization failure'); };
+  });
+  await page.goto('/');
+  await expect(page.locator('#loadMessage')).toContainText('三维场景未能初始化', STARTUP);
   await page.locator('#retry').click();
   await expect.poll(() => page.evaluate(() => window.__ready), STARTUP).toBe(true);
   await expect(page.locator('#far-hills .far-hill')).toHaveCount(3);
