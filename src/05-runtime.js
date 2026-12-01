@@ -768,7 +768,7 @@
     const clip = clipMatrix.elements;
     const pixelsPerUnit = rasterHeight * camera.projectionMatrix.elements[5];
     // Drop leaf and branch subdivisions before switching to the distant silhouette.
-    const fullTreeScale = pixelsPerUnit / 68, midTreeScale = pixelsPerUnit / 18;
+    const fullTreeScale = pixelsPerUnit / 68, midTreeScale = pixelsPerUnit / 20;
     const viewDepth = p => clip[3]*p.x + clip[7]*p.y + clip[11]*p.z + clip[15];
     for (const { node, sphere, detailSize, detailDepth } of projectedDetails) {
       const depth = viewDepth(sphere.center) - sphere.radius;
@@ -1188,7 +1188,9 @@
     controls.update();
     // Follow the target after OrbitControls has applied any damped pan.
     const focusDistance = camera.position.distanceTo(controls.target);
-    const overview = THREE.MathUtils.smoothstep(focusDistance, 250, 430);
+    // 全城和两江都是总览：整城不做焦点淡化，两江的近景镜头也一样。
+    const broadPreset = activeView === 'home' || activeView === 'core';
+    const overview = THREE.MathUtils.smoothstep(focusDistance, broadPreset ? 150 : 250, broadPreset ? 300 : 430);
     const focusInner = Math.max(26, focusDistance * .42) + overview * 600;
     const focusOuter = focusInner + Math.max(68, focusDistance * .76);
     cityFocus.uFocus.value.copy(controls.target);
