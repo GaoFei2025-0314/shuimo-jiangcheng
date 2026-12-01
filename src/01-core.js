@@ -275,6 +275,11 @@
           float lift = smoothstep(.58,.88,d)*(1.-body);
           tone += nearHill*steep*rise*(.13*lift-.40*brush-.11*body);
         }
+        // From the overview heights a hill reads by its mass: the body above the foot takes a
+        // broad wash, deeper on the steep flanks, so 龟蛇二山 hold against the pale city.
+        float farHill = smoothstep(120.,480.,vD);
+        float mass = smoothstep(3.5,15.,vW.y);
+        tone -= farHill*mass*(.15+.17*steep+.07*body);
         tone = clamp(tone+(fbm(p*.027)-.5)*.15,0.,1.);
       }
       #ifdef TIDAL_STONE

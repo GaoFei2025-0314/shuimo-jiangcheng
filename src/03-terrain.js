@@ -529,7 +529,9 @@
             float fineStation = station-fineDriftTime*13.;
             vec2 ripples = vec2(aw+.16*fineStation, fineStation-.24*aw)*vec2(.073,.061);
             float crests = brokenCrest(ripples)*(.46+.54*group)*fineDetail;
-            ink += (strokes*.26+crests*.25)*away*drift.a*(1.-lake);
+            // Broad current strokes carry further: the overview sees them, not the fine crests.
+            float broad = .26+.30*smoothstep(240.,820.,vD);
+            ink += (strokes*broad+crests*.25)*away*drift.a*(1.-lake);
 
             float knot = fbm(stream*vec2(.025,.14));
             float driftPhase = aw*.78+knot*.93;
@@ -548,10 +550,17 @@
             vec3 tint = mix(vec3(.64,.66,.56),vec3(.45,.64,.60),drift.b);
             float pigment = (.32+.26*away+.075*fbm(stream*vec2(.013,.043)))*wet*(1.-lake);
             base = mix(base,tint,pigment);
+            // The main channel runs deeper than its margins, in long uneven washes.
+            float channel = smoothstep(.18,.85,band)*(.62+.38*vnoise(stream*vec2(.006,.03)));
+            base = mix(base,vec3(.33,.44,.42),.38*channel*(1.-lake));
+            // A wet margin draws each bank as one damp line, with paper light just off it.
+            float margin = (1.-smoothstep(.0,.075,shore))*smoothstep(-.06,.0,shore);
+            ink += .45*margin*(.7+.3*vnoise(stream*vec2(.05,.4)))*(1.-lake);
+            paperLight = max(paperLight,.22*smoothstep(.075,.11,shore)*(1.-smoothstep(.11,.17,shore))*(1.-lake));
             if(vD<290. && lake<.001 && shore>.012){
               float pierDetail = (1.-smoothstep(145.,290.,vD))*smoothstep(.012,.075,shore);
               vec2 brush = cutwaterBrush(p,ambientDriftTime)*pierDetail;
-              paperLight = .30*brush.x;
+              paperLight = max(paperLight,.30*brush.x);
               ink += .235*brush.y;
               ink += towerWaterline(p,uBridgeAxis[1],uBridgeBounds[1],ambientDriftTime)*pierDetail;
             }
