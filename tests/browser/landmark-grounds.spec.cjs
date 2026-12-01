@@ -337,3 +337,38 @@ test('hillside landmarks sit on cut terraces instead of sinking into the slope',
     expect(deepest, key + ' deepest burial').toBeLessThan(1.5);
   }
 });
+
+test('summit podiums stand on ground all the way round instead of overhanging the slope', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const result = await page.evaluate(() => {
+    const { scene, terrainTop, plantingSurface, onLand } = window.__dbg;
+    scene.updateMatrixWorld(true);
+    // Local footprint and the footing level the summit ground has to reach under every edge.
+    const podiums = {
+      tv: { x: [-9, 9], z: [-9, 9], footing: 0 },
+      chutian: { x: [-14.3, 14.3], z: [-14.1, 12.5], footing: -.38 }
+    };
+    const out = {};
+    for (const [key, { x, z, footing }] of Object.entries(podiums)) {
+      const site = scene.children.find(node => node.userData.focus === key);
+      const level = site.localToWorld(new THREE.Vector3(0, footing, 0)).y;
+      let gaps = 0, samples = 0, worst = 0;
+      for (let i = 0; i <= 24; i++) for (const [u, v] of [[x[0] + (x[1]-x[0])*i/24, z[0]], [x[0] + (x[1]-x[0])*i/24, z[1]],
+        [x[0], z[0] + (z[1]-z[0])*i/24], [x[1], z[0] + (z[1]-z[0])*i/24]]) {
+        const p = site.localToWorld(new THREE.Vector3(u, 0, v));
+        const ground = Math.max(onLand(p.x, p.z) ? terrainTop(p.x, p.z) : -.12, plantingSurface(p.x, p.z) ?? -Infinity);
+        const gap = level - ground;
+        samples++;
+        if (gap > .25) gaps++;
+        worst = Math.max(worst, gap);
+      }
+      out[key] = { share: gaps / samples, worst };
+    }
+    return out;
+  });
+  for (const [key, { share, worst }] of Object.entries(result)) {
+    expect(share, key + ' overhanging edge share').toBe(0);
+    expect(worst, key + ' widest gap under the podium edge').toBeLessThan(.25);
+  }
+});
