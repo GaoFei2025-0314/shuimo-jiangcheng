@@ -9,7 +9,7 @@
   }
   const wudaAt = AT.wuda;
   const VIEWS = {
-    home:    orbit({ x: 250, z: -130 }, 0, 1150, 8.25, 11),
+    home:    orbit({ x: 200, z: -120 }, 10, 860, 8, 13),
     // 顺江下望：龟山、蛇山左右夹江，大桥横锁江心，黄鹤楼立在右岸山头。
     core:    orbit({ x: -66, z: -42 }, 60, 320, -15, 13.5),
     tower:   orbit(AT.tower, terrainTop(AT.tower.x, AT.tower.z) + 13, 100, -48, 13),
@@ -1161,7 +1161,8 @@
     const atRedChamber = 1 - THREE.MathUtils.smoothstep(Math.hypot(
       controls.target.x-honglou.position.x, controls.target.z-honglou.position.z), 10, 32);
     const courtyard = atRedChamber * (1-THREE.MathUtils.smoothstep(dist, 120, 220));
-    const cityNear = Math.max(55, dist * .45);
+    // 全城总览把雾推后一程：对岸汉口和远处的江面仍有墨色，三镇才分得出前后。
+    const cityNear = Math.max(55, dist * (activeView === 'home' && cameraMode === 'preset' ? .8 : .45));
     const near = THREE.MathUtils.lerp(cityNear, dist * .88, courtyard);
     fogU.uNear.value = THREE.MathUtils.lerp(near,22,streetView);
     fogU.uFar.value = THREE.MathUtils.lerp(cityNear + Math.max(420, dist * 2.3), dist + 77, courtyard);
