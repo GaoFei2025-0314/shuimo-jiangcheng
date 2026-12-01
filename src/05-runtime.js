@@ -642,7 +642,7 @@
       const home = W < H
         ? fittedView(orbit({ x: 0, z: 0 }, 0, 1, 0, 18), surveyBounds, safeRect, W, H, mapFov('home'), .98)
         : viewFor('home');
-      overviewDistance = home.pos.distanceTo(home.target);
+      overviewDistance = Math.hypot(home.pos.x - home.target.x, home.pos.y - home.target.y, home.pos.z - home.target.z);
       controls.maxDistance = Math.max(2600, overviewDistance * 1.4);
       // 地标牌签仍以建成区的距离分级。
       const landmarkView = W < H
@@ -653,8 +653,9 @@
       markFarScale = Math.max(1, coverage / 1500);
     } else {
       // 桌面最远只退到全城视角外一程，城市始终是画心，不露出测绘范围外的空纸。
-      const home = viewFor('home');
-      overviewDistance = home.pos.distanceTo(home.target);
+      // An unframed preset (in a walk) is plain coordinates, so measure without vector methods.
+      const { pos, target } = viewFor('home');
+      overviewDistance = Math.hypot(pos.x - target.x, pos.y - target.y, pos.z - target.z);
       controls.maxDistance = overviewDistance * 1.5; markFarScale = 1;
     }
     if (cameraMode === 'manual') controls.maxDistance = Math.max(controls.maxDistance, camera.position.distanceTo(controls.target) + 1);
