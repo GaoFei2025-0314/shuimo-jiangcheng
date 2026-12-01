@@ -1,4 +1,4 @@
-// Optional network check: unlike the deterministic regression suite, this uses the real CDN and file:// output.
+// Open the shipped file with networking disabled and exercise the audio toggle.
 const { chromium, webkit } = require('@playwright/test');
 const { pathToFileURL } = require('node:url');
 const path = require('node:path');
@@ -7,10 +7,10 @@ const fs = require('node:fs');
   const name = process.argv[2] || 'webkit';
   if (!['chromium', 'webkit'].includes(name)) throw new Error('Use chromium or webkit');
   const browser = await ({ chromium, webkit })[name].launch();
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce' });
-  const errors = [], responses = [];
+  const page = await browser.newPage({ viewport: { width: 390, height: 844 }, reducedMotion: 'reduce', offline: true });
+  const errors = [], requests = [];
   page.on('pageerror', error => errors.push(error.message));
-  page.on('response', response => { if (response.request().resourceType() === 'script') responses.push({ url: response.url(), status: response.status() }); });
+  page.on('request', request => { if (/^https?:/i.test(request.url())) requests.push(request.url()); });
   try {
     await page.goto(pathToFileURL(path.resolve('dist/index.html')).href, { waitUntil: 'commit' });
     await page.waitForFunction(() => window.__ready || document.body.dataset.state === 'failed', null, { timeout: 25000 });
@@ -21,9 +21,10 @@ const fs = require('node:fs');
     if (await page.locator('#sound').getAttribute('aria-pressed') !== 'true') throw new Error('Music toggle did not start');
     await page.locator('#sound').click();
     if (errors.length) throw new Error(errors.join('\n'));
+    if (requests.length) throw new Error(`Unexpected network requests: ${requests.join(', ')}`);
     fs.mkdirSync('output/playwright/live', { recursive: true });
-    await page.screenshot({ path: `output/playwright/live/${name}-file-cdn.png` });
-    const result = { browser: name, version: browser.version(), state, scriptResponses: responses, uncaughtErrors: errors, date: new Date().toISOString() };
+    await page.screenshot({ path: `output/playwright/live/${name}-file-offline.png` });
+    const result = { browser: name, version: browser.version(), state, networkRequests: requests, uncaughtErrors: errors, date: new Date().toISOString() };
     fs.writeFileSync(`output/playwright/live/${name}.json`, JSON.stringify(result, null, 2) + '\n');
     console.log(JSON.stringify(result, null, 2));
   } finally { await browser.close(); }

@@ -51,6 +51,8 @@
   };
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduce = motionPreference.matches, sceneDirty = true;
+  let gestureActive = false, inputPending = false;
+  const noteInput = () => { inputPending = true; };
   camera.position.copy(VIEWS.core.pos);
   const controls = new THREE.OrbitControls(camera, renderer.domElement);
   controls.addEventListener('change', () => { sceneDirty = true; });
@@ -497,9 +499,14 @@
   } });
   app.cleanups.push(() => { if (atlas.open) atlas.close(); });
   controls.addEventListener('start', () => {
+    gestureActive = true; noteInput();
     stopFlight(); cameraMode = 'manual';
     if (bridgeCloseView === 'name') bridgeCloseView = 'whole';
   });
+  const endGesture = () => { gestureActive = false; noteInput(); };
+  controls.addEventListener('end', endGesture);
+  renderer.domElement.addEventListener('pointercancel', endGesture);
+  renderer.domElement.addEventListener('touchcancel', endGesture);
   motionPreference.addEventListener('change', event => {
     reduce = event.matches;
     sceneDirty = true;
@@ -555,7 +562,7 @@
     hoverEv = e;
     if (!hoverQueued) { hoverQueued = true; requestAnimationFrame(applyHover); }
   });
-  renderer.domElement.addEventListener('pointerleave', () => { hoverEv = null; tip.style.opacity = 0; });
+  renderer.domElement.addEventListener('pointerleave', () => { hoverEv = null; tip.style.opacity = 0; noteInput(); });
 
   /* ═════════ 十五、循环 ═════════ */
   let W = 1, H = 1;
@@ -683,9 +690,9 @@
     if (!street.group && backLaneEnds.some(p=>distanceToPath(p.x,p.z,street)<street.width/2+.16)) lowViewLanes.push(street);
   }
   let sceneTime = 0;
-  let frameId = 0;
+  let frameId = null;
   app.cleanups.push(() => {
-    cancelAnimationFrame(frameId);
+    stopFrame();
     controls.enabled = false;
     controls.dispose();
     stopFlight();
@@ -1065,6 +1072,8 @@
   let stillSamples=0, slowRaster=false;
   let lastPaintAt=-Infinity, lastMoveAt=-Infinity, nextPaintAt=-Infinity;
   let samplePaint=false, lastPaintMoving=false, openingPaintUntil=-Infinity;
+  const IDLE_AFTER = 1000, AMBIENT_INTERVAL = 1000 / 30;
+  let lastActivityAt = -Infinity, nextAmbientPaintAt = -Infinity;
   const fullPixelRatio=()=>Math.min(window.devicePixelRatio||1,2);
   function paintScale(now,moving) {
     if (reduce) {
@@ -1101,16 +1110,32 @@
     return moving || now-lastMoveAt<650 ? renderScale : 1;
   }
 
-  function frame(now = performance.now()) {
-    if (app.state === 'failed') return;
-    try { renderFrame(now); }
-    catch (error) { console.error('Map rendering failed:', error); app.fail('三维画面已中断，请重新加载。'); }
+  function stopFrame() {
+    if (frameId === null) return;
+    cancelAnimationFrame(frameId);
+    frameId = null;
   }
-  function renderFrame(now) {
-    if (!reduce && now<openingPaintUntil) {
-      frameId=requestAnimationFrame(frame);
+  function onVisibilityChange() {
+    if (document.hidden) {
+      stopFrame();
+      gestureActive = false;
+      samplePaint = false; // 隐藏的时间不参与光栅化耗时采样。
       return;
     }
+    sceneDirty = true;
+    if (frameId === null && app.state !== 'failed') frameId = requestAnimationFrame(frame);
+  }
+  function frame(now = performance.now()) {
+    frameId = null;
+    if (app.state === 'failed' || document.hidden) return;
+    try {
+      renderFrame(now);
+      if (app.state === 'loading') app.ready();
+    } catch (error) { console.error('Map rendering failed:', error); app.fail('三维画面已中断，请重新加载。'); }
+    if (app.state !== 'failed') frameId = requestAnimationFrame(frame);
+  }
+  function renderFrame(now) {
+    if (!reduce && now<openingPaintUntil) return;
     if (layoutDirty) refreshLayout();
     // Motion follows the wall clock even when WebGL misses multiple display intervals.
     if (flight) flight.time(Math.max(0,(now-flightStart)/1000));
@@ -1219,14 +1244,21 @@
     // camera or layout change; keyboard focus and labels still update independently.
     if (sceneDirty) fitSunToSky(streetView);
     const moving=!!flight || sceneDirty;
+    if (moving || gestureActive || inputPending) {
+      lastActivityAt = now;
+      nextAmbientPaintAt = -Infinity;
+      inputPending = false;
+    }
+    const ambientOnly = !reduce && now - lastActivityAt >= IDLE_AFTER;
     const firstPaint=!reduce && app.state==='loading';
     // Present a real opening frame before queuing full-size animated buffers.
     const scale=firstPaint ? .60 : paintScale(now,moving);
     const ratio=fullPixelRatio()*scale;
     const resolutionDirty=renderer.getPixelRatio()!==ratio;
     // Leave time for pointer/DOM updates on slow rasterizers once the full-size still is restored.
-    const idleInterval=renderScale<.85 && scale===1 ? 1200 : 0;
-    const readyToPaint=now>=nextPaintAt;
+    const idleInterval=ambientOnly && renderScale<.85 && scale===1 ? 1200 : 0;
+    const ambientDue = !ambientOnly || now >= nextAmbientPaintAt;
+    const readyToPaint=now>=nextPaintAt && (resolutionDirty || ambientDue);
     if (reduce ? sceneDirty || resolutionDirty : readyToPaint &&
         (moving || resolutionDirty || now-lastPaintAt>=idleInterval)) {
       if (resolutionDirty) renderer.setDrawingBufferSize(W,H,ratio);
@@ -1238,15 +1270,24 @@
       lastPaintAt=now;
       lastPaintMoving=moving;
       samplePaint=!firstPaint;
+      if (ambientOnly) {
+        const next = nextAmbientPaintAt + AMBIENT_INTERVAL;
+        nextAmbientPaintAt = next > now ? next : now + AMBIENT_INTERVAL;
+      }
       if (firstPaint) openingPaintUntil=performance.now()+760;
       sceneDirty = false;
     }
     const focusMarks = layout.compact && !['home','core','lake','bridge','yingwuzhou'].includes(activeView) ? .38 : markFarScale;
     overlays.draw(W, H, activeView, uiBlocks, focusMarks);
-    frameId = requestAnimationFrame(frame);
   }
+  const inputEvents = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'focusin', 'click', 'scroll'];
+  for (const type of inputEvents) document.addEventListener(type, noteInput, { capture: true, passive: true });
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  app.cleanups.push(() => {
+    for (const type of inputEvents) document.removeEventListener(type, noteInput, true);
+    document.removeEventListener('visibilitychange', onVisibilityChange);
+  });
   enterScene();
-  frame();
   // ?debug 时把内部状态挂出来，供浏览器里核对；正常访问不暴露。就绪与否仍以 app.ready() 置的 window.__ready 为准
   if (/[?&]debug\b/.test(location.search)) window.__dbg = {
     get slowRaster() { return slowRaster; },

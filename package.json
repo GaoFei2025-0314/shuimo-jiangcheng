@@ -3,7 +3,7 @@
   "private": true,
   "scripts": {
     "build": "bash build.sh",
-    "test:build": "node --test tests/build.test.cjs",
+    "test:build": "node --test tests/*.test.cjs",
     "test:browser": "playwright test",
     "test:python": "python3 -m unittest discover -s tests/python",
     "test": "npm run test:build && npm run test:python && npm run test:browser"

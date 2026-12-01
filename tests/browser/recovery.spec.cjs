@@ -1,23 +1,39 @@
-const { test, expect, ready, STARTUP } = require('./fixtures.cjs');
+const { join } = require('node:path');
+const { pathToFileURL } = require('node:url');
+const { test, expect, ready, beforeMap, STARTUP } = require('./fixtures.cjs');
 
-test('a stalled font stylesheet does not delay map readiness', async ({ page }) => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  await page.route('https://fonts.googleapis.com/**', async route => { await gate; await route.fulfill({ body: '', contentType: 'text/css' }); });
-  await page.goto('/', { waitUntil: 'commit' });
-  try {
-    await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
-    await expect(page.locator('#nav button:enabled')).toHaveCount(16);
-  } finally { release(); }
+test('the single file opens offline and all three font faces load without network requests', async ({ page, context }) => {
+  const requests = [], errors = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await context.route('**/*', route => {
+    const url = route.request().url();
+    if (url.startsWith('file:') || url.startsWith('blob:') || url.startsWith('data:')) return route.continue();
+    requests.push(url);
+    return route.abort();
+  });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto(pathToFileURL(join(__dirname, '../../dist/index.html')).href, { waitUntil: 'domcontentloaded' });
+  await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
+  await expect(page.locator('#nav button:enabled')).toHaveCount(16);
+  const loaded = await page.evaluate(async () => {
+    const styles = ['400 18px "Ma Shan Zheng"', '400 18px "Noto Serif SC"', '600 18px "Noto Serif SC"'];
+    return Promise.all(styles.map(async style => (await document.fonts.load(style, '水墨江城'))
+      .some(face => face.status === 'loaded')));
+  });
+  expect(loaded).toEqual([true, true, true]);
+  expect(requests).toEqual([]);
+  expect(errors).toEqual([]);
 });
 
 test('an initialization exception leaves navigation disabled and offers recovery', async ({ page }) => {
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));
-  await page.route('**/BufferGeometryUtils.js', route => route.fulfill({ contentType: 'text/javascript',
-    body: 'THREE.BufferGeometryUtils = { mergeBufferGeometries() { throw new Error("Injected initialization failure"); } };' }));
+  await beforeMap(page, () => {
+    THREE.BufferGeometryUtils.mergeBufferGeometries = () => { throw new Error('Injected initialization failure'); };
+  });
   await page.goto('/');
   await expect(page.locator('#retry')).toBeVisible();
+  await expect(page.locator('#loadMessage')).toContainText('三维场景未能初始化');
   await expect(page.locator('#nav button:enabled')).toHaveCount(0);
   expect(await page.evaluate(() => window.__ready)).toBe(false);
   expect(errors).toEqual([]);
@@ -73,18 +89,29 @@ test('Tab visits only visible controls and Enter activates the focused destinati
   await expect(page.locator('#cardTitle')).toHaveText('武大 · 老斋舍');
 });
 
-async function controlPaintTiming(page) {
+async function controlPaintTiming(page, animate = true) {
   await page.setViewportSize({ width: 480, height: 360 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?debug');
   await page.waitForFunction(() => window.__dbg && window.__ready);
-  await page.evaluate(async () => {
-    window.motionChanged = new Promise(done => {
+  await page.evaluate(async animate => {
+    if (animate) window.motionChanged = new Promise(done => {
       matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', done, { once: true });
     });
+    await document.fonts.ready;
     const nativeFrame = window.requestAnimationFrame.bind(window);
-    const queued = [];
-    window.requestAnimationFrame = callback => queued.push(callback);
+    const nativeCancel = window.cancelAnimationFrame.bind(window);
+    const queued = new Map();
+    let nextId = -1;
+    window.requestAnimationFrame = callback => {
+      const id = nextId--;
+      queued.set(id, callback);
+      return id;
+    };
+    window.cancelAnimationFrame = id => {
+      if (id < 0) queued.delete(id);
+      else nativeCancel(id);
+    };
     // 接住应用已经排队的真实帧，从下一次回调起只推进指定的时间。
     await new Promise(done => nativeFrame(() => nativeFrame(done)));
     let now = Math.ceil(performance.now()), painted = false, multisample;
@@ -95,8 +122,15 @@ async function controlPaintTiming(page) {
     function tick(ms) {
       now += ms;
       painted = false;
-      for (const callback of queued.splice(0)) callback(now);
+      const callbacks = [...queued.keys()];
+      for (const id of callbacks) {
+        const callback = queued.get(id);
+        queued.delete(id);
+        callback?.(now);
+      }
+      return painted;
     }
+    window.tickPaint = tick;
     window.samplePaint = ms => {
       tick(ms);
       // 慢帧后的节流可跳过若干 rAF，记录下一次真正绘到的印版。
@@ -104,10 +138,62 @@ async function controlPaintTiming(page) {
       if (!painted) throw Error('No scene paint after the injected frame');
       return { multisample, slow: window.__dbg.slowRaster };
     };
-  });
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
-  await page.evaluate(() => window.motionChanged.then(() => true));
+  }, animate);
+  if (animate) {
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+    await page.evaluate(() => window.motionChanged.then(() => true));
+  }
 }
+
+test('the still map paints at about 30 fps and returns to full cadence on input', async ({ page }) => {
+  await controlPaintTiming(page);
+  const report = await page.evaluate(() => {
+    function paints(count, ms = 1000 / 60) {
+      let total = 0;
+      for (let i = 0; i < count; i++) total += Number(window.tickPaint(ms));
+      return total;
+    }
+    const active = paints(8);
+    paints(14, 79);
+    const idle = paints(16);
+    document.dispatchEvent(new PointerEvent('pointermove'));
+    const resumed = paints(8);
+    window.__dbg.controls.dispatchEvent({ type: 'start' });
+    paints(14, 79);
+    const held = paints(8);
+    window.__dbg.controls.dispatchEvent({ type: 'end' });
+    return { active, idle, resumed, held };
+  });
+  expect(report.active).toBe(8);
+  expect(report.idle).toBeGreaterThanOrEqual(7);
+  expect(report.idle).toBeLessThanOrEqual(9);
+  expect(report.resumed).toBe(8);
+  expect(report.held).toBe(8);
+});
+
+test('a hidden page stops painting and reduced motion repaints only on changes', async ({ page }) => {
+  await controlPaintTiming(page, false);
+  const report = await page.evaluate(() => {
+    let hidden = false;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+    function visibility(next) {
+      hidden = next;
+      document.dispatchEvent(new Event('visibilitychange'));
+    }
+    const paints = () => Array.from({ length: 6 }, () => window.tickPaint(16)).filter(Boolean).length;
+    paints(); // Settle any layout invalidation from startup.
+    const before = paints();
+    visibility(true);
+    window.__dbg.controls.dispatchEvent({ type: 'change' });
+    const background = paints();
+    visibility(false);
+    const returned = paints();
+    const still = paints();
+    delete document.hidden;
+    return { before, background, returned, still };
+  });
+  expect(report).toEqual({ before: 0, background: 0, returned: 1, still: 0 });
+});
 
 test('three consecutive fast full-size still paints restore multisampling', async ({ page }) => {
   await controlPaintTiming(page);

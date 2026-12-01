@@ -56,9 +56,14 @@
   }
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
+  function decodeBase64(data) {
+    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(data);
+    const binary = atob(data), bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+    return bytes;
+  }
   function decodeWords(data, Type) {
-    const bytes = Uint8Array.from(atob(data), char => char.charCodeAt(0));
-    return new Type(bytes.buffer);
+    return new Type(decodeBase64(data).buffer);
   }
   // The neighborhood window panels are baked as two consecutive triangles.
   // Derive pane coordinates on their own plane, so sash and weathering follow every instance.

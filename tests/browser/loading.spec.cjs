@@ -1,54 +1,41 @@
-const { test, expect, ready, scripts, STARTUP } = require('./fixtures.cjs');
+const { test, expect, ready, beforeMap, STARTUP } = require('./fixtures.cjs');
 
-for (const filename of Object.keys(scripts)) {
-  test(`a failed ${filename} shows a recoverable error`, async ({ page }) => {
+for (const library of ['THREE', 'OrbitControls', 'BufferGeometryUtils', 'gsap']) {
+  test(`a missing inline ${library} shows a recoverable error`, async ({ page }) => {
     const errors = [];
     page.on('pageerror', error => errors.push(error.message));
-    await page.route(`**/${filename}`, route => route.abort());
+    await beforeMap(page, name => {
+      if (name === 'THREE' || name === 'gsap') delete window[name];
+      else delete THREE[name];
+    }, library);
     await page.goto('/');
     await expect(page.getByRole('button', { name: '重新加载' })).toBeVisible();
+    await expect(page.locator('#loadMessage')).toContainText('内置场景资源不完整');
     await expect(page.locator('#nav button:enabled')).toHaveCount(0);
-    expect(await page.evaluate(() => window.__ready === true)).toBe(false);
+    expect(await page.evaluate(() => window.__ready)).toBe(false);
+    await expect(page.locator('canvas')).toHaveCount(0);
     expect(errors).toEqual([]);
-    await page.unroute(`**/${filename}`);
     await page.getByRole('button', { name: '重新加载' }).click();
     await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
     await expect(page.locator('canvas')).toHaveCount(1);
   });
 }
 
-test('navigation stays disabled while dependencies load', async ({ page }) => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  await page.route('**/gsap.min.js', async route => { await gate; await route.fallback(); });
-  await page.goto('/', { waitUntil: 'commit' });
-  await expect(page.locator('#nav button:enabled')).toHaveCount(0);
+test('navigation stays disabled while the scene is being built', async ({ page }) => {
+  await beforeMap(page, () => {
+    const load = THREE.TextureLoader.prototype.loadAsync;
+    const gate = new Promise(resolve => { window.__resumeScene = resolve; });
+    THREE.TextureLoader.prototype.loadAsync = function (...args) {
+      return gate.then(() => load.apply(this, args));
+    };
+  });
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await expect(page.locator('#nav button:disabled')).toHaveCount(16);
   await expect(page.locator('#more-toggle')).toBeDisabled();
-  release();
+  expect(await page.evaluate(() => window.__ready)).toBe(false);
+  await page.evaluate(() => window.__resumeScene());
   await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
   await expect(page.locator('#nav button:enabled')).toHaveCount(16);
-});
-
-test('missing library globals are reported without an uncaught error', async ({ page }) => {
-  const errors = [];
-  page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/gsap.min.js', route => route.fulfill({ body: '', contentType: 'text/javascript' }));
-  await page.goto('/');
-  await expect(page.getByRole('button', { name: '重新加载' })).toBeVisible();
-  expect(errors).toEqual([]);
-});
-
-test('a stalled dependency times out and late delivery cannot start the scene', async ({ page }) => {
-  let release;
-  const gate = new Promise(resolve => { release = resolve; });
-  await page.route('**/gsap.min.js', async route => { await gate; await route.fallback(); });
-  await page.goto('/', { waitUntil: 'commit' });
-  await expect(page.getByRole('button', { name: '重新加载' })).toBeVisible({ timeout: 19000 });
-  await expect(page.locator('#loadMessage')).toContainText('超时');
-  release();
-  await page.waitForLoadState('load');
-  expect(await page.evaluate(() => window.__ready === true)).toBe(false);
-  await expect(page.locator('canvas')).toHaveCount(0);
 });
 
 test('WebGL creation failure is explained', async ({ page }) => {
@@ -74,7 +61,13 @@ test('context loss disables interaction and clears readiness', async ({ page }) 
   expect(await page.evaluate(() => window.__ready)).toBe(false);
 });
 
-test('system fonts can be used and scene loads without runtime errors', async ({ page }) => {
+test('system fonts are used if embedded fonts are unavailable', async ({ page }) => {
+  await beforeMap(page, () => {
+    const sheet = document.querySelector('style').sheet;
+    for (let i = sheet.cssRules.length - 1; i >= 0; i--) {
+      if (sheet.cssRules[i].type === CSSRule.FONT_FACE_RULE) sheet.deleteRule(i);
+    }
+  });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await ready(page);
