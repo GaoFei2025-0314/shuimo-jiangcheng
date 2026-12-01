@@ -462,16 +462,22 @@ test('the foreground suspension bridge clears the desktop guide on entry', async
       const { scene, camera } = window.__dbg;
       const bridge = scene.children.find(object => object.userData.focus === 'yingwuzhou');
       const vertex = new THREE.Vector3();
-      let bottom = -Infinity;
+      let top = Infinity, bottom = -Infinity;
       bridge.traverse(part => {
         const positions = part.geometry?.attributes.position;
         if (!positions) return;
         for (let i = 0; i < positions.count; i++) {
           vertex.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld).project(camera);
-          bottom = Math.max(bottom, (1 - vertex.y) * innerHeight / 2);
+          // The river view looks downstream past it; only parts on screen can reach the guide.
+          if (Math.abs(vertex.z) > 1 || Math.abs(vertex.x) > 1 || Math.abs(vertex.y) > 1) continue;
+          const y = (1 - vertex.y) * innerHeight / 2;
+          top = Math.min(top, y);
+          bottom = Math.max(bottom, y);
         }
       });
-      return document.getElementById('dock').getBoundingClientRect().top - bottom;
+      const guide = document.getElementById('dock').getBoundingClientRect().top;
+      // Either the whole bridge stands clear above the guide, or none of it rises past the guide's edge.
+      return top >= guide ? Infinity : guide - bottom;
     });
     expect(gap, width + 'px').toBeGreaterThanOrEqual(8);
   }

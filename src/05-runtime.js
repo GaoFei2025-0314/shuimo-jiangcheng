@@ -196,12 +196,12 @@
     if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
     // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
-    if (key === 'core' && !layout.compact && W >= H) fill = .96;
+    if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
     const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill);
     if (key === 'core' && !layout.compact && W >= H) {
       // 江面和大桥压在导览之上，天空留给远山和太阳。
-      view.target.y -= 12;
-      view.pos.y -= 12;
+      view.target.y += -12.0;
+      view.pos.y += -12.0;
     }
     if (key === 'honglou' && !layout.compact) {
       view.pos.y += 1.8;
