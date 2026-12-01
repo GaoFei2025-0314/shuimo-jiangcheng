@@ -357,9 +357,24 @@
           // A deep mip of the same footprint field blurs each house into its town.
           float townView = smoothstep(260.,720.,vD);
           if (townView > .001) {
-            float town = smoothstep(.07,.42,texture2D(uTown,uv).r);
+            // Outside the surveyed rectangle the clamped edge texels would smear into long bands.
+            float inField = step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
+            float town = inField*smoothstep(.07,.42,texture2D(uTown,uv).r);
             float grain = .82+.36*fbm(vW.xz*.011);
             col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain);
+            // 城外平原：成片田畦随地块转向，间有村落墨点，远看不再是一张空纸。
+            vec2 plot = vW.xz/58.;
+            vec2 cell = floor(plot);
+            float turn = 6.2832*fract(sin(dot(cell,vec2(41.3,17.9)))*4375.85);
+            vec2 dir = vec2(cos(turn),sin(turn));
+            float furrow = smoothstep(.55,.95,sin(dot(vW.xz,dir)*.55+3.*vnoise(vW.xz*.02)));
+            float fields = smoothstep(.38,.62,fbm(vW.xz*.0042+7.3))*(1.-town);
+            vec2 hamlet = fract(plot*1.6)-.5;
+            float seat = step(.82,fract(sin(dot(floor(plot*1.6),vec2(12.9,78.2)))*43758.5));
+            float village = seat*(1.-smoothstep(.10,.22,length(hamlet+.12*(vnoise(vW.xz*.3)-.5))))*(1.-town);
+            float plain = townView*(1.-inField*smoothstep(.02,.2,texture2D(uTown,uv).r));
+            col = mix(col,vec3(.58,.61,.55),plain*fields*(.15+.18*furrow));
+            col = mix(col,vec3(.40,.43,.40),plain*village*.42);
           }
         #endif
       #endif
