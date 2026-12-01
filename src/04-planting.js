@@ -287,7 +287,7 @@
 
     // 连片林冠沿坡脊聚合，林缘以小树断续过渡。
     const priorityHills = ['蛇山', '龟山', '磨山', '珞珈山', '洪山'];
-    function dressHill(h, seed, spacing, density, pineRatio) {
+    function dressHill(h, seed, spacing, density, pineRatio, crown = 1) {
       if (!h) return;
       const rng = seeded(seed);
       for (let x0 = h.x0 + spacing / 2; x0 < h.x1; x0 += spacing) {
@@ -301,7 +301,7 @@
             + .21 * Math.cos(z * .147 - x * .031) + .13 * Math.sin(x * .175 + z * .118);
           const edge = THREE.MathUtils.smoothstep(high, foot, 9.2);
           if (rng() > clusters * density * (.37 + edge * .77)) continue;
-          const spread = (.58 + rng() * .59 + (rng() > .88 ? .28 : 0)) * (.71 + edge * .36);
+          const spread = (.58 + rng() * .59 + (rng() > .88 ? .28 : 0)) * (.71 + edge * .36) * crown;
           const height = spread * (.87 + rng() * .52);
           const inBlossomGarden = h.name === '磨山' && x > h.peak.x + 14 && z > h.peak.z + 10;
           const species = inBlossomGarden && rng() < .65 ? 'cherry' : (rng() < pineRatio ? 'pine' : 'broadleaf');
@@ -309,9 +309,13 @@
         }
       }
     }
-    for (const [index, name] of priorityHills.entries())
-      dressHill(HILL[name], 0x34862303 + index * 13201, name === '珞珈山' ? 5.6 : 5.25, 1,
-        name === '磨山' || name === '珞珈山' ? .32 : .54);
+    // 龟蛇二山锁江：林冠更密、松更多、冠更大，从两江远景看是两片连绵的深色山林。
+    const lockHills = ['蛇山', '龟山'];
+    for (const [index, name] of priorityHills.entries()) {
+      const lock = lockHills.includes(name);
+      dressHill(HILL[name], 0x34862303 + index * 13201, lock ? 2.9 : name === '珞珈山' ? 5.6 : 5.25, lock ? 1.9 : 1,
+        lock ? .64 : name === '磨山' || name === '珞珈山' ? .32 : .54, lock ? 1.38 : 1);
+    }
     HILLS.filter(h => !priorityHills.includes(h.name)).forEach((h, i) =>
       dressHill(h, 0x5de1108 + 1729 * i, Math.abs(h.f.dx) > 4 ? 8.3 : 7, .69, .44));
 
