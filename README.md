@@ -13,29 +13,34 @@
 ## 构建
 
 ```bash
-./build.sh          # src/ → dist/index.html
+npm ci
+npm run build        # src/ → dist/index.html
 ```
 
-无需打包器，输出为可直接用浏览器打开的单文件 HTML。**单文件分发仍需联网**：
-Three.js（r128）、OrbitControls、BufferGeometryUtils、GSAP 从公共 CDN 加载，字体使用 Google Fonts，失败时回退系统字体。
-依赖加载超过 15 秒、资源失败或图形上下文丢失时，页面提供明确提示和“重新加载”入口。
+构建产物 `dist/index.html` 是可以直接通过 `file://` 打开的单文件，可离线分发。Three.js r128、OrbitControls、BufferGeometryUtils、GSAP 3.12.5 和页面使用的字体都内联在文件中。WebGL 不可用、图形上下文丢失或场景初始化失败时，页面会显示提示和「重新加载」入口。
 
-`npm ci` 安装锁定版本的开发工具；构建优先使用本地 Terser，缺少压缩工具时输出未压缩版本，不临时下载工具。
-构建需要 Node.js 进行语法检查；缺少 Node 或源码语法错误都会中止，并保留上次有效产物。
+`npm ci` 安装锁定版本的库和开发工具。构建需要 Node.js 进行语法检查，优先使用本地 Terser 压缩应用代码。Terser 不可用时会输出经过语法检查的未压缩代码。缺少 Node.js、缺少内联依赖或源码语法错误都会中止构建，并保留上次有效产物。
 
 ```bash
-npm ci
-npm run test:build
 npx playwright install chromium webkit
-npm run test:browser
-# 可选：直接打开 file:// 单文件，验证真实 CDN 和音乐开关
+npm test
+# 可选：通过 file:// 离线打开单文件并验证音乐开关
 node tests/live-smoke.cjs chromium
 node tests/live-smoke.cjs webkit
 ```
 
-浏览器回归测试使用与 CDN 相同版本的库的本地副本，并注入网络、超时和 WebGL 故障。
-测试依赖只用于开发，不打入页面；截图、报告和失败追踪保存在 `output/playwright/`。
-本轮修复的验收记录和截图见 [体验修复验收](docs/repair-map-experience.md)。
+`npm test` 运行构建、陆地与湖泊判定等价性、Python 单元测试，以及 Chromium 和 WebKit 的浏览器回归。浏览器用例覆盖单文件离线打开、字体加载和失败恢复。截图、报告和失败追踪保存在 `output/playwright/`。此前的验收记录见 [体验修复验收](docs/repair-map-experience.md)。
+
+### 重新生成离线字体
+
+页面文案、诗句或地名使用新字符时，运行字体脚本重新提取页面和源码中的字符。脚本从 Google Fonts 官方仓库的固定版本下载 Ma Shan Zheng 和 Noto Serif SC，生成 `assets/fonts/` 中的 WOFF2 子集，并保存 OFL 许可证。[Ma Shan Zheng 许可证](docs/ma-shan-zheng-ofl.txt) · [Noto Serif SC 许可证](docs/noto-serif-sc-ofl.txt)
+
+```bash
+python3 -m venv .scratch/fonts/venv
+.scratch/fonts/venv/bin/python -m pip install fonttools==4.69.1 brotli==1.2.1
+.scratch/fonts/venv/bin/python tools/fonts/subset.py
+npm run build
+```
 
 ## 浏览与无障碍
 
@@ -48,13 +53,14 @@ node tests/live-smoke.cjs webkit
 入场时远山先显，城市随墨晕从画心向外洇开，导览在动画期间即可使用。
 浏览景点时，焦点附近的街屋保留墨色与窗瓦细节，外围楼群逐步淡入纸色，屋顶留下淡墨。支持深度纹理时，外圈楼群、树木和桥梁的描线随楼面一起淡细，远楼的轮廓仍可辨。街巷模式关闭这层淡化，以便近看窗格、瓦片和线脚。
 系统开启“减少动态效果”后，地图直接显示终态，镜头直接切换，水面、树草、烟雾、舟船和飞鸟停止自动运动，偏好变化即时生效。
+镜头和交互静止约一秒后，环境动画以约 30 帧每秒绘制。重新交互时恢复正常绘制节奏，页面隐藏时暂停绘制。
 
 ## 目录
 
 ```
 src/
   00-shell.html      页面骨架：CSS、题名、竖排诗、导览、罗盘与比例尺、数据署名
-  00-boot.js         依赖加载、15 秒超时、就绪状态与失败恢复
+  00-boot.js         内联依赖检查、就绪状态与失败恢复
   geodata.gen.js     由 tools/geodata/extract.py 生成的河道、湖、山数据（勿手改；拼在 01-core.js 之前）
   01-core.js         经纬度投影、水墨 Shader、几何累加器、通用构件
   architecture.gen.js  Blender 导出的顶点、索引和天空可见度，供 build.sh 内嵌
@@ -76,6 +82,8 @@ src/
   05-runtime.js      镜头状态、点选、景物细节切换和渲染循环
   06-audio.js        背景音乐：Web Audio 合成的古琴、水声与江风
 assets/              网站图标、街巷水墨材质、窗景、樟叶和江天薄雾
+  fonts/             随源码分发的离线 WOFF2 字体子集
+tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证
 tools/blender/       地标、街屋与树木建模，全城工程组装和渲染
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           四类树木的 12 个树型和三级细节
@@ -84,9 +92,10 @@ tools/blender/       地标、街屋与树木建模，全城工程组装和渲�
   streets.py         读 output/osm/ 的采集与街道数据，在 Blender 中烘焙核心区街块并写 src/streets.gen.js
   capture-core.cjs   从网页采集核心区的陆地格网、手绘街道、楼群与保护圈，写 output/osm/core-context.json
 tests/               单文件构建、浏览器交互回归与取景截图
+  terrain-membership.test.cjs  原版陆地与湖泊判定的逐点对照
   python/            osm.py、streetgeo.py 的单元测试（npm run test:python）
   browser/street-blocks.spec.cjs  核心区真实街块的浏览器回归
-docs/                设计资料、视觉对照与验收记录
+docs/                设计资料、视觉对照、验收记录与字体许可证
 output/              本地模型工程、渲染、地形工作数据与测试证据
 tools/geodata/       离线管线：download.py 下载瓦片，prepare.py 拼接裁剪，extract.py 提取，check_geodata.py 校验，osm.py 下载核心区街道与建筑轮廓
 build.sh             拼接脚本（<script> 与 IIFE 的包裹在此，不在源码里）
