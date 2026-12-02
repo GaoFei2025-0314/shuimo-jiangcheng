@@ -95,8 +95,9 @@
   pickables.forEach(object => { viewBounds[object.userData.focus] = new THREE.Box3().setFromObject(object); });
   viewBounds.home = pickables.filter(object => object.userData.focus !== 'lake')
     .map(object => viewBounds[object.userData.focus]);
-  // 从沙湖一带沿原来的 49° 方位俯看。先把街区和湖岸换算到这个机位的右、上、后三轴。
-  const portraitHome = orbit({ x: 365, z: -120 }, LAND_Y, 1, 49, 38);
+  // 从沙湖一带沿 70° 方位、42° 俯角看：江城在上、东湖在下，竖幅从题头到导览都有画。
+  // 先把街区和湖岸换算到这个机位的右、上、后三轴。
+  const portraitHome = orbit({ x: 365, z: -120 }, LAND_Y, 1, 70, 42);
   const portraitTarget = V().copy(portraitHome.target), portraitEye = V().copy(portraitHome.pos);
   const portraitBack = portraitEye.clone().sub(portraitTarget).normalize();
   const mapToView = new THREE.Matrix4().lookAt(portraitEye, portraitTarget, camera.up).setPosition(portraitTarget).invert();
