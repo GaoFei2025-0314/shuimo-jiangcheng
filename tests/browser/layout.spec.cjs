@@ -263,9 +263,12 @@ for (const width of [1440, 1280, 1216, 1181, 1120, 1101, 1000]) {
 test('the resting poem returns for keyboard readers', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
-  await page.locator('#b-tower').click();
   const line = page.locator('#poem p').nth(1);
+  await page.locator('#b-home').click();
   await expect(line).toHaveCSS('opacity', '0.35');
+  // Close views hand the column back to the painting and rest the poem fainter.
+  await page.locator('#b-tower').click();
+  await expect(line).toHaveCSS('opacity', '0.1');
   await page.locator('#poem').focus();
   await expect(page.locator('#poem')).toBeFocused();
   await expect(line).toHaveCSS('opacity', '1');
