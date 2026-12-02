@@ -155,7 +155,37 @@
       return paper*(.975-.065*wash);
     }
   `;
+  const shoreReach = 24, downstreamFade = '1090.,1610.';
+  const shoreWash = `
+    uniform float uShoreView;
+    uniform sampler2D uFlow;
+    uniform vec4 uRect;
+    // The lower half of the flow atlas retains the original water mask and flow data.
+    vec2 flowUv(vec2 uv,float tile){
+      return clamp(uv,.0015,.9985)*vec2(1.,.5)+vec2(0.,tile);
+    }
+    vec3 washShore(vec3 color,vec2 p,vec2 uv,vec3 paper,float strength){
+      if(strength<=0. || min(uv.x,uv.y)<=0. || max(uv.x,uv.y)>=1.) return color;
+      float shore = (texture2D(uFlow,flowUv(uv,.5)).r*2.-1.)*${shoreReach}.;
+      if(abs(shore)>=${shoreReach}.) return color;
+      float spread = vnoise(p*.033);
+      float grain = vnoise(p*.13+vec2(7.,19.));
+      float edge = shore+(spread-.5)*6.+(grain-.5)*2.5;
+      float wash = smoothstep(-mix(9.,17.,spread),-4.,edge)
+                 * (1.-smoothstep(4.,mix(7.,13.,spread),edge));
+      float wetInk = 1.-smoothstep(1.,mix(4.,8.,spread),abs(edge-2.));
+      float shoal = smoothstep(4.,6.,edge)*(1.-smoothstep(7.,12.,edge));
+      vec3 pigment = mix(paper,vec3(.44,.54,.50),.23+.085*wetInk+.045*grain-.026*shoal);
+      // The ink runs out with the river and leaves the texture's clamped edges clear.
+      vec2 margin = min(uv,1.-uv)*uRect.zw;
+      float reach = smoothstep(0.,60.,min(margin.x,margin.y))*(1.-smoothstep(${downstreamFade},p.x));
+      return mix(color,pigment,wash*strength*reach);
+    }
+  `;
   const inkFrag = NOISE + plainWash + `
+    #ifdef SHORE_WASH
+      ${shoreWash}
+    #endif
     #ifdef RIDGE_CLOUD
       varying vec2 vRidge;
     #endif
@@ -667,6 +697,9 @@
         float edge = 1. - smoothstep(.006, .018 + min(.09, fwidth(vRidge.y)), abs(vRidge.y));
         float dry = smoothstep(.27, .72, vnoise(vW.xz * .055));
         col = mix(col, uInk, .36 * edge * dry * smoothstep(.12, .52, vRidge.x));
+      #endif
+      #ifdef SHORE_WASH
+        col = washShore(col,vW.xz,(vW.xz-uRect.xy)/uRect.zw,uFog,uShoreView);
       #endif
       float mist=smoothstep(uNear,uFar,vD);
       #if defined(ARCHITECTURE_AO) && !defined(CITY_DETAIL)

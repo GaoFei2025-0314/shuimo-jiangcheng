@@ -1321,6 +1321,7 @@
     camU.uCam.value.copy(camera.position);
 
     const dist = camera.position.distanceTo(controls.target);
+    updateShoreView(dist);
     // Close views give the poem column back to the painting; hover still brings it forward.
     const poemNear = dist < (document.body.hasAttribute('data-poem-near') ? 175 : 160);
     if (poemNear !== document.body.hasAttribute('data-poem-near')) document.body.toggleAttribute('data-poem-near', poemNear);
