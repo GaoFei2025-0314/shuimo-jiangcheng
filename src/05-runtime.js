@@ -807,6 +807,41 @@
       for (const part of meshes) { part.count = count; part.visible = count > 0; }
     }
   }
+
+  function shaderCompiler(world, view) {
+    const batch = new THREE.Scene(), lights = [];
+    world.traverseVisible(object => { if (object.isLight) lights.push(object); });
+    batch.traverseVisible = visit => lights.forEach(visit);
+    return (object, material, target) => {
+      batch.fog = world.fog;
+      batch.environment = world.environment;
+      // r128 compile() walks every material, including hidden meshes. Limit that walk
+      // to one material on an object with the original geometry and instancing state.
+      // The separate scene lets compile() prepare the cache without drawing or running render hooks.
+      const sample = Object.assign(Object.create(object), { material });
+      batch.traverse = visit => visit(sample);
+      const previous = renderer.getRenderTarget();
+      const face = renderer.getActiveCubeFace(), level = renderer.getActiveMipmapLevel();
+      try {
+        // r128 derives output encoding from the bound target, even during compile().
+        if (target !== previous) renderer.setRenderTarget(target);
+        renderer.compile(batch, view);
+      } finally {
+        if (target !== previous) renderer.setRenderTarget(previous, face, level);
+      }
+    };
+  }
+  function warmShaderVariant(material, defines, compile) {
+    const original = material.defines;
+    material.defines = defines;
+    try { compile(); }
+    finally {
+      material.defines = original;
+      // compile() also sets the current program. Force r128 to reselect the live variant.
+      material.needsUpdate = true;
+    }
+  }
+
   // Print every view onto one sheet of paper. The street wash keeps its broken folds;
   // the aerial pass adds a contour line wherever the depth jumps, quiets saturated paint
   // to a mineral wash, and lets the same paper fibre show through models and terrain.
@@ -979,6 +1014,75 @@
     const maskPage=new THREE.Scene(), exposeStencil=new THREE.Mesh(sheet,maskMaterial);
     exposeStencil.frustumCulled=false;
     maskPage.add(exposeStencil);
+    function makeMaskTarget(width,height,depthTexture) {
+      const format=renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.RGBAFormat;
+      return new THREE.WebGLRenderTarget(width,height,{format,depthTexture,
+        stencilBuffer:true,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+    }
+    function* warmShaders() {
+      if (depthReady) {
+        const compilePage = shaderCompiler(page, lens);
+        yield () => {
+          // The current page variant has already drawn. Warm the other contour mode too.
+          const alternate = { ...material.defines };
+          if (alternate.LEAF_CONTOUR) delete alternate.LEAF_CONTOUR;
+          else alternate.LEAF_CONTOUR = 1;
+          warmShaderVariant(material, alternate, () => compilePage(print, material, null));
+        };
+        const compileMask = shaderCompiler(maskPage, lens);
+        yield () => {
+          // A 1px target supplies the mask encoding before close foliage allocates one.
+          const temporary = maskTarget ? null : makeMaskTarget(1,1);
+          try { compileMask(exposeStencil, maskMaterial, maskTarget ?? temporary); }
+          finally { temporary?.dispose(); }
+        };
+      }
+
+      const compileWorld = shaderCompiler(scene, camera);
+      const candidates = new Map(), shadowReceivers = new Set();
+      scene.traverse(object => {
+        if (receivesLaneShadow(object)) shadowReceivers.add(object.material);
+        for (const paint of Array.isArray(object.material) ? object.material : [object.material]) {
+          if (!paint?.visible) continue;
+          // For one material in this pass, these are the object-dependent r128 key fields.
+          const instance = object.isInstancedMesh === true;
+          const instanceColor = instance && object.instanceColor !== null;
+          const bones = object.isSkinnedMesh ? object.skeleton.bones.length : 0;
+          const color = object.geometry?.attributes.color;
+          const vertexAlphas = paint.vertexColors === true && color && color.itemSize === 4;
+          const key = `${paint.id}/${instance}/${instanceColor}/${bones}/${vertexAlphas}`;
+          if (!candidates.has(key)) candidates.set(key, [object, paint]);
+        }
+      });
+      for (const [object, paint] of candidates.values()) {
+        yield () => compileWorld(object, paint, target);
+      }
+
+      // The lazy bakes use unlit, fog-free scenes and the same linear encoding as the print
+      // target. Their real materials keep the programs alive until the geometry is baked.
+      const bakeScene = new THREE.Scene(), sample = bridge.children[0];
+      if (!waterU.uTrussInk.value) {
+        const compileReflection = shaderCompiler(bakeScene, camera);
+        yield () => compileReflection(sample, bridgeSilhouetteMaterial(), target);
+      }
+      if (streetContours) return;
+      const shadows = laneShadowShaders();
+      const compileShadow = shaderCompiler(bakeScene, shadows.lens);
+      const instances = new THREE.InstancedMesh(sample.geometry, shadows.depth, 0);
+      for (const [object, paint] of [[sample, shadows.depth], [instances, shadows.depth], [instances, shadows.foliageDepth]]) {
+        yield () => { if (!streetContours) compileShadow(object, paint, target); };
+      }
+      yield () => { if (!streetContours) compileWorld(sample, shadows.inkLine, target); };
+      for (const [object, paint] of candidates.values()) {
+        if (streetContours) return;
+        if (!shadowReceivers.has(paint)) continue;
+        yield () => {
+          if (streetContours) return;
+          Object.assign(paint.uniforms, shadows.uniforms);
+          warmShaderVariant(paint, { ...paint.defines, LANE_SHADOW:1 }, () => compileWorld(object, paint, target));
+        };
+      }
+    }
     function disposeMask() {
       if (!maskTarget) return;
       // The print target owns the shared attachment.
@@ -997,11 +1101,11 @@
     }
     // renderer.dispose 会清空纹理句柄，先归还印版及其附件。
     app.cleanups.unshift(() => { disposeTarget(); sheet.dispose(); material.dispose(); maskMaterial.dispose(); });
-    return (street,aerial)=>{
+    function render(street,aerial) {
       const multisample=renderer.capabilities.isWebGL2 && (reduce || !slowRaster);
       const masked=depthReady && hasCloseFoliage;
       if (target.stencilBuffer!==masked) {
-        // The overview never compiles or samples the close foliage mask.
+        // Enable the mask only when it can preserve nearby brush contours.
         if (masked) material.defines.LEAF_CONTOUR=1;
         else delete material.defines.LEAF_CONTOUR;
         material.needsUpdate=true;
@@ -1025,9 +1129,7 @@
       target.setSize(width,height);
       const u=material.uniforms;
       if (masked && !maskTarget) {
-        const format=renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.RGBAFormat;
-        maskTarget=new THREE.WebGLRenderTarget(width,height,{format,depthTexture:target.depthTexture,
-          stencilBuffer:true,minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
+        maskTarget=makeMaskTarget(width,height,target.depthTexture);
         u.leafMask.value=maskTarget.texture;
       }
       u.pixel.value.set(1/target.width,1/target.height);
@@ -1052,9 +1154,10 @@
         }
       } finally { renderer.setRenderTarget(null); }
       renderer.render(page,lens);
-    };
+    }
+    return { render, warmShaders };
   }
-  let renderInkPrint;
+  let inkPrinter;
   let renderScale=1, slowFrames=0, fastFrames=0;
   let stillSamples=0, slowRaster=false;
   let lastPaintAt=-Infinity, lastMoveAt=-Infinity, nextPaintAt=-Infinity;
@@ -1097,6 +1200,47 @@
     return moving || now-lastMoveAt<650 ? renderScale : 1;
   }
 
+  const hasIdleCallback = typeof window.requestIdleCallback === 'function';
+  let shaderWarmupId = null, pendingShaders, shaderWarmupState = 'pending';
+  function canWarmShaders() {
+    return app.state === 'ready' && !document.hidden && !flight && !gestureActive && !inputPending && !sceneDirty &&
+      performance.now() - lastActivityAt >= 120;
+  }
+  function cancelShaderWarmup() {
+    if (shaderWarmupId === null) return;
+    if (hasIdleCallback) window.cancelIdleCallback(shaderWarmupId);
+    else clearTimeout(shaderWarmupId);
+    shaderWarmupId = null;
+  }
+  function warmShaderBatch(deadline) {
+    shaderWarmupId = null;
+    if (!canWarmShaders()) return;
+    const end = performance.now() + 5;
+    try {
+      // A single r128 link can overrun the deadline. Check again before taking another job.
+      for (let count = 0; count < 2 && performance.now() < end && (deadline?.timeRemaining() ?? Infinity) >= 3; count++) {
+        pendingShaders ||= inkPrinter.warmShaders();
+        const job = pendingShaders.next();
+        if (job.done) {
+          pendingShaders = undefined;
+          shaderWarmupState = 'complete';
+          return;
+        }
+        job.value();
+      }
+    } catch (error) {
+      pendingShaders = undefined;
+      shaderWarmupState = 'failed';
+      console.warn('Shader warmup stopped:', error);
+    } finally {
+      if (performance.now() >= end) samplePaint = false; // Keep compiler stalls out of the raster timing sample.
+    }
+  }
+  function scheduleShaderWarmup() {
+    if (shaderWarmupState !== 'pending' || shaderWarmupId !== null || !inkPrinter || !canWarmShaders()) return;
+    shaderWarmupId = hasIdleCallback ? window.requestIdleCallback(warmShaderBatch) : setTimeout(warmShaderBatch, 16);
+  }
+
   function stopFrame() {
     if (frameId === null) return;
     cancelAnimationFrame(frameId);
@@ -1105,6 +1249,7 @@
   function onVisibilityChange() {
     if (document.hidden) {
       stopFrame();
+      cancelShaderWarmup();
       gestureActive = false;
       samplePaint = false; // 隐藏的时间不参与光栅化耗时采样。
       return;
@@ -1118,6 +1263,7 @@
     try {
       renderFrame(now);
       if (app.state === 'loading') app.ready();
+      else scheduleShaderWarmup();
     } catch (error) { console.error('Map rendering failed:', error); app.fail('三维画面已中断，请重新加载。'); }
     if (app.state !== 'failed') frameId = requestAnimationFrame(frame);
   }
@@ -1251,8 +1397,8 @@
       if (resolutionDirty) renderer.setDrawingBufferSize(W,H,ratio);
       prepareBridgeReflections();
       updateLandscapeVisibility();
-      renderInkPrint ||= inkPrint();
-      renderInkPrint(streetView*.68, 1-streetView);
+      inkPrinter ||= inkPrint();
+      inkPrinter.render(streetView*.68, 1-streetView);
       lastPaintAt=now;
       lastPaintMoving=moving;
       samplePaint=!firstPaint;
@@ -1270,6 +1416,8 @@
   for (const type of inputEvents) document.addEventListener(type, noteInput, { capture: true, passive: true });
   document.addEventListener('visibilitychange', onVisibilityChange);
   app.cleanups.push(() => {
+    cancelShaderWarmup();
+    pendingShaders = undefined;
     for (const type of inputEvents) document.removeEventListener(type, noteInput, true);
     document.removeEventListener('visibilitychange', onVisibilityChange);
   });
@@ -1277,6 +1425,7 @@
   // ?debug 时把内部状态挂出来，供浏览器里核对；正常访问不暴露。就绪与否仍以 app.ready() 置的 window.__ready 为准
   if (/[?&]debug\b/.test(location.search)) window.__dbg = {
     get slowRaster() { return slowRaster; },
+    get shaderWarmupState() { return shaderWarmupState; },
     farHills, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
     LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
     CORE_AREAS, CORE_BOXES, CORE_WALK_POINTS, coreAreaAt, inGuard, STREETS

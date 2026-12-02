@@ -1265,8 +1265,9 @@
   }
   bakeGroundContact();
 
-  // The streets are static. Bake the light once, retaining actual eaves, trees and doorway silhouettes.
-  function bakeLaneShadows() {
+  let laneShadowPass;
+  function laneShadowShaders() {
+    if (laneShadowPass) return laneShadowPass;
     const sun=sharedInk.uLight.value;
     const center=V(-139,6,59);
     const lens=new THREE.OrthographicCamera(-140,140,88,-88,30,360);
@@ -1295,6 +1296,36 @@
           if (brushMask(facing,max(footprint.x,footprint.y),uBrushPixelScale).x<0.) discard;
         `);
     };
+    const inkLine=new THREE.ShaderMaterial({
+      transparent:true,depthWrite:false,uniforms:{...camU,fade:cityCloseFade},
+      vertexShader:`varying vec3 point; varying float depth;
+        void main(){point=position;vec4 mv=viewMatrix*vec4(position,1.);depth=-mv.z;
+          gl_Position=projectionMatrix*mv;gl_Position.z-=.000012*gl_Position.w;}`,
+      fragmentShader:NOISE+`varying vec3 point;varying float depth;uniform vec3 uCam;uniform vec2 fade;
+        void main(){float d=length(point-uCam);
+          float focus=smoothstep(fade.x,fade.y,d)*(1.-smoothstep(21.,68.,depth));
+          float broken=vnoise(point.xz*1.7+point.y*.72);
+          gl_FragColor=vec4(.185,.186,.159,focus*(.13+.48*smoothstep(.20,.82,broken)));}`
+    });
+    // These bindings can enter the program's uniform list during prewarming.
+    // The actual bake fills in the shared texture binding before enabling LANE_SHADOW.
+    const uniforms={
+      uLaneShadow:{value:null},
+      uLaneLight:{value:new THREE.Matrix4().multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse)},
+      uShadowTexel:{value:new THREE.Vector2(1/size,1/size)},
+    };
+    laneShadowPass={lens,size,depth,foliageDepth,inkLine,uniforms};
+    app.cleanups.unshift(()=>{depth.dispose();foliageDepth.dispose();inkLine.dispose();});
+    return laneShadowPass;
+  }
+
+  function receivesLaneShadow(mesh) {
+    return mesh.isMesh && mesh.material?.fragmentShader?.includes('#ifdef LANE_SHADOW');
+  }
+
+  // The streets are static. Bake the light once, retaining actual eaves, trees and doorway silhouettes.
+  function bakeLaneShadows() {
+    const {lens,size,depth,foliageDepth,inkLine,uniforms}=laneShadowShaders();
     const casters=new THREE.Scene();
     const receivers=new Set();
     const nearLane=(x,z)=>Math.min(Math.hypot(x+218,z-36),Math.hypot(x+62,z-80))<72;
@@ -1303,7 +1334,7 @@
     scene.updateMatrixWorld(true);
     scene.traverse(mesh=>{
       if (!mesh.isMesh) return;
-      if (mesh.material?.fragmentShader?.includes('#ifdef LANE_SHADOW')) receivers.add(mesh.material);
+      if (receivesLaneShadow(mesh)) receivers.add(mesh.material);
       if (mesh.isInstancedMesh && (mesh.name.startsWith('City /') || mesh.userData.vegetation)) {
         selected.length=0;
         nearbyCrowns.length=0;
@@ -1360,23 +1391,12 @@
     }
     const lines=new THREE.BufferGeometry();
     lines.setAttribute('position',new THREE.Float32BufferAttribute(drawn,3));
-    const inkLine=new THREE.ShaderMaterial({
-      transparent:true,depthWrite:false,uniforms:{...camU,fade:cityCloseFade},
-      vertexShader:`varying vec3 point; varying float depth;
-        void main(){point=position;vec4 mv=viewMatrix*vec4(position,1.);depth=-mv.z;
-          gl_Position=projectionMatrix*mv;gl_Position.z-=.000012*gl_Position.w;}`,
-      fragmentShader:NOISE+`varying vec3 point;varying float depth;uniform vec3 uCam;uniform vec2 fade;
-        void main(){float d=length(point-uCam);
-          float focus=smoothstep(fade.x,fade.y,d)*(1.-smoothstep(21.,68.,depth));
-          float broken=vnoise(point.xz*1.7+point.y*.72);
-          gl_FragColor=vec4(.185,.186,.159,focus*(.13+.48*smoothstep(.20,.82,broken)));}`
-    });
     const contours=new THREE.LineSegments(lines,inkLine);
     contours.name='两岸街屋转角墨线';
     contours.raycast=()=>{};
     contours.userData.detailDepth=68;
     scene.add(contours);
-    app.cleanups.push(()=>{lines.dispose();inkLine.dispose();});
+    app.cleanups.push(()=>lines.dispose());
     const shadow=new THREE.WebGLRenderTarget(size,size,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
     const previous=renderer.getRenderTarget();
     casters.background=new THREE.Color(0xffffff);
@@ -1386,14 +1406,8 @@
     } finally {
       renderer.setRenderTarget(previous);
       casters.children.forEach(mesh=>{if(mesh.isInstancedMesh) mesh.dispose();});
-      depth.dispose();
-      foliageDepth.dispose();
     }
-    const uniforms={
-      uLaneShadow:{value:shadow.texture},
-      uLaneLight:{value:new THREE.Matrix4().multiplyMatrices(lens.projectionMatrix,lens.matrixWorldInverse)},
-      uShadowTexel:{value:new THREE.Vector2(1/size,1/size)},
-    };
+    uniforms.uLaneShadow.value=shadow.texture;
     for (const material of receivers) {
       material.defines={...material.defines,LANE_SHADOW:1};
       Object.assign(material.uniforms,uniforms);
