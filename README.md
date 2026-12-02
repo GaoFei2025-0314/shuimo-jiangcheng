@@ -19,7 +19,7 @@ npm run build        # src/ → dist/index.html
 
 构建产物 `dist/index.html` 是可以直接通过 `file://` 打开的单文件，可离线分发。Three.js r128、OrbitControls、BufferGeometryUtils、GSAP 3.12.5 和页面使用的字体都内联在文件中。WebGL 不可用、图形上下文丢失或场景初始化失败时，页面会显示提示和「重新加载」入口。
 
-`npm ci` 安装锁定版本的库和开发工具。构建需要 Node.js 进行语法检查，优先使用本地 Terser 压缩应用代码。Terser 不可用时会输出经过语法检查的未压缩代码。缺少 Node.js、缺少内联依赖或源码语法错误都会中止构建，并保留上次有效产物。
+`npm ci` 安装锁定版本的库和开发工具。构建需要 Node.js 进行语法检查，优先使用本地 Terser 压缩应用代码。Terser 不可用时会输出经过语法检查的未压缩代码。缺少 Node.js、缺少内联依赖或源码语法错误都会中止构建，并保留上次有效产物。`build.sh` 直接内联已压缩的 `src/architecture.gen.js`。页面初始化时通过 `DecompressionStream` 一次性解压建筑数据，随后同步构建网格。
 
 ```bash
 npx playwright install chromium webkit
@@ -29,7 +29,7 @@ node tests/live-smoke.cjs chromium
 node tests/live-smoke.cjs webkit
 ```
 
-`npm test` 运行构建、陆地与湖泊判定等价性、Python 单元测试，以及 Chromium 和 WebKit 的浏览器回归。浏览器用例覆盖单文件离线打开、字体加载和失败恢复。截图、报告和失败追踪保存在 `output/playwright/`。此前的验收记录见 [体验修复验收](docs/repair-map-experience.md)。
+`npm test` 运行构建、建筑几何编解码、陆地与湖泊判定等价性、Python 单元测试，以及 Chromium 和 WebKit 的浏览器回归。浏览器用例覆盖单文件离线打开、字体加载和失败恢复。截图、报告和失败追踪保存在 `output/playwright/`。此前的验收记录见 [体验修复验收](docs/repair-map-experience.md)。
 
 ### 重新生成离线字体
 
@@ -54,6 +54,7 @@ npm run build
 浏览景点时，焦点附近的街屋保留墨色与窗瓦细节，外围楼群逐步淡入纸色，屋顶留下淡墨。支持深度纹理时，外圈楼群、树木和桥梁的描线随楼面一起淡细，远楼的轮廓仍可辨。街巷模式关闭这层淡化，以便近看窗格、瓦片和线脚。
 系统开启“减少动态效果”后，地图直接显示终态，镜头直接切换，水面、树草、烟雾、舟船和飞鸟停止自动运动，偏好变化即时生效。
 镜头和交互静止约一秒后，环境动画以约 30 帧每秒绘制。重新交互时恢复正常绘制节奏，页面隐藏时暂停绘制。
+首帧绘制并就绪后，地图在空闲时分批预热场景和离屏通道的着色器，拖动、飞行或隐藏页面时暂停。
 
 ## 目录
 
@@ -63,7 +64,8 @@ src/
   00-boot.js         内联依赖检查、就绪状态与失败恢复
   geodata.gen.js     由 tools/geodata/extract.py 生成的河道、湖、山数据（勿手改；拼在 01-core.js 之前）
   01-core.js         经纬度投影、水墨 Shader、几何累加器、通用构件
-  architecture.gen.js  Blender 导出的顶点、索引和天空可见度，供 build.sh 内嵌
+  architecture.gen.js  Blender 导出的建筑几何，包含材质分块表和 deflate 数据
+  architecture-codec.js  将内嵌建筑数据一次性还原为类型化数组
   architecture-plates.gen.js  由同次渲染生成，包含建筑图录和细部镜头的 JPEG
   vegetation.gen.js  Blender 烘焙的树木三级网格、着色和笔触属性、纸花小枝锚点
   streets.gen.js     由 tools/blender/streets.py 生成的三处核心区 OpenStreetMap 街块数据：路线、屋基、院墙、门头、路灯、广场与行道树点（routes/lots/walls/gates/lamps/plazas/verges；勿手改）
@@ -88,12 +90,14 @@ tools/blender/       地标、街屋与树木建模，全城工程组装和渲�
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           四类树木的 12 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
+  architecture_codec.py  仅用 Python 标准库编码建筑几何
   streetgeo.py       街道网络与街块切分的纯几何：中线、街块、屋基与院墙
   streets.py         读 output/osm/ 的采集与街道数据，在 Blender 中烘焙核心区街块并写 src/streets.gen.js
   capture-core.cjs   从网页采集核心区的陆地格网、手绘街道、楼群与保护圈，写 output/osm/core-context.json
 tests/               单文件构建、浏览器交互回归与取景截图
+  architecture-codec.test.cjs  Python 编码与网页解码的往返对照
   terrain-membership.test.cjs  原版陆地与湖泊判定的逐点对照
-  python/            osm.py、streetgeo.py 的单元测试（npm run test:python）
+  python/            建筑编码、osm.py 和 streetgeo.py 的单元测试（npm run test:python）
   browser/street-blocks.spec.cjs  核心区真实街块的浏览器回归
 docs/                设计资料、视觉对照、验收记录与字体许可证
 output/              本地模型工程、渲染、地形工作数据与测试证据
@@ -111,7 +115,7 @@ import runpy
 runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__main__")
 ```
 
-脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽，树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
+脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
 
 黄鹤楼的四面凸廊、五层金瓦和六十翘角参考[武昌区主楼介绍](https://www.wuchang.gov.cn/sghjjrfwz/bjww/202307/t20230704_2226374.html)。桥头堡的通高拱窗、低重檐与红珠顶饰参考[武汉市修缮实景](https://www.wuhan.gov.cn/sy/whyw/202212/t20221212_2114209.shtml)。建筑沿用地图的夸张比例。
 

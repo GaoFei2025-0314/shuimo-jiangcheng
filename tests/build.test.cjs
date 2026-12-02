@@ -4,6 +4,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+const { compileFunction } = require('node:vm');
 
 const root = path.resolve(__dirname, '..');
 const libraries = [
@@ -14,8 +15,8 @@ const libraries = [
 ];
 const fontLicenses = ['ma-shan-zheng-ofl.txt', 'noto-serif-sc-ofl.txt'];
 
-test('architecture data stays under 6.5 MB', () => {
-  assert.ok(fs.statSync(path.join(root, 'src/architecture.gen.js')).size <= 6_815_744);
+test('compressed architecture data stays under 750 kB', () => {
+  assert.ok(fs.statSync(path.join(root, 'src/architecture.gen.js')).size <= 750_000);
 });
 
 function fixture(t) {
@@ -140,35 +141,35 @@ test('a failing minifier falls back to checked uncompressed output', t => {
   assert.match(fs.readFileSync(path.join(dir, 'dist/index.html'), 'utf8'), /水墨江城/);
 });
 
-test('exported bridges and west garden models retain valid triangles on the web coordinate grid', () => {
-  const source = fs.readFileSync(path.join(root, 'src/architecture.gen.js'), 'utf8');
-  const models = require('node:vm').runInNewContext(source + '\nARCHITECTURE');
+test('exported bridges and west garden models retain valid triangles on the web coordinate grid', async () => {
+  const read = file => fs.readFileSync(path.join(root, 'src', file), 'utf8');
+  const models = await compileFunction([
+    read('architecture-codec.js'), read('architecture.gen.js'), 'return unpackArchitecture(PACKED_ARCHITECTURE);'
+  ].join('\n'))();
   assert.ok(models.yingwuzhou.suspensionOrange[3], 'round main cables retain their authored shading');
   const materialCounts = { bridge: 5, yingwuzhou: 5, park_paifang: 8, park_stupa: 3, park_cranes: 5, park_pavilion: 6 };
   for (const [name, minimum] of Object.entries(materialCounts)) {
     const batches = Object.entries(models[name]);
     assert.ok(batches.length >= minimum, name);
-    for (const [material, [coordinates, triangles, visibility, smooth]] of batches) {
-      const points = Buffer.from(coordinates, 'base64'), index = Buffer.from(triangles, 'base64');
-      const count = points.length / 6, seen = new Set();
-      assert.equal(Buffer.from(visibility, 'base64').length, count);
-      assert.equal(index.length % 6, 0);
+    for (const [material, [points, index, visibility, smooth]] of batches) {
+      const count = points.length / 3, seen = new Set();
+      assert.equal(visibility.length, count);
+      assert.equal(index.length % 3, 0);
       if (smooth) {
-        const ranges = Buffer.from(smooth, 'base64');
-        assert.equal(ranges.length % 8, 0);
+        assert.equal(smooth.length % 2, 0);
         let previousEnd = 0;
-        for (let i=0; i<ranges.length; i+=8) {
-          const start = ranges.readUInt32LE(i), end = ranges.readUInt32LE(i+4);
-          assert.ok(start >= previousEnd && start < end && end <= index.length/2);
+        for (let i=0; i<smooth.length; i+=2) {
+          const start = smooth[i], end = smooth[i+1];
+          assert.ok(start >= previousEnd && start < end && end <= index.length);
           assert.equal(start % 3, 0);
           assert.equal(end % 3, 0);
           previousEnd = end;
         }
       }
-      for (let k = 0; k < index.length; k += 6) {
-        const ids = [0, 2, 4].map(delta => index.readUInt16LE(k + delta));
+      for (let k = 0; k < index.length; k += 3) {
+        const ids = [index[k], index[k+1], index[k+2]];
         assert.ok(ids.every(i => i < count), name + '/' + material);
-        const [a, b, c] = ids.map(i => [0, 2, 4].map(j => points.readInt16LE(i * 6 + j)));
+        const [a, b, c] = ids.map(i => [points[i*3], points[i*3+1], points[i*3+2]]);
         const u = b.map((n, i) => n - a[i]), v = c.map((n, i) => n - a[i]);
         assert.ok(u.some((n, i) => n * v[(i + 1) % 3] !== u[(i + 1) % 3] * v[i]), 'zero-area face');
         const key = ids.sort((x, y) => x - y).join(',');

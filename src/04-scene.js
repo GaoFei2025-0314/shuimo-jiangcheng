@@ -429,9 +429,18 @@
     Math.atan2(yB.x - yA.x, yB.z - yA.z), '鹦鹉洲长江大桥', 'yingwuzhou', 0);
   yingwuzhou.scale.z = Math.hypot(yB.x - yA.x, yB.z - yA.z) / 200;
   // Bake two small side elevations once. The water shader projects them without a second city render.
+  let bridgeSilhouettePaint;
+  function bridgeSilhouetteMaterial() {
+    if (!bridgeSilhouettePaint) {
+      bridgeSilhouettePaint = new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide});
+      // Keep the same program from idle compilation through both reflection bakes.
+      app.cleanups.unshift(() => bridgeSilhouettePaint.dispose());
+    }
+    return bridgeSilhouettePaint;
+  }
   function bridgeSilhouette(landmark, index, uniform) {
     const elevation = new THREE.Scene();
-    const pigment = new THREE.MeshBasicMaterial({color:0xffffff,side:THREE.DoubleSide});
+    const pigment = bridgeSilhouetteMaterial();
     for (const part of landmark.children) {
       if (!part.isMesh) continue;
       const copy = new THREE.Mesh(part.geometry,pigment);
@@ -453,7 +462,6 @@
       renderer.render(elevation,lens);
     } finally {
       renderer.setRenderTarget(previous);
-      pigment.dispose();
     }
     const yaw=landmark.rotation.y, scale=landmark.scale, origin=landmark.position;
     waterU.uBridgeAxis.value[index].set(origin.x,origin.z,Math.sin(yaw),Math.cos(yaw));

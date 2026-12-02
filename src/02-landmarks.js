@@ -56,12 +56,6 @@
   }
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
-  function decodeBase64(data) {
-    if (typeof Uint8Array.fromBase64 === 'function') return Uint8Array.fromBase64(data);
-    const binary = atob(data), bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-    return bytes;
-  }
   function decodeWords(data, Type) {
     return new Type(decodeBase64(data).buffer);
   }
@@ -92,20 +86,18 @@
     return values;
   }
   function architectureParts(name, kind = name) {
-    return Object.entries(ARCHITECTURE[name]).map(([key, [vertices, faces, light, smooth]]) => {
-      const coordinates = Float32Array.from(decodeWords(vertices, Int16Array), n => n / 128);
+    return Object.entries(ARCHITECTURE[name]).map(([key, [vertices, triangles, light, ranges]]) => {
+      const coordinates = Float32Array.from(vertices, n => n / 128);
       const indexed = new THREE.BufferGeometry();
       indexed.setAttribute('position', new THREE.BufferAttribute(coordinates, 3));
-      indexed.setAttribute('skyVisibility', new THREE.BufferAttribute(decodeWords(light, Uint8Array), 1, true));
-      const triangles=decodeWords(faces,Uint16Array);
+      indexed.setAttribute('skyVisibility', new THREE.BufferAttribute(light, 1, true));
       indexed.setIndex(new THREE.BufferAttribute(triangles,1));
       const geometry = indexed.toNonIndexed();
       if (key==='cityShade') geometry.setAttribute('cityPane',
         new THREE.Float32BufferAttribute(cityPaneCoordinates(coordinates,triangles),4));
       geometry.computeVertexNormals();
-      if (smooth) {
+      if (ranges) {
         // Average normals within each smooth Blender object, keeping adjoining steelwork flat.
-        const ranges = decodeWords(smooth, Uint32Array);
         const flatNormals = geometry.getAttribute('normal');
         for (let i=0; i<ranges.length; i+=2) {
           const start = ranges[i], end = ranges[i+1];
