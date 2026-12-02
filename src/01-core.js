@@ -622,12 +622,16 @@
             float blot = fbm(vW.xz * .05 + vec2(vW.y * .2));
             float roofFace = smoothstep(.35, .75, n.y);
             float shaded = 1. - smoothstep(-.2, .6, dot(n, normalize(uLight)));
-            vec3 roofInk = mix(uInk, uFog, .24 + .26 * blot);
-            vec3 wallWash = mix(uFog, uInk, .13 + .10 * blot + .16 * shaded);
+            // uInk is each city material's own pale tint, so far roofs take a shared ink, and
+            // walls and gaps sink into the town's ground wash rather than lifting to paper.
+            vec3 farInk = vec3(.17, .20, .19);
+            vec3 townGround = mix(uFog, vec3(.56, .57, .52), .62);
+            vec3 roofInk = mix(farInk, townGround, .38 + .30 * blot);
+            vec3 wallWash = mix(townGround, farInk, .06 + .10 * blot + .22 * shaded);
             vec3 painted = mix(wallWash, roofInk, roofFace);
-            painted = mix(painted, uFog, (1. - smoothstep(0., 1.4, vCityPosition.y)) * .6);
+            painted = mix(painted, townGround, (1. - smoothstep(0., 1.4, vCityPosition.y)) * .6);
             float cloud = smoothstep(.54, .68, fbm(vW.xz * .011 + vec2(3.7, 1.3)));
-            painted = mix(painted, uFog, cloud * .7);
+            painted = mix(painted, townGround, cloud * .7);
             col = mix(col, painted, farCity);
           }
         #endif
