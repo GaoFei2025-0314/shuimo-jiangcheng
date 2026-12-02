@@ -835,7 +835,7 @@
       defines:depthReady ? {CONTOUR:1} : {},
       uniforms:{drawing:{value:target.texture},depthMap:{value:target.depthTexture},pixel:{value:new THREE.Vector2()},
         leafMask:{value:null},leafLineRange:{value:leafLineRange},
-        strength:{value:1},aerial:{value:1},scroll:{value:0},lineWidth:{value:1},clip:{value:new THREE.Vector2(1,9000)},
+        strength:{value:1},aerial:{value:1},lineWidth:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
         uProjectionInverse:{value:camera.projectionMatrixInverse},uCameraWorld:{value:camera.matrixWorld},
         ...cityFocus},
@@ -853,7 +853,7 @@
             worldRayXZ=(uCameraWorld*vec4(ray/-ray.z,0.)).xz;
           #endif
         }`,
-      fragmentShader:`uniform sampler2D drawing,depthMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth,scroll;
+      fragmentShader:`uniform sampler2D drawing,depthMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth;
         uniform vec3 paper,ink;varying vec2 where;
         float lightness(vec3 color){return dot(color,vec3(.26,.59,.15));}
         float paperValue(vec2 uv){
@@ -964,18 +964,6 @@
               }
             }
           #endif
-          if(scroll>.001){
-            // 退远时如画卷收边：两侧与近处的空平原化入云雾留白，雾口带一缕淡墨。
-            vec2 drift=gl_FragCoord.xy*vec2(.0035,.0085);
-            float cloud=grain(drift)*.62+grain(drift*2.3+3.7)*.38;
-            float sideCloud=grain(gl_FragCoord.yx*vec2(.0032,.011)+5.1);
-            float side=1.-smoothstep(.0,.19+.10*sideCloud,min(where.x,1.-where.x));
-            float near=1.-smoothstep(.0,.34+.12*cloud,where.y);
-            float veil=smoothstep(.12,.86,max(side,near));
-            float lip=smoothstep(.30,.48,veil)*(1.-smoothstep(.48,.70,veil))*smoothstep(.42,.70,cloud);
-            color=mix(color,paper,scroll*veil*.92);
-            color=mix(color,ink,scroll*lip*.10);
-          }
           gl_FragColor=vec4(color*original.a,original.a);
         }`,
       depthTest:false,depthWrite:false,blending:THREE.NoBlending
@@ -1009,7 +997,7 @@
     }
     // renderer.dispose 会清空纹理句柄，先归还印版及其附件。
     app.cleanups.unshift(() => { disposeTarget(); sheet.dispose(); material.dispose(); maskMaterial.dispose(); });
-    return (street,aerial,scroll=0)=>{
+    return (street,aerial)=>{
       const multisample=renderer.capabilities.isWebGL2 && (reduce || !slowRaster);
       const masked=depthReady && hasCloseFoliage;
       if (target.stencilBuffer!==masked) {
@@ -1045,7 +1033,6 @@
       u.pixel.value.set(1/target.width,1/target.height);
       u.strength.value=street;
       u.aerial.value=aerial;
-      u.scroll.value=scroll;
       // About 1.35 CSS pixels of line regardless of device pixel ratio or render scale.
       u.lineWidth.value=Math.max(1,1.35*target.width/Math.max(1,W));
       u.clip.value.set(camera.near,camera.far);
@@ -1265,8 +1252,7 @@
       prepareBridgeReflections();
       updateLandscapeVisibility();
       renderInkPrint ||= inkPrint();
-      const scrollEdge = THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), overviewDistance*.82, overviewDistance*1.4)*(1-streetView);
-      renderInkPrint(streetView*.68, 1-streetView, scrollEdge);
+      renderInkPrint(streetView*.68, 1-streetView);
       lastPaintAt=now;
       lastPaintMoving=moving;
       samplePaint=!firstPaint;
