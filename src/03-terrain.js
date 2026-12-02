@@ -260,10 +260,34 @@
   /* 水纹图保存横向距离、岸带与沿江航程。两江汇合处让不同方向的笔触都变淡。 */
   // Extend the atlas downstream at the existing texel density.
   const FLOW_H = 512, FLOW_W = 640, WR = { x: -1000, z: -1300, w: 3000, h: 2200 };
-  const downstreamFade = '1090.,1610.';
+  function shoreDistances() {
+    const distanceSq = new Float32Array(FLOW_W * FLOW_H).fill(shoreReach**2);
+    const cellX = WR.w/FLOW_W, cellZ = WR.h/FLOW_H;
+    // Include the two short joins at the confluence and the closed rings of each lake.
+    const shores = [hanNorthBank.concat(yangtzeLowerWest),
+      hanSouthBank.concat(yangtzeUpperWest.slice().reverse()), yzE, ...LAKES];
+    for (const shore of shores) for (let i = 1; i < shore.length; i++) {
+      const [ax, az] = shore[i-1], [bx, bz] = shore[i];
+      const dx = bx-ax, dz = bz-az, lenSq = dx*dx+dz*dz;
+      if (lenSq === 0) continue;
+      const left = Math.max(0, Math.ceil((Math.min(ax,bx)-shoreReach-WR.x)/cellX-.5));
+      const right = Math.min(FLOW_W-1, Math.floor((Math.max(ax,bx)+shoreReach-WR.x)/cellX-.5));
+      const top = Math.max(0, Math.ceil((Math.min(az,bz)-shoreReach-WR.z)/cellZ-.5));
+      const bottom = Math.min(FLOW_H-1, Math.floor((Math.max(az,bz)+shoreReach-WR.z)/cellZ-.5));
+      for (let j = top; j <= bottom; j++) for (let k = left; k <= right; k++) {
+        const x = WR.x+(k+.5)*cellX-ax, z = WR.z+(j+.5)*cellZ-az;
+        const t = Math.max(0, Math.min(1, (x*dx+z*dz)/lenSq));
+        const index = j*FLOW_W+k;
+        distanceSq[index] = Math.min(distanceSq[index], (x-dx*t)**2+(z-dz*t)**2);
+      }
+    }
+    return distanceSq;
+  }
   const [flowTex, driftTex] = (() => {
-    const data = new Uint8Array(FLOW_W * FLOW_H * 4);
-    const drift = new Uint8Array(FLOW_W * FLOW_H * 4);
+    const fieldBytes = FLOW_W * FLOW_H * 4;
+    const data = new Uint8Array(fieldBytes * 2);
+    const drift = new Uint8Array(fieldBytes);
+    const distanceSq = shoreDistances();
     function segments(samples, step) {
       const stations = samples.filter((_, i) => i % step === 0 || i === samples.length-1);
       let along = 0;
@@ -340,6 +364,8 @@
         data[o+1] = cross & 255;
         data[o+2] = byte((band+.12)/1.12);
         data[o+3] = byte(lake);
+        const waterSide = lake || !(inHankou(x,z) || inHanyang(x,z) || inWuchang(x,z));
+        data[fieldBytes+o] = byte(.5+(waterSide ? .5 : -.5)*Math.sqrt(distanceSq[o/4])/shoreReach);
         const station=Math.round(Math.min(selected.along/6500,1)*65535);
         drift[o] = station >> 8;
         drift[o+1] = station & 255;
@@ -347,13 +373,24 @@
         drift[o+3] = byte(merger);
       }
     }
-    return [data,drift].map(bytes=>{
-      const tex=new THREE.DataTexture(bytes,FLOW_W,FLOW_H,THREE.RGBAFormat);
+    return [[data,2*FLOW_H],[drift,FLOW_H]].map(([bytes,height])=>{
+      const tex=new THREE.DataTexture(bytes,FLOW_W,height,THREE.RGBAFormat);
       tex.minFilter=tex.magFilter=THREE.LinearFilter;
       tex.needsUpdate=true;
       return tex;
     });
   })();
+
+  const coastU = {
+    uFlow: { value: flowTex }, uRect: { value: new THREE.Vector4(WR.x, WR.z, WR.w, WR.h) },
+    uShoreView: { value: 0 }
+  };
+  function shoreMaterial(mat, uniforms = mat.uniforms) {
+    mat.uniforms = { ...uniforms, ...coastU };
+    mat.defines = { ...mat.defines, SHORE_WASH: 1 };
+    return mat;
+  }
+  shoreMaterial(M.land);
 
   const boatU = Array.from({length:6},()=>new THREE.Vector2(9e5,9e5));
   const boatWakeU = Array.from({length:6},()=>new THREE.Vector4(0,0,0,0));
@@ -364,14 +401,13 @@
   };
   const waterU = Object.assign({
     ...weatherU, uPlainRadius: { value: 1 }, uBoats: { value: boatU }, uBoatWake: { value: boatWakeU },
-    uFlow: { value: flowTex }, uDrift: { value: driftTex },
+    ...coastU, uDrift: { value: driftTex },
     uQuaySpurs: { value: Array.from({length: 3}, () => new THREE.Vector4()) },
     uQuayOut: { value: new THREE.Vector2() },
     uTrussInk: {value:null}, uTowerInk: {value:null},
     uBridgeAxis: {value:[new THREE.Vector4(),new THREE.Vector4()]},
     uBridgeBounds: {value:[new THREE.Vector4(),new THREE.Vector4()]},
-    uCutwaterRow: { value: new THREE.Vector4() }, uCutwaterFlow: { value: new THREE.Vector4() },
-    uRect: { value: new THREE.Vector4(WR.x, WR.z, WR.w, WR.h) }
+    uCutwaterRow: { value: new THREE.Vector4() }, uCutwaterFlow: { value: new THREE.Vector4() }
   }, fogU, camU, sharedInk);
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
@@ -379,12 +415,12 @@
       uniforms: waterU,
       vertexShader: `varying vec3 vW; varying float vD;
         void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: NOISE + plainWash + `
+      fragmentShader: NOISE + plainWash + shoreWash + `
         uniform vec3 uFog, uInk, uPaper; uniform float uNear, uFar, uTime, uPlainRadius;
-        uniform vec2 uWindDirection, uBoats[6]; uniform vec4 uBoatWake[6], uRect;
+        uniform vec2 uWindDirection, uBoats[6]; uniform vec4 uBoatWake[6];
         uniform vec4 uCutwaterRow, uCutwaterFlow, uQuaySpurs[3];
         uniform vec2 uQuayOut;
-        uniform sampler2D uFlow, uDrift, uTrussInk, uTowerInk;
+        uniform sampler2D uDrift, uTrussInk, uTowerInk;
         uniform vec4 uBridgeAxis[2], uBridgeBounds[2];
         uniform vec3 uCam;
         varying vec3 vW; varying float vD;
@@ -519,7 +555,7 @@
         void main(){
           vec2 p = vW.xz;
           vec2 uv = (p - uRect.xy) / uRect.zw;
-          vec4 f = texture2D(uFlow, clamp(uv, .0015, .9985));
+          vec4 f = texture2D(uFlow,flowUv(uv,0.));
           float inR = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
           const vec2 word = vec2(65280.,255.)/65535.;
           float aw = (dot(f.rg,word)-.5)*512.;  // 距中泓的世界距离
@@ -535,6 +571,7 @@
           if(wet<.001){
             // 远端只剩纸雾，与画布后的远山山脚叠合；方形网格边缘完全透明。
             float alpha = 1.-smoothstep(.68, .98, length(p-uCam.xz)/uPlainRadius);
+            ground = washShore(ground,p,uv,uPaper,uShoreView);
             gl_FragColor=vec4(mix(ground,uFog,haze)*alpha,alpha);
             return;
           }
@@ -542,7 +579,6 @@
           float ink = 0.;
           float paperLight = 0.;
           float ambientDriftTime = uTime / 6.;
-          float fineDetail = 1.-smoothstep(300.,1050.,vD);
           if(lake<.999){
             vec4 drift = texture2D(uDrift,clamp(uv,.0015,.9985));
             float station = dot(drift.rg,word)*6500.;
@@ -554,28 +590,33 @@
             float phase = aw*.22+4.8*vnoise(current*vec2(.011,.036))+.47*sin(current.x*.033);
             float strokes = smoothstep(.08,.94,sin(phase))*smoothstep(.31,.77,group);
             float away = smoothstep(.04,.30,band);
-            // 低机位放大近岸细笔，放慢细纹漂移，宽笔水势仍沿原流速推进。
-            float fineDriftTime = ambientDriftTime / 7.;
-            float fineStation = station-fineDriftTime*13.;
-            vec2 ripples = vec2(aw+.16*fineStation, fineStation-.24*aw)*vec2(.073,.061);
-            float crests = brokenCrest(ripples)*(.46+.54*group)*fineDetail;
+            float fineDetail = 1.-smoothstep(300.,1050.,vD);
+            float crests = 0., dryInk = 0.;
+            if(fineDetail>0.){
+              // 低机位放大近岸细笔，放慢细纹漂移，宽笔水势仍沿原流速推进。
+              float fineDriftTime = ambientDriftTime / 7.;
+              float fineStation = station-fineDriftTime*13.;
+              vec2 ripples = vec2(aw+.16*fineStation, fineStation-.24*aw)*vec2(.073,.061);
+              crests = brokenCrest(ripples)*(.46+.54*group)*fineDetail;
+
+              float knot = fbm(stream*vec2(.025,.14));
+              float driftPhase = aw*.78+knot*.93;
+              float track = floor(driftPhase/6.28318+.5);
+              float across = abs(fract(driftPhase/6.28318+.5)-.5)*6.28318;
+              float advance = (station-fineDriftTime*9.)*.071+hash(vec2(track,17.));
+              float segment = floor(advance);
+              float grain = hash(vec2(segment,track));
+              float along = (fract(advance)-.5)/mix(.19,.47,grain);
+              float shape = length(vec2(across/mix(.22,.46,grain),along));
+              float main = (1.-smoothstep(.14,1.,shape))*smoothstep(.16,.69,grain);
+              float dryMask = smoothstep(.47,.74,vnoise(stream*vec2(.31,.19)-vec2(fineDriftTime*.047,0.)));
+              float faint = smoothstep(.92,.999,sin(driftPhase*2.07+knot))*dryMask;
+              dryInk = (main*.17+faint*.065)*fineDetail;
+            }
             // Broad current strokes carry further: the overview sees them, not the fine crests.
             float broad = .26+.30*smoothstep(240.,820.,vD);
             ink += (strokes*broad+crests*.25)*away*drift.a*(1.-lake);
-
-            float knot = fbm(stream*vec2(.025,.14));
-            float driftPhase = aw*.78+knot*.93;
-            float track = floor(driftPhase/6.28318+.5);
-            float across = abs(fract(driftPhase/6.28318+.5)-.5)*6.28318;
-            float advance = (station-fineDriftTime*9.)*.071+hash(vec2(track,17.));
-            float segment = floor(advance);
-            float grain = hash(vec2(segment,track));
-            float along = (fract(advance)-.5)/mix(.19,.47,grain);
-            float shape = length(vec2(across/mix(.22,.46,grain),along));
-            float main = (1.-smoothstep(.14,1.,shape))*smoothstep(.16,.69,grain);
-            float dryMask = smoothstep(.47,.74,vnoise(stream*vec2(.31,.19)-vec2(fineDriftTime*.047,0.)));
-            float faint = smoothstep(.92,.999,sin(driftPhase*2.07+knot))*dryMask;
-            ink += (main*.17+faint*.065)*fineDetail*away*drift.a*(1.-lake);
+            ink += dryInk*away*drift.a*(1.-lake);
 
             vec3 tint = mix(vec3(.64,.66,.56),vec3(.45,.64,.60),drift.b);
             float pigment = (.32+.26*away+.075*fbm(stream*vec2(.013,.043)))*wet*(1.-lake);
@@ -583,10 +624,13 @@
             // The main channel runs deeper than its margins, in long uneven washes.
             float channel = smoothstep(.18,.85,band)*(.62+.38*vnoise(stream*vec2(.006,.03)));
             base = mix(base,vec3(.33,.44,.42),.38*channel*(1.-lake));
-            // A wet margin draws each bank as one damp line, with paper light just off it.
-            float margin = (1.-smoothstep(.0,.075,shore))*smoothstep(-.06,.0,shore);
-            ink += .45*margin*(.7+.3*vnoise(stream*vec2(.05,.4)))*(1.-lake);
-            paperLight = max(paperLight,.22*smoothstep(.075,.11,shore)*(1.-smoothstep(.11,.17,shore))*(1.-lake));
+            // The fine damp line and its reflected light give way to the wider wash.
+            if(uShoreView<1.){
+              float detail = (1.-lake)*(1.-uShoreView);
+              float margin = (1.-smoothstep(.0,.075,shore))*smoothstep(-.06,.0,shore);
+              ink += .45*margin*(.7+.3*vnoise(stream*vec2(.05,.4)))*detail;
+              paperLight = max(paperLight,.22*smoothstep(.075,.11,shore)*(1.-smoothstep(.11,.17,shore))*detail);
+            }
             if(vD<290. && lake<.001 && shore>.012){
               float pierDetail = (1.-smoothstep(145.,290.,vD))*smoothstep(.012,.075,shore);
               vec2 brush = cutwaterBrush(p,ambientDriftTime)*pierDetail;
@@ -603,23 +647,23 @@
           }
           if(lake>.001){
             vec2 wind = p-uWindDirection*(5.2*ambientDriftTime);
-            float wash = smoothstep(.29,.76,vnoise(wind*vec2(.018,.038)));
-            float warp = 4.4*vnoise(wind*vec2(.008,.029));
             float lakeDetail = 1.-smoothstep(185.,520.,vD);
+            float littoral = (1.-smoothstep(.0,.42,band))*lake*wet;
             float lakeInk = 0.;
             if(lakeDetail<1.){
               // World-space strokes with enough body to survive the compressed aerial view.
               lakeInk = lakeBrush(wind,1.48,2.25)*.235*(1.-lakeDetail)*smoothstep(.035,.31,band);
             }
             if(lakeDetail>0.){
+              float wash = smoothstep(.29,.76,vnoise(wind*vec2(.018,.038)));
               lakeInk += lakeBrush(wind,1.,1.)*.135*lakeDetail*smoothstep(.035,.31,band);
               vec2 ripples = vec2(wind.x+.11*wind.y,wind.y-.08*wind.x)*vec2(.097,.14);
               lakeInk += brokenCrest(ripples)*(.30+.70*wash)*.23*lakeDetail*smoothstep(.018,.21,band);
+              float warp = 4.4*vnoise(wind*vec2(.008,.029));
+              float shoreRipples = smoothstep(.86,.99,sin(p.y*2.2+warp+ambientDriftTime*.25));
+              lakeInk += .12*littoral*shoreRipples*smoothstep(.32,.70,fbm(p*.075))*lakeDetail;
             }
-            float littoral = (1.-smoothstep(.0,.42,band))*lake*wet;
             float lakeWash = lake*wet*(.153+.032*vnoise(p*.009))+.27*littoral*(.75+.5*vnoise(p*.02));
-            float shoreRipples = smoothstep(.86,.99,sin(p.y*2.2+warp+ambientDriftTime*.25));
-            lakeInk += .12*littoral*shoreRipples*smoothstep(.32,.70,fbm(p*.075))*lakeDetail;
             base = mix(base,vec3(.43,.57,.57),lakeWash);
             ink += lakeInk*lake;
           }
@@ -651,7 +695,10 @@
           // 两江上游越过测绘纹理边界时，最后一段河墨渐收进同一层平原底色。
           vec2 margin = min(p-uRect.xy, uRect.xy+uRect.zw-p);
           float reach = smoothstep(0.,60.,min(margin.x,margin.y))*(1.-riverFade);
-          col = mix(mix(ground,col,reach),uFog,haze);
+          // Leave the flowing center visible even when the two banks are close together.
+          float bankWash = uShoreView*(1.-(1.-lake)*smoothstep(.18,.54,band));
+          col = washShore(mix(ground,col,reach),p,uv,uPaper,bankWash);
+          col = mix(col,uFog,haze);
           gl_FragColor = vec4(col, 1.);
         }`
     })
@@ -664,13 +711,12 @@
   function riverBanks() {
     const cap = new Map();
     // Let the existing lowest stone step pick up the same tide mark as the exposed quay rocks.
-    const dampStone = M.bankStone.clone();
-    dampStone.uniforms = M.bankStone.uniforms;
-    dampStone.defines = {...dampStone.defines, TIDAL_STONE: 1};
+    const dampStone = shoreMaterial(M.bankStone.clone(), M.bankStone.uniforms);
+    dampStone.defines.TIDAL_STONE = 1;
     const batches = [
       { name: '两江近水石驳岸', material: 'BankStone', ink: dampStone, vertices: [], indices: [] },
-      { name: '两江岸坡', material: 'BankGrass', ink: M.bankGrass, vertices: [], indices: [] },
-      { name: '两江分阶近水步道', material: 'Path', ink: M.bankPath, vertices: [], indices: [] }
+      { name: '两江岸坡', material: 'BankGrass', ink: shoreMaterial(M.bankGrass.clone(), M.bankGrass.uniforms), vertices: [], indices: [] },
+      { name: '两江分阶近水步道', material: 'Path', ink: shoreMaterial(M.bankPath.clone(), M.bankPath.uniforms), vertices: [], indices: [] }
     ];
     const profile = [[0, .035], [.15, .17], [.27, .23], [.45, .23],
       [.52, .43], [.66, .43], [.82, .59], [1, LAND_Y]];
@@ -733,7 +779,8 @@
   }
 
   // Let the ink outline dissolve with the downstream wash at the edge of the map.
-  const coastInk = [lineMat, lineMat2].map(base => {
+  const coastLineMaterials = [lineMat, lineMat2];
+  const coastInk = coastLineMaterials.map(base => {
     const mat = base.clone();
     mat.onBeforeCompile = shader => {
       shader.vertexShader = 'varying vec2 vBankXZ;\n'+shader.vertexShader.replace(
@@ -743,6 +790,14 @@
     };
     return mat;
   });
+  function updateShoreView(distance) {
+    const strength = THREE.MathUtils.smoothstep(distance,150,780);
+    coastU.uShoreView.value = strength;
+    for (let i = 0; i < coastInk.length; i++) {
+      coastInk[i].opacity = coastLineMaterials[i].opacity * (1-strength);
+      coastInk[i].visible = strength < 1;
+    }
+  }
   /* 陆地：三镇分别成块，湖洞沿用水体掩膜。 */
   function landMesh(poly, holes) {
     const sh = new THREE.Shape(poly.map(p => coastCap.get(p) || p).map(p => new THREE.Vector2(p[0], -p[1])));
