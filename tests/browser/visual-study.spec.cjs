@@ -227,6 +227,28 @@ test('each atlas plate opens for its own model, with two architectural detail vi
   await expect(page.locator('#atlas-open')).toBeFocused();
 });
 
+test('the tower detail button turns through the four top-floor plaques and back', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  await page.locator('#b-tower').click();
+  await page.getByRole('button', { name: '建筑图录', exact: true }).click();
+  const dialog = page.getByRole('dialog', { name: '建筑图录' });
+  const image = dialog.getByRole('img'), detail = dialog.locator('#atlas-detail');
+  await expect(detail).toHaveText('看西面匾额');
+  for (const [face, next] of [['西', '看东面匾额'], ['东', '看南面匾额'], ['南', '看北面匾额'], ['北', '看全貌']]) {
+    await detail.click();
+    await expect(image).toHaveAttribute('alt', `黄鹤楼 · ${face}面匾额`);
+    await expect(image).toHaveAttribute('src', /^blob:/);
+    expect(await image.evaluate(async image => { await image.decode(); return image.naturalWidth; })).toBe(1120);
+    await expect(detail).toHaveText(next);
+    await expect(detail).toHaveAttribute('aria-pressed', 'true');
+  }
+  await detail.click();
+  await expect(image).toHaveAttribute('alt', '黄鹤楼 · 建筑全貌');
+  await expect(detail).toHaveText('看西面匾额');
+  await expect(detail).toHaveAttribute('aria-pressed', 'false');
+});
+
 test('both bridge craft plates locate their modelled joints in desktop and portrait views', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
