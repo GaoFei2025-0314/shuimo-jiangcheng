@@ -25,6 +25,13 @@ test('reduced motion switches instantly and freezes automatic scenery', async ({
   const underline = await page.locator('#nav [aria-pressed="true"]').evaluate(button =>
     getComputedStyle(button, '::after').transitionDuration);
   expect(underline).toBe('0s');
+  // The new card text resizes the panel; its ResizeObserver re-measures the layout and the map
+  // repaints once more some hundreds of milliseconds later. Sample after that legitimate repaint.
+  await expect.poll(async () => {
+    const before = await page.evaluate(() => window.__testMapPaints);
+    await page.waitForTimeout(300);
+    return await page.evaluate(() => window.__testMapPaints) === before;
+  }, { timeout: 5000 }).toBe(true);
   const first = await motion(page);
   expect(first.tweens).toBe(0);
   await page.waitForTimeout(150);
