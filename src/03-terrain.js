@@ -122,7 +122,10 @@
   const bridgeLocal = (u, y, s) => V(
     AT.bridge.x + bridgeScale*(Math.cos(bridgeAngle)*u + Math.sin(bridgeAngle)*s*bridgeLengthRatio), y,
     AT.bridge.z + bridgeScale*(-Math.sin(bridgeAngle)*u + Math.cos(bridgeAngle)*s*bridgeLengthRatio));
-  const deckGrade = s => bridgeLift + bridgeScale*(11.9-Math.max(0,Math.abs(s)-72)*.127);
+  // tools/blender/bridge.py: the river deck at 11.9 + DECK_LIFT 2.2, falling to its pre-lift landing
+  // height at the ends of the approaches (station 154).
+  const DECK_ROAD = 14.1, DECK_LANDING = 11.9-82*.127, DECK_GRADE = (DECK_ROAD-DECK_LANDING)/82;
+  const deckGrade = s => bridgeLift + bridgeScale*(DECK_ROAD-Math.max(0,Math.abs(s)-72)*DECK_GRADE);
   function hanyangOffset(s) {
     const d = Math.max(0, s-83), t = Math.min(1, d/12);
     return 1.24*(12*t**3*(1-.5*t)+Math.max(0,d-12));

@@ -69,12 +69,12 @@
   // Close-up camera targets use the local axes of the baked Blender meshes.
   const bridgeInscriptions = {
     // The carved tablet faces the Wuchang shore from the landward side of the eastern shaft.
-    bridge: { model: bridge, at: V(8.6,7.65,-84.72), front: V(.12,.06,-1), width: 4.2, distance: 7.5, plate: 'bridge-name' },
+    bridge: { model: bridge, at: V(8.6,9.85,-84.72), front: V(.12,.06,-1), width: 4.2, distance: 7.5, plate: 'bridge-name' },
     yingwuzhou: { model: yingwuzhou, at: V(0,34.25,1.09), front: V(.12,.07,1), width: 17, distance: 23, plate: 'yingwuzhou-detail' }
   };
   const bridgeCraft = {
     bridge: {
-      model: bridge, at: V(5.90,12.57,49.80435), front: V(-1,.19,.19), width: 2.9, distance: 3.35,
+      model: bridge, at: V(5.90,14.77,49.80435), front: V(-1,.19,.19), width: 2.9, distance: 3.35,
       plate: 'bridge-craft', label: '铸铁栏花',
       caption: '荷叶旁，一尾鲤鱼游过铸铁栏板。沿桥再走几步，还能找到花枝上的喜鹊和梅枝下的小鹿。'
     },

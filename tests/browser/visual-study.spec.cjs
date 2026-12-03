@@ -254,7 +254,7 @@ test('both bridge craft plates locate their modelled joints in desktop and portr
   await ready(page);
   const dialog = page.getByRole('dialog', { name: '建筑图录' });
   const bridges = [
-    { key: 'bridge', label: '铸铁栏花', at: [5.90, 12.57, 49.80435] },
+    { key: 'bridge', label: '铸铁栏花', at: [5.90, 14.77, 49.80435] },
     { key: 'yingwuzhou', label: '主缆与吊杆', at: [7.40, 10.6, 34] }
   ];
   for (const { key, label, at } of bridges) {
@@ -328,7 +328,7 @@ test('both inscribed bridge names are legible in the atlas and on the physical m
         const scene = window.__testScene, camera = window.__testCamera, renderer = window.__testRenderer;
         const model = scene.children.find(o => o.userData.modelKey === key);
         // Both names face along the model's z axis: the bridge's carved tablet and the tower beam's lettering.
-        const carved = key === 'bridge', center = carved ? new THREE.Vector3(8.6,7.65,-84.72) : new THREE.Vector3(0,33.24,1.51);
+        const carved = key === 'bridge', center = carved ? new THREE.Vector3(8.6,9.85,-84.72) : new THREE.Vector3(0,33.24,1.51);
         // Find the raised lettering by its actual face plane, independently of material batches.
         const facePoints = mesh => {
           const vertices = mesh.geometry.attributes.position, letters = new THREE.Box3();
@@ -1025,6 +1025,33 @@ test('vessels clear the banks, sit in the water and carry their wakes through ea
     expect(ship.seamDistance).toBeLessThan(.06);
     expect(ship.wakeLength).toBeGreaterThan(0);
   }
+});
+
+test('the Yangtze Bridge truss stands as high above the water as it is deep', async ({ page }) => {
+  await ready(page);
+  const { clearance, depth } = await page.evaluate(() => {
+    const scene = window.__testScene;
+    const bridge = scene.children.find(node => node.userData.modelKey === 'bridge');
+    const water = scene.children.find(node => node.material?.uniforms?.uCutwaterRow);
+    bridge.updateMatrixWorld(true);
+    const level = water.getWorldPosition(new THREE.Vector3()).y;
+    // The two main truss planes stand at model x = ±4.18 over the river spans (|z| < 72).
+    let low = Infinity, high = -Infinity;
+    const p = new THREE.Vector3();
+    bridge.traverse(mesh => {
+      if (!mesh.isMesh || mesh.userData.materialKey !== 'bridgeSteel') return;
+      const positions = mesh.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        p.fromBufferAttribute(positions, i);
+        if (Math.abs(Math.abs(p.x) - 4.18) > .3 || Math.abs(p.z) > 70) continue;
+        p.applyMatrix4(mesh.matrixWorld);
+        low = Math.min(low, p.y); high = Math.max(high, p.y);
+      }
+    });
+    return { clearance: low - level, depth: high - low };
+  });
+  // Site photos give a clear height above high water of about 1.1 truss depths.
+  expect(clearance / depth, `clearance ${clearance.toFixed(2)}, truss ${depth.toFixed(2)}`).toBeGreaterThan(.9);
 });
 
 test('all eight Yangtze Bridge piers split the water locally and fade in the overview', async ({ page }) => {

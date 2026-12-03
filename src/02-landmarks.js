@@ -115,13 +115,17 @@
       let material = architectureMaterials[key];
       if (kind==='apartment' && key==='cityShade') material = apartmentWindow;
       if ((name==='bridge' || name==='yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
-      return { geometry, material };
+      return { geometry, material, key };
     });
   }
   function builtLandmark(name) {
     const group = new THREE.Group();
     group.userData.modelKey = name;
-    architectureParts(name).forEach(({ geometry, material }) => group.add(new THREE.Mesh(geometry, material)));
+    architectureParts(name).forEach(({ geometry, material, key }) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.materialKey = key;
+      group.add(mesh);
+    });
     return group;
   }
 

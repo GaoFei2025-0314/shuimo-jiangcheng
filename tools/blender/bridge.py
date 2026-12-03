@@ -13,9 +13,15 @@ from mesh import Part
 
 
 MAIN_END = 72
-ROAD = 11.9
-LOWER_CHORD = 5.15
-UPPER_CHORD = 11.15
+# Site photos show the truss standing about its own depth above high water; the deck, both
+# chords, the railway and the pier tops share this lift, and the approaches steepen so that
+# they still land where the city streets meet them.
+DECK_LIFT = 2.2
+ROAD = 11.9 + DECK_LIFT
+LOWER_CHORD = 5.15 + DECK_LIFT
+UPPER_CHORD = 11.15 + DECK_LIFT
+LANDING = 11.9 - 82 * .127     # Road height at the approach ends (station 154) before the lift.
+GRADE = (ROAD - LANDING) / (154 - 72)
 PANEL = 4
 ROAD_STATIONS = (-154, -MAIN_END, MAIN_END, 154)
 HANYANG_BEND_START = 83
@@ -25,7 +31,7 @@ MAP_LENGTH_RATIO = .81
 
 
 def road_height(y):
-    return ROAD - max(0, abs(y) - MAIN_END) * .127
+    return ROAD - max(0, abs(y) - MAIN_END) * GRADE
 
 
 def bend_hanyang(parts):
@@ -76,13 +82,13 @@ def build_piers():
     plan = round_ended(6.3, 1.66)
     for y in range(-56, 57, 16):
         loft(piers, [[(x * scale, y + dy * scale, z) for x, dy in plan]
-                     for z, scale in [(-3, 1.04), (.7, 1.02), (4.14, .95)]])
+                     for z, scale in [(-3, 1.04), (.7, 1.02), (4.14 + DECK_LIFT, .95)]])
         loft(caps, [[(x * scale, y + dy * scale, z) for x, dy in plan]
-                    for z, scale in ((4.10, .98), (4.30, 1.03), (4.60, 1.03))])
+                    for z, scale in ((4.10 + DECK_LIFT, .98), (4.30 + DECK_LIFT, 1.03), (4.60 + DECK_LIFT, 1.03))])
         loft(caps, [[(x * scale, y + dy * scale, z) for x, dy in plan]
                     for z, scale in ((.62, 1.035), (.84, 1.035))])
     for y in (-MAIN_END, MAIN_END):
-        piers.box((0, y, .76), (11.3, 3.25, 7.65))
+        piers.box((0, y, .76 + DECK_LIFT/2), (11.3, 3.25, 7.65 + DECK_LIFT))
     for y in range(-MAIN_END, MAIN_END + 1, 16):
         for side in (-1, 1):
             x = side * 4.18
@@ -90,14 +96,14 @@ def build_piers():
             # recessed saddle and wider upper cap. The saddle shape is illustrative.
             loft(footings, [[(x+dx*w, y+dy*d, z) for dx,dy in
                              ((-1,-1),(1,-1),(1,1),(-1,1))]
-                            for z,w,d in ((4.57,.99,.83),(4.64,.99,.83),(4.70,.83,.69))])
-            seats.box((x, y, 4.713), (1.52, 1.25, .075))
-            side_plate(saddles, x, [(y-.49,4.742),(y+.49,4.742),(y+.32,4.875),
-                                    (y+.21,4.903),(y-.21,4.903),(y-.32,4.875)], 1.03)
+                            for z,w,d in ((4.57+DECK_LIFT,.99,.83),(4.64+DECK_LIFT,.99,.83),(4.70+DECK_LIFT,.83,.69))])
+            seats.box((x, y, 4.713+DECK_LIFT), (1.52, 1.25, .075))
+            side_plate(saddles, x, [(y-.49,4.742+DECK_LIFT),(y+.49,4.742+DECK_LIFT),(y+.32,4.875+DECK_LIFT),
+                                    (y+.21,4.903+DECK_LIFT),(y-.21,4.903+DECK_LIFT),(y-.32,4.875+DECK_LIFT)], 1.03)
             for shoulder in (-1, 1):
                 side_plate(seats, x+shoulder*.45,
-                           [(y-.44,4.74),(y+.44,4.74),(y+.29,4.85),(y-.29,4.85)], .19)
-            seats.box((x, y, 4.904), (1.21, 1.05, .10))
+                           [(y-.44,4.74+DECK_LIFT),(y+.44,4.74+DECK_LIFT),(y+.29,4.85+DECK_LIFT),(y-.29,4.85+DECK_LIFT)], .19)
+            seats.box((x, y, 4.904+DECK_LIFT), (1.21, 1.05, .10))
     for part in (piers, caps, footings, seats, saddles):
         part.finish()
 
@@ -116,16 +122,16 @@ def build_trusses_and_rail():
     plates = Part("Gussets and chord flanges", "shadow")
     railbed = Part("Lower railway bed and timber cross ties", "deck")
     rails = Part("Twin railway tracks and longitudinal stringers", "ink")
-    deck_ribbon(railbed, 0, 7.78, (-107, 107), 0, .33, height=lambda _: 5.32)
+    deck_ribbon(railbed, 0, 7.78, (-107, 107), 0, .33, height=lambda _: 5.32 + DECK_LIFT)
     for side in (-1, 1):
-        deck_ribbon(rails, side * 3.8, .29, (-107, 107), 0, .39, height=lambda _: 5.32)
+        deck_ribbon(rails, side * 3.8, .29, (-107, 107), 0, .39, height=lambda _: 5.32 + DECK_LIFT)
     for track in (-2.02, 2.02):
         for offset in (-.72, .72):
-            for width, top, thickness in ((.065, 5.59, .17), (.14, 5.635, .058)):
+            for width, top, thickness in ((.065, 5.59 + DECK_LIFT, .17), (.14, 5.635 + DECK_LIFT, .058)):
                 deck_ribbon(rails, track + offset, width, (-107, 107), 0, thickness,
                             height=lambda _, z=top: z)
         for y in range(-106, 107, 2):
-            railbed.box((track, y, 5.38), (2.43, .37, .15))
+            railbed.box((track, y, 5.38 + DECK_LIFT), (2.43, .37, .15))
     # Each continuous unit covers three spans. Tiny joints separate the flanges.
     # The web is a rhombic lattice: verticals at every panel point and diagonals that span two
     # panels, so neighbouring diagonals cross on the verticals at mid-height.
@@ -450,8 +456,8 @@ def build_approaches():
                 walls.box((x, y, (h - 1.8) / 2), (1.48, 1.55, h + 1.8))
                 moulding.box((x, y, h * .62), (1.64, 1.75, .25))
         # The lower railway continues over stone on each shore before it reaches grade.
-        deck_ribbon(walls, 0, 9.55, sorted((sign*72, sign*107)), 0, 1.04, height=lambda _: 4.90)
-        walls.box((0, sign*106.6, 2.19), (11.4, 1.58, 5.35))
+        deck_ribbon(walls, 0, 9.55, sorted((sign*72, sign*107)), 0, 1.04, height=lambda _: 4.90 + DECK_LIFT)
+        walls.box((0, sign*106.6, 2.19 + DECK_LIFT/2), (11.4, 1.58, 5.35 + DECK_LIFT))
         for x in (-4.8, 4.8):
             deck_ribbon(moulding, x, .39, sorted((sign*72, sign*144)), -.45, .42)
         deck_ribbon(walls, 0, 11.36, sorted((sign*144, sign*154)), -.48, 3.1)
@@ -595,7 +601,7 @@ def build_towers():
 
 GLYPHS = runpy.run_path(str(Path(__file__).with_name('glyphs.gen.py')))['GLYPHS']
 TABLET_TOWER_X = 8.6       # The tablet is set in the landward face of the +x bridgehead shaft.
-TABLET_Z = 7.65
+TABLET_Z = 7.65 + DECK_LIFT
 TABLET_SHAFT = 2.53
 
 
