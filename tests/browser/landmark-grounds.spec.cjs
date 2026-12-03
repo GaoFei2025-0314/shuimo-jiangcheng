@@ -338,6 +338,30 @@ test('hillside landmarks sit on cut terraces instead of sinking into the slope',
   }
 });
 
+test('the Yellow Crane Tower terrace stands proud of the ridge on every side', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const result = await page.evaluate(() => {
+    const { scene, terrainTop, onLand } = window.__dbg;
+    scene.updateMatrixWorld(true);
+    const site = scene.children.find(node => node.userData.focus === 'tower');
+    // tools/blender/tower.py: the stone terrace deck is at local 2.28 and its plinth reaches 12.2.
+    const deck = site.localToWorld(new THREE.Vector3(0, 2.28, 0)).y;
+    let worst = -Infinity, where = null;
+    for (const ring of [6, 11, 12.6, 13.6]) for (let i = 0; i < 96; i++) {
+      const t = i / 24, side = Math.floor(t), f = t - side;
+      const [u, v] = [[2*f-1, -1], [1, 2*f-1], [1-2*f, 1], [-1, 1-2*f]][side].map(c => c * ring);
+      const p = site.localToWorld(new THREE.Vector3(u, 0, v));
+      if (!onLand(p.x, p.z)) continue;
+      const rise = terrainTop(p.x, p.z) - deck;
+      if (rise > worst) { worst = rise; where = [ring, +u.toFixed(1), +v.toFixed(1)]; }
+    }
+    return { worst, where };
+  });
+  // Under the deck and on the walk round the plinth the hill stays at least a stone course below.
+  expect(result.worst, 'ground above the terrace deck at ' + JSON.stringify(result.where)).toBeLessThan(-.9);
+});
+
 test('summit podiums stand on ground all the way round instead of overhanging the slope', async ({ page }) => {
   await page.goto('/?debug');
   await page.waitForFunction(() => window.__ready && window.__dbg);
