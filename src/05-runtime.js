@@ -68,7 +68,8 @@
   let activeView = 'core', cameraMode = 'preset', flight = null, flightStart=0;
   // Close-up camera targets use the local axes of the baked Blender meshes.
   const bridgeInscriptions = {
-    bridge: { model: bridge, at: V(11.98,10.19,-82), front: V(1,.20,.10), width: 7.4, distance: 13, plate: 'bridge-name' },
+    // The carved tablet faces the Wuchang shore from the landward side of the eastern shaft.
+    bridge: { model: bridge, at: V(8.6,7.65,-84.72), front: V(.12,.06,-1), width: 4.2, distance: 7.5, plate: 'bridge-name' },
     yingwuzhou: { model: yingwuzhou, at: V(0,34.25,1.09), front: V(.12,.07,1), width: 17, distance: 23, plate: 'yingwuzhou-detail' }
   };
   const bridgeCraft = {
@@ -353,7 +354,7 @@
     cardTitle.textContent = COPY[key][0];
     cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
       : bridgeCloseView === 'name' && key === 'bridge'
-      ? '桥头堡拱窗上方的六字铭牌为本图游览增设。沿青绿色桁梁望去，上层是公路，下层是双线铁路。'
+      ? '桥头堡朝岸的一面嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
       : COPY[key][1];
     refreshLayout(false);
     moveCamera(viewFor(key), true);

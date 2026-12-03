@@ -1,4 +1,4 @@
-"""Write the Yellow Crane Tower inscriptions as simplified polygon outlines.
+"""Write the landmark inscriptions (Yellow Crane Tower, Wuhan Yangtze River Bridge) as simplified polygon outlines.
 
 Downloads the pinned LXGW WenKai TC Medium release, flattens each TrueType contour and
 thins the points with Douglas-Peucker, so a raised glyph stays near 600 triangles.
@@ -26,8 +26,11 @@ TARGET = ROOT / 'tools/blender/glyphs.gen.py'
 INSCRIPTIONS = {
     'top': ('黃鶴樓', '楚天極目', '南維高拱', '北斗平臨'),
     'ground': ('氣吞雲夢', '簾捲乾坤', '勢連衡嶽', '雲橫九派'),
+    # Wuhan Yangtze River Bridge: the carved bridgehead tablet and its date column.
+    'bridge': ('長江大橋',),
+    'bridgeDate': ('一九五七年十月',),
 }
-TOLERANCE = {'top': 7.0, 'ground': 11.0}
+TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0}
 
 
 class Flatten(BasePen):

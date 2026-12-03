@@ -87,7 +87,8 @@ function main(argv) {
   }
   if (!specs.length) return 0;
   const targets = all ? [] : specs.map(spec => `tests/browser/${spec}.spec.cjs`);
-  return run('npx', ['playwright', 'test', '--project', 'chromium', ...targets, ...passThrough]);
+  // --project takes several values, so bind it with '=' or the spec paths become project names.
+  return run('npx', ['playwright', 'test', '--project=chromium', ...targets, ...passThrough]);
 }
 
 module.exports = { selectSpecs, SPECS, ALL };
