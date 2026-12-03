@@ -89,8 +89,8 @@ test('Tab visits only visible controls and Enter activates the focused destinati
   await expect(page.locator('#cardTitle')).toHaveText('武大 · 老斋舍');
 });
 
-async function controlPaintTiming(page, animate = true) {
-  await page.setViewportSize({ width: 480, height: 360 });
+async function controlPaintTiming(page, animate = true, viewport = { width: 480, height: 360 }) {
+  await page.setViewportSize(viewport);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?debug');
   await page.waitForFunction(() => window.__dbg && window.__ready);
@@ -199,24 +199,27 @@ test('three consecutive fast full-size still paints restore multisampling', asyn
   await controlPaintTiming(page);
   const report = await page.evaluate(() => {
     window.samplePaint(16);
-    window.samplePaint(16);
+    window.samplePaint(650); // Let startup paints settle before sampling still frames.
     const samples = [180, 180, 79, 79, 80, 79, 79, 79].map(window.samplePaint);
     [180, 180, 79].forEach(window.samplePaint);
-    window.__dbg.controls.dispatchEvent({ type: 'change' });
+    window.__dbg.camera.position.x += 5;
     window.samplePaint(79); // 上一帧是第二次快静景，本次绘制包含镜头变化。
-    const afterMotion = [79, 79, 79, 79].map(window.samplePaint);
+    const afterMotion = Array.from({ length: 12 }, () => window.samplePaint(79));
     const state = Object.getOwnPropertyDescriptor(window.__dbg, 'slowRaster');
     return { samples, afterMotion, readOnly: Boolean(state?.get && !state.set) };
   });
   expect(report.samples.map(s => s.multisample)).toEqual([true, false, false, false, false, false, false, true]);
   expect(report.samples.map(s => s.slow)).toEqual([false, true, true, true, true, true, true, false]);
-  expect(report.afterMotion.map(s => s.slow)).toEqual([true, true, true, false]);
+  expect(report.afterMotion.map(s => s.slow)).toEqual([...Array(11).fill(true), false]);
+  expect(report.afterMotion.map(s => s.multisample)).toEqual([...Array(11).fill(false), true]);
   expect(report.readOnly).toBe(true);
 });
 
-test('ink print releases each depth texture on replacement and cleanup', async ({ page }) => {
+test('motion at 1x keeps full resolution and reuses the two print depth attachments', async ({ page }) => {
   await controlPaintTiming(page);
   const releases = await page.evaluate(() => {
+    window.samplePaint(16);
+    window.samplePaint(650);
     const renderer = window.__testRenderer, gl = renderer.getContext();
     const setTarget = renderer.setRenderTarget.bind(renderer), remove = gl.deleteTexture.bind(gl);
     const depths = new Map();
@@ -232,13 +235,98 @@ test('ink print releases each depth texture on replacement and cleanup', async (
       if (depth) depth.deleted++;
       remove(texture);
     };
-    [16, 16, 180, 180, 79, 79, 79].forEach(window.samplePaint);
+    const still = window.samplePaint(16);
+    const sampleQuality = () => ({ ratio: window.__dbg.pixelRatio, multisample: window.__dbg.printMSAA });
+    function moveAndSettle() {
+      window.__dbg.camera.position.x += 5;
+      window.samplePaint(16);
+      const start = sampleQuality();
+      for (let i = 0; i < 7; i++) window.tickPaint(79);
+      window.samplePaint(79); // 632ms since the change, still in motion quality.
+      const tail = sampleQuality();
+      window.samplePaint(24); // 656ms since the change, full quality again.
+      return [start, tail, sampleQuality()];
+    }
+    const cycles = [moveAndSettle(), moveAndSettle()];
+    const beforeReplacement = [...depths.values()].map(d => d.deleted);
+    [180, 180, 79, 79, 79].forEach(window.samplePaint);
     const beforeCleanup = [...depths.values()].map(d => d.deleted);
     renderer.domElement.dispatchEvent(new Event('webglcontextlost', { cancelable: true }));
-    return { beforeCleanup, textures: [...depths.values()] };
+    return { still, cycles, beforeReplacement, beforeCleanup, textures: [...depths.values()] };
   });
-  expect(releases.beforeCleanup).toEqual([1, 1, 0]);
+  expect(releases.still.multisample).toBe(true);
+  const cycle = [false, false, true].map(multisample => ({ ratio: 1, multisample }));
+  expect(releases.cycles).toEqual([cycle, cycle]);
+  expect(releases.beforeReplacement).toEqual([0, 0]);
+  expect(releases.beforeCleanup).toEqual([1, 0, 1, 0]);
   expect(releases.textures).toEqual([
-    { multisample: true, deleted: 1 }, { multisample: false, deleted: 1 }, { multisample: true, deleted: 1 }
+    { multisample: true, deleted: 1 }, { multisample: false, deleted: 1 },
+    { multisample: false, deleted: 1 }, { multisample: true, deleted: 1 }
   ]);
+});
+
+test('motion quality ends during the damping tail', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 2 }));
+  await controlPaintTiming(page, true, { width: 1200, height: 720 });
+  const report = await page.evaluate(() => {
+    const { camera, controls } = window.__dbg;
+    const quality = () => ({ ratio: window.__dbg.pixelRatio, multisample: window.__dbg.printMSAA });
+    function move(amount) {
+      camera.position.x += amount;
+      controls.dispatchEvent({ type: 'change' });
+    }
+    function tailPaint(ms) {
+      move(.001);
+      return window.tickPaint(ms);
+    }
+    window.samplePaint(16);
+    window.samplePaint(650);
+    move(5);
+    window.samplePaint(16);
+    const moving = quality();
+    for (let i = 0; i < 8; i++) tailPaint(79);
+    const before = quality(); // 632ms since the visible movement.
+    const recoveredPaint = tailPaint(24); // 656ms, with another change event.
+    const recovered = quality();
+    const continuedPaint = tailPaint(16);
+    return { moving, before, recoveredPaint, recovered, continuedPaint, continued: quality() };
+  });
+  expect(report.moving.ratio).toBeLessThan(2);
+  expect(report.moving.multisample).toBe(false);
+  expect(report.before).toEqual(report.moving);
+  expect(report.recoveredPaint).toBe(true);
+  expect(report.recovered).toEqual({ ratio: 2, multisample: true });
+  expect(report.continuedPaint).toBe(true);
+  expect(report.continued).toEqual(report.recovered);
+});
+
+test('motion budgets drawing pixels on a 2x display and reduced motion restores full quality', async ({ page }) => {
+  await page.addInitScript(() => Object.defineProperty(window, 'devicePixelRatio', { get: () => 2 }));
+  await controlPaintTiming(page, true, { width: 1200, height: 720 });
+  const motion = await page.evaluate(() => {
+    window.__dbg.controls.dispatchEvent({ type: 'start' });
+    window.samplePaint(16);
+    const { pixelRatio, printMSAA } = window.__dbg;
+    const { width, height } = window.__testRenderer.domElement;
+    const readOnly = ['pixelRatio', 'printMSAA'].every(key => {
+      const descriptor = Object.getOwnPropertyDescriptor(window.__dbg, key);
+      return descriptor?.get && !descriptor.set;
+    });
+    window.motionChanged = new Promise(done => {
+      matchMedia('(prefers-reduced-motion: reduce)').addEventListener('change', done, { once: true });
+    });
+    return { pixelRatio, printMSAA, pixels: width * height, readOnly };
+  });
+  expect(motion.pixelRatio).toBeCloseTo(Math.sqrt(2500000 / (1200 * 720)), 5);
+  expect(motion.printMSAA).toBe(false);
+  expect(motion.pixels).toBeLessThanOrEqual(2500000);
+  expect(motion.readOnly).toBe(true);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  const still = await page.evaluate(async () => {
+    await window.motionChanged;
+    return { ...window.samplePaint(16), pixelRatio: window.__dbg.pixelRatio, printMSAA: window.__dbg.printMSAA };
+  });
+  expect(still.pixelRatio).toBe(2);
+  expect(still.printMSAA).toBe(true);
+  expect(still.multisample).toBe(true);
 });
