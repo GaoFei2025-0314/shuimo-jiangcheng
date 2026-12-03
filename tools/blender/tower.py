@@ -1,5 +1,5 @@
 """Yellow Crane Tower. Dimensions are in the map's exaggerated landmark units."""
-from math import cos, hypot, sin, tau
+from math import atan2, cos, hypot, sin, tau
 from pathlib import Path
 import runpy
 
@@ -96,27 +96,63 @@ def raised_tile(part, path, radius, height):
     part.solid(verts, faces)
 
 
-def roof(level, radius, neck, eave_z, height):
+# The crown is a small square pyramid: four lifted corners and four straight eaves.
+CROWN = [(*turn(x, y, side), lift) for side in range(4) for x, y, lift in ((-1, -1, 1), (0, -1, 0))]
+# Fish-tail ridge ornament in (along, up) units: a body rising from the ridge and a split tail.
+FISH = ((0, 0), (.13, .04), (.20, .20), (.15, .40), (.25, .56), (.30, .78), (.17, .66),
+        (.09, .84), (.02, .64), (-.10, .74), (-.05, .52), (-.02, .34), (-.10, .14), (-.08, 0))
+
+
+def fin(part, origin, direction, outline, scale, thickness):
+    """Extrude an (along, up) outline sideways, standing on origin and facing direction."""
+    dx, dy = direction
+    length = hypot(dx, dy)
+    dx, dy = dx / length, dy / length
+    nx, ny = dy, -dx   # direction x up: the extrusion axis.
+    uh = list(outline)
+    area2 = sum(u * uh[(i+1) % len(uh)][1] - h * uh[(i+1) % len(uh)][0]
+                for i, (u, h) in enumerate(uh))
+    if area2 < 0:
+        uh.reverse()
+    n = len(uh)
+    ox, oy, oz = origin
+    verts = [(ox + dx*u*scale + nx*s*thickness/2, oy + dy*u*scale + ny*s*thickness/2, oz + h*scale)
+             for s in (-1, 1) for u, h in uh]
+    faces = [tuple(reversed(range(n))), tuple(range(n, 2*n))]
+    faces.extend((i, (i+1) % n, (i+1) % n + n, i + n) for i in range(n))
+    part.solid(verts, faces)
+
+
+def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 5, 5, 4),
+         bay_rise=0.0):
     tiles = Part(f'{level} - gold glazed roof and field tiles', 'roofGold')
     ridges = Part(f'{level} - rolled hips and sweeping eaves', 'bronze')
     soffit = Part(f'{level} - underside and eave fascia', 'timber')
+    fish = Part(f'{level} - fish-tail ridge ornaments', 'roofGold')
     # Sample straight eave runs more closely across the wide gallery than in a valley.
+    # On the storeys, each projecting gallery carries its own roof: its straight front
+    # eave stands above the diagonal wings and drops back to them at the valleys.
     stations = []
-    for i, (a, b) in enumerate(edges(PERIMETER)):
-        count = (14, 4, 5, 5, 4)[i % 5]
+    for i, (a, b) in enumerate(edges(outline)):
+        edge = i % len(counts)
+        count = counts[edge]
         for j in range(count):
             t = j / count
             x, y = (a[k] + (b[k] - a[k]) * t for k in (0, 1))
             curl = a[2] * (1-t)**3.7 + b[2] * t**3.7
-            stations.append((x, y, curl, j == 0 and a[2] > 0, j % 2 == 0))
+            bay = 0.0
+            if bay_rise:
+                bay = (1.0, (1-t)**1.6, 0.0, 0.0, t**1.6)[edge]
+            stations.append((x, y, curl, j == 0 and a[2] > 0, j % 2 == 0, bay, edge == 0))
 
     def point(station, v):
-        x, y, curl = station[:3]
+        x, y, curl, _, _, bay = station[:6]
         # The upper ring returns to the wall while the outer four bays reach forward.
         r = radius + (neck - radius) * v
         wing = 1 + .043 * curl * (1-v)**2
         return (x * r * wing, y * r * wing,
-                eave_z + height * v**1.65 + (1.18 if level == 1 else 1.38) * curl * (1-v)**2.8)
+                eave_z + height * v**1.65 + (1.18 if level == 1 else 1.38) * curl * (1-v)**2.8
+                + bay_rise * bay * (1-v)**1.3)
 
     n = len(stations)
     rows = (0, .15, .34, .56, .78, 1)
@@ -138,30 +174,59 @@ def roof(level, radius, neck, eave_z, height):
     soffit.solid(top[:n] + lower[:n],
                  [(i, i+n, (i+1)%n+n, (i+1)%n) for i in range(n)])
     raised_tile(ridges, top[:n] + [top[0]], .105, .09)
+    size = 1.25 if level == 'crown' else 1.55 if level == 1 else 1.3
     for station in stations:
-        x, y, curl, hip, field = station
+        x, y, curl, hip, field, bay, front = station
         if hip:
             path = [point(station, v) for v in rows]
             raised_tile(ridges, path, .12, .15)
-            # The lip rolls up and narrows towards a short ceramic finial.
+            # A short rolled lip, then a glazed fish-tail ornament and two gilt nails up the hip.
             px, py, pz = path[0]
             length = hypot(x, y)
             dx, dy = x / length, y / length
-            slices = ((-.20, .02, .16), (.04, .17, .15), (.20, .40, .095), (.20, .63, .025))
+            slices = ((-.20, .02, .16), (.04, .17, .15), (.16, .30, .07))
             verts = [(px + dx*d + cos(k*tau/6)*r, py + dy*d + sin(k*tau/6)*r, pz+h)
                      for d, h, r in slices for k in range(6)]
             quads = [(j*6+k, j*6+(k+1)%6, (j+1)*6+(k+1)%6, (j+1)*6+k)
                      for j in range(len(slices)-1) for k in range(6)]
             ridges.solid(verts, quads + [tuple(range(len(verts)-6, len(verts)))])
+            seat = tuple(p + .22*(q-p) for p, q in zip(path[0], path[1]))
+            fin(fish, (seat[0], seat[1], seat[2] + .08), (dx, dy), FISH, size, .10)
+            for f in (.42, .62):
+                stud = tuple(p + f*(q-p) for p, q in zip(path[0], path[1]))
+                ridges.box((stud[0], stud[1], stud[2] + .16), (.11, .11, .11))
         elif field:
             path = [point(station, v) for v in rows[:-1]]
             # Stop the tile before the neck, following the final planar mesh edge.
             end = point(station, 1)
             path.append(tuple(a + .60*(b-a) for a, b in zip(path[-1], end)))
             raised_tile(tiles, path, .055, .055)
-    tiles.finish()
-    ridges.finish()
-    soffit.finish()
+            # A pointed drip tile hangs below the eave at the foot of each rib.
+            ex, ey, ez = path[0]
+            tiles.box((ex, ey, ez - .17), (.13, .13, .13), atan2(y, x) + tau/8)
+    if bay_rise:
+        # The gallery roof's own main ridge runs along the facade, closed by two ornaments.
+        for side in range(4):
+            run = [s for s in stations[side*n//4:(side+1)*n//4] if s[6]]
+            run.append(stations[(side*n//4 + len(run)) % n])
+            path = [point(s, .40) for s in run]
+            path = [(px, py, pz + .10) for px, py, pz in path]
+            raised_tile(ridges, path, .16, .30)
+            for end, other in ((path[0], path[1]), (path[-1], path[-2])):
+                fin(fish, (end[0], end[1], end[2] + .18), (end[0]-other[0], end[1]-other[1]),
+                    FISH, size * 1.25, .12)
+    for part in (tiles, ridges, soffit, fish):
+        part.finish()
+
+
+def drum(base, top, radius):
+    """Short square drum between the fifth roof and the crown."""
+    wall = Part('Crown - vermilion drum', 'vermilion')
+    band = Part('Crown - blue-green drum frieze', 'glaze')
+    wall.prism(clipped_square(radius, radius*.18), base - .3, top - .28)
+    band.prism(clipped_square(radius*1.04, radius*.19), top - .30, top)
+    wall.finish()
+    band.finish()
 
 
 def gallery(level, radius, floor, clear):
@@ -391,8 +456,12 @@ def build():
         clear = 3.95 if i == 0 else 3.58
         gallery(i+1, radius, floor, clear)
         eave_z = floor + clear - .42
-        neck = radii[i+1] * .91 if i+1 < len(radii) else .33
-        rise = floors[i+1] - eave_z + .10 if i+1 < len(floors) else 5.30
-        roof(i+1, radius*1.34, neck, eave_z, rise)
+        neck = radii[i+1] * .91 if i+1 < len(radii) else 2.25
+        rise = floors[i+1] - eave_z + .10 if i+1 < len(floors) else 2.0
+        roof(i+1, radius*1.34, neck, eave_z, rise, bay_rise=.62 if i == 0 else .55)
     plaques(radii)
-    spire(floors[-1]+3.58-.42+5.30-.04)
+    # Above the fifth roof a short drum lifts a small square pyramid and its gourd.
+    base = floors[-1] + 3.58 - .42 + 2.0
+    drum(base, base + 1.0, 2.05)
+    roof('crown', 3.15, .26, base + .72, 2.35, outline=CROWN, counts=(6, 6))
+    spire(base + .72 + 2.35 - .04)
