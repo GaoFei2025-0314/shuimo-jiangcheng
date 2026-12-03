@@ -31,6 +31,18 @@ node tests/live-smoke.cjs webkit
 
 `npm test` 运行构建、建筑几何编解码、陆地与湖泊判定等价性、Python 单元测试，以及 Chromium 和 WebKit 的浏览器回归。浏览器用例覆盖单文件离线打开、字体加载和失败恢复。截图、报告和失败追踪保存在 `output/playwright/`。此前的验收记录见 [体验修复验收](docs/repair-map-experience.md)。
 
+### 测试分级
+
+一个任务的各阶段在同一分支上连续提交，只开一个 PR、合并一次。阶段成果用 PR 的 Vercel 预览或截图确认，不靠逐段合并。
+
+| 级别 | 时机 | 命令 | 内容 | 耗时 |
+|---|---|---|---|---|
+| L1 快速 | 每次改完 | `npm run test:quick` | 构建、几何编解码、地形判定与 Python 单元测试 | 约 10 秒 |
+| L2 相关 | 每个阶段提交前 | `npm run test:affected` | L1，再按改动文件挑出相关的浏览器用例，只用 Chromium | 数分钟 |
+| L3 全量 | 合并前一次 | `npm test` | 全部用例，Chromium 与 WebKit，两个进程并行 | 约 21 分钟 |
+
+`test:affected` 对比 `origin/master` 与当前分支（含未提交和新建文件），打印每个文件挑中的用例，规则在 `tests/affected.cjs`。改动 `01-core.js`、地形、构建脚本、测试夹具、依赖或未登记的源码时会跑全部浏览器用例；只改文档和离线测试时跳过浏览器。`-- --dry-run` 只列出选择结果，`-- --base <ref>` 换对比基线，其余参数传给 Playwright。新增浏览器用例文件时同步登记到 `tests/affected.cjs`，`tests/affected.test.cjs` 会检查清单是否齐全。
+
 ### 重新生成离线字体
 
 页面文案、诗句或地名使用新字符时，运行字体脚本重新提取页面和源码中的字符。脚本从 Google Fonts 官方仓库的固定版本下载 Ma Shan Zheng 和 Noto Serif SC，生成 `assets/fonts/` 中的 WOFF2 子集，并保存 OFL 许可证。[Ma Shan Zheng 许可证](docs/ma-shan-zheng-ofl.txt) · [Noto Serif SC 许可证](docs/noto-serif-sc-ofl.txt)
@@ -99,6 +111,7 @@ tools/blender/       地标、街屋与树木建模，全城工程组装和渲�
   streets.py         读 output/osm/ 的采集与街道数据，在 Blender 中烘焙核心区街块并写 src/streets.gen.js
   capture-core.cjs   从网页采集核心区的陆地格网、手绘街道、楼群与保护圈，写 output/osm/core-context.json
 tests/               单文件构建、浏览器交互回归与取景截图
+  affected.cjs       L2 分级：按改动文件挑选浏览器用例（affected.test.cjs 校验规则与用例清单）
   architecture-codec.test.cjs  Python 编码与网页解码的往返对照
   terrain-membership.test.cjs  原版陆地与湖泊判定的逐点对照
   python/            建筑编码、osm.py 和 streetgeo.py 的单元测试（npm run test:python）
