@@ -39,7 +39,7 @@ node tests/live-smoke.cjs webkit
 |---|---|---|---|---|
 | L1 快速 | 每次改完 | `npm run test:quick` | 构建、几何编解码、地形判定与 Python 单元测试 | 约 10 秒 |
 | L2 相关 | 每个阶段提交前 | `npm run test:affected` | L1，再按改动文件挑出相关的浏览器用例，只用 Chromium | 数分钟 |
-| L3 全量 | 合并前一次 | `npm test` | 全部用例，Chromium 与 WebKit | 约 36 分钟 |
+| L3 全量 | 合并前一次 | `npm test` | 全部用例，Chromium 与 WebKit，两个进程并行 | 约 21 分钟 |
 
 `test:affected` 对比 `origin/master` 与当前分支（含未提交和新建文件），打印每个文件挑中的用例，规则在 `tests/affected.cjs`。改动 `01-core.js`、地形、构建脚本、测试夹具、依赖或未登记的源码时会跑全部浏览器用例；只改文档和离线测试时跳过浏览器。`-- --dry-run` 只列出选择结果，`-- --base <ref>` 换对比基线，其余参数传给 Playwright。新增浏览器用例文件时同步登记到 `tests/affected.cjs`，`tests/affected.test.cjs` 会检查清单是否齐全。
 
