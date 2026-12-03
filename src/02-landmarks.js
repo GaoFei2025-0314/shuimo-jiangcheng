@@ -9,14 +9,15 @@
     roofGold: ['#78502e', '#dbb878'], bronze: ['#685336', '#d0ae6e'],
     ink: ['#28312c', '#50564b'], shadow: ['#373b34', '#666452'],
     steel: ['#263e3e', '#7b9389'], deck: ['#646961', '#ada99b'],
-    plaqueBlue: ['#10242e', '#345968'], plaqueInk: ['#0c1318', '#2c3842'],
+    bridgeSteel: ['#3f4544', '#a3a9a5'], granite: ['#6d6b64', '#d3d0c6'],
+    plaqueInk: ['#0c1318', '#2c3842'],
     plaqueGold: ['#c09650', '#f3d88d'],
     suspensionOrange: ['#864432', '#dc895d'],
     glaze: ['#42574e', '#8c9a87'],
     cityWall: ['#a19788', '#ddd6c6'], cityRoof: ['#65736c', '#aaafa0'],
     cityBrick: ['#888578', '#c6b9a6'], cityShade: ['#7f8075', '#b0ac9c']
   };
-  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, shadow:.18, steel:.33, glaze:.21 };
+  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, shadow:.18, steel:.33, bridgeSteel:.33, glaze:.21 };
   const distantCityWash = { cityWall:.27, cityRoof:.68, cityBrick:.43, cityShade:.80 };
   const cityDetail = {cityWall:'CITY_WALL',cityRoof:'CITY_TILE',cityBrick:'CITY_BRICK',cityShade:'CITY_JOINERY'};
   const cityCloseFade = {value:new THREE.Vector2(6,14)};
@@ -49,7 +50,7 @@
     return [key, material];
   }));
   const bridgeFinishes = {};
-  for (const key of ['steel', 'suspensionOrange', 'vermilion']) {
+  for (const key of ['steel', 'bridgeSteel', 'suspensionOrange', 'vermilion']) {
     const base = architectureMaterials[key], finish = base.clone();
     finish.uniforms = base.uniforms;
     finish.defines = { ...base.defines, BRIDGE_PAINT: 1 };
@@ -114,13 +115,17 @@
       let material = architectureMaterials[key];
       if (kind==='apartment' && key==='cityShade') material = apartmentWindow;
       if ((name==='bridge' || name==='yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
-      return { geometry, material };
+      return { geometry, material, key };
     });
   }
   function builtLandmark(name) {
     const group = new THREE.Group();
     group.userData.modelKey = name;
-    architectureParts(name).forEach(({ geometry, material }) => group.add(new THREE.Mesh(geometry, material)));
+    architectureParts(name).forEach(({ geometry, material, key }) => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.materialKey = key;
+      group.add(mesh);
+    });
     return group;
   }
 

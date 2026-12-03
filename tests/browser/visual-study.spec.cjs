@@ -254,7 +254,7 @@ test('both bridge craft plates locate their modelled joints in desktop and portr
   await ready(page);
   const dialog = page.getByRole('dialog', { name: '建筑图录' });
   const bridges = [
-    { key: 'bridge', label: '铸铁栏花', at: [5.90, 12.57, 49.80435] },
+    { key: 'bridge', label: '铸铁栏花', at: [5.90, 14.77, 49.80435] },
     { key: 'yingwuzhou', label: '主缆与吊杆', at: [7.40, 10.6, 34] }
   ];
   for (const { key, label, at } of bridges) {
@@ -323,20 +323,20 @@ test('both inscribed bridge names are legible in the atlas and on the physical m
       await expect(plate).toHaveAttribute('alt', name+' · 桥名题字');
       expect(await plate.evaluate(async img => { await img.decode(); return img.naturalWidth; })).toBeGreaterThanOrEqual(1000);
       await page.getByRole('button', { name: '在地图中看桥名' }).click();
-      const glyphPixels = await page.evaluate(async ({ key, count }) => {
+      const glyphPixels = await page.evaluate(async ({ key, count, vertical }) => {
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const scene = window.__testScene, camera = window.__testCamera, renderer = window.__testRenderer;
         const model = scene.children.find(o => o.userData.modelKey === key);
-        const steel = key === 'bridge', center = steel ? new THREE.Vector3(11.98,10.19,-82) : new THREE.Vector3(0,33.24,1.51);
+        // Both names face along the model's z axis: the bridge's carved tablet and the tower beam's lettering.
+        const carved = key === 'bridge', center = carved ? new THREE.Vector3(8.6,9.85,-84.72) : new THREE.Vector3(0,33.24,1.51);
         // Find the raised lettering by its actual face plane, independently of material batches.
         const facePoints = mesh => {
           const vertices = mesh.geometry.attributes.position, letters = new THREE.Box3();
           const p = new THREE.Vector3(); let hits = 0;
           for (let i=0; i<vertices.count; i++) {
             p.fromBufferAttribute(vertices,i);
-            const normalOffset = steel ? p.x-center.x : p.z-center.z;
-            const lateral = steel ? p.z-center.z : p.x-center.x;
-            if (Math.abs(normalOffset)>.045 || Math.abs(lateral)>(steel ? 2.1 : 5.4) || Math.abs(p.y-center.y)>(steel ? .32 : .61)) continue;
+            const normalOffset = p.z-center.z, lateral = p.x-center.x;
+            if (Math.abs(normalOffset)>.045 || Math.abs(lateral)>(carved ? .8 : 5.4) || Math.abs(p.y-center.y)>(carved ? 1.4 : .61)) continue;
             letters.expandByPoint(p); hits++;
           }
           return { mesh, letters, hits };
@@ -362,11 +362,12 @@ test('both inscribed bridge names are legible in the atlas and on the physical m
             const px = new THREE.Vector2((p.x+1)*w/2,(p.y+1)*h/2); min.min(px); max.max(px);
           }
           if (min.x<0 || min.y<0 || max.x>w || max.y>h) throw Error('Inscription outside the viewport');
+          // Count changed pixels per character: across a horizontal name, down a vertical tablet.
           const columns = Array(count).fill(0);
           for (let y=Math.ceil(min.y); y<max.y; y++) for (let x=Math.ceil(min.x); x<max.x; x++) {
             const offset = (y*w+x)*4;
             if (Math.abs(actual[offset+1]-plain[offset+1])>20)
-              columns[Math.floor((x-min.x)*count/(max.x-min.x))]++;
+              columns[vertical ? Math.floor((max.y-y)*count/(max.y-min.y)) : Math.floor((x-min.x)*count/(max.x-min.x))]++;
           }
           return columns;
         } finally {
@@ -374,7 +375,7 @@ test('both inscribed bridge names are legible in the atlas and on the physical m
           renderer.setRenderTarget(previous);
           target.dispose();
         }
-      }, { key, count: name.length });
+      }, { key, count: key === 'bridge' ? 4 : name.length, vertical: key === 'bridge' });
       expect(Math.min(...glyphPixels)).toBeGreaterThan(8);
       await page.locator('#b-'+key).click();
       await page.locator('#atlas-open').click();
@@ -1024,6 +1025,33 @@ test('vessels clear the banks, sit in the water and carry their wakes through ea
     expect(ship.seamDistance).toBeLessThan(.06);
     expect(ship.wakeLength).toBeGreaterThan(0);
   }
+});
+
+test('the Yangtze Bridge truss stands as high above the water as it is deep', async ({ page }) => {
+  await ready(page);
+  const { clearance, depth } = await page.evaluate(() => {
+    const scene = window.__testScene;
+    const bridge = scene.children.find(node => node.userData.modelKey === 'bridge');
+    const water = scene.children.find(node => node.material?.uniforms?.uCutwaterRow);
+    bridge.updateMatrixWorld(true);
+    const level = water.getWorldPosition(new THREE.Vector3()).y;
+    // The two main truss planes stand at model x = ±4.18 over the river spans (|z| < 72).
+    let low = Infinity, high = -Infinity;
+    const p = new THREE.Vector3();
+    bridge.traverse(mesh => {
+      if (!mesh.isMesh || mesh.userData.materialKey !== 'bridgeSteel') return;
+      const positions = mesh.geometry.attributes.position;
+      for (let i = 0; i < positions.count; i++) {
+        p.fromBufferAttribute(positions, i);
+        if (Math.abs(Math.abs(p.x) - 4.18) > .3 || Math.abs(p.z) > 70) continue;
+        p.applyMatrix4(mesh.matrixWorld);
+        low = Math.min(low, p.y); high = Math.max(high, p.y);
+      }
+    });
+    return { clearance: low - level, depth: high - low };
+  });
+  // Site photos give a clear height above high water of about 1.1 truss depths.
+  expect(clearance / depth, `clearance ${clearance.toFixed(2)}, truss ${depth.toFixed(2)}`).toBeGreaterThan(.9);
 });
 
 test('all eight Yangtze Bridge piers split the water locally and fade in the overview', async ({ page }) => {
