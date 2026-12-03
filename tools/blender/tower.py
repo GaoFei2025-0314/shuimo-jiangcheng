@@ -1,5 +1,7 @@
 """Yellow Crane Tower. Dimensions are in the map's exaggerated landmark units."""
 from math import cos, hypot, sin, tau
+from pathlib import Path
+import runpy
 
 import bmesh
 import bpy
@@ -223,112 +225,33 @@ def gallery(level, radius, floor, clear):
         part.finish()
 
 
-# The west-facing fifth-floor gold inscription reads 黃鶴樓 from right to left.
-# Outlines from LXGW WenKai TC Bold, © 2024 The LXGW WenKai Project Authors.
-# https://github.com/lxgw/LxgwWenKaiTC — SIL Open Font License 1.1.
-# Only the three scaled glyph outlines are used, with the title rendered as relief.
-GLYPH_OUTLINES = {
-    '樓': (
-        '567,145 714,152 686,117 647,79 588,95 535,108 548,124',
-        '600,363 600,317 494,312 487,357',
-        '795,372 785,326 668,320 669,365',
-        '601,554 600,513 515,508 512,549',
-        '756,563 752,520 670,515 670,557',
-        '601,649 601,610 506,604 503,643',
-        '767,658 763,618 671,613 671,652',
-        '264,-72 269,350 292,318 318,274 342,254 369,265 387,290 374,318 342,363 306,406 276,424 270,424 '
-        '271,479 371,487 390,494 397,508 388,527 366,546 343,555 334,554 300,546 271,543 274,743 268,763 '
-        '240,779 206,787 192,784 188,773 192,761 200,744 203,725 201,538 111,532 103,532 94,531 66,534 '
-        '64,534 60,535 47,523 52,508 68,480 101,466 116,466 132,468 183,472 118,298 38,131 29,105 41,90 '
-        '61,102 94,140 136,204 187,295 200,326 199,296 198,204 198,111 196,38 196,10 194,-16 189,-42 '
-        '188,-50 187,-56 208,-88 240,-102 258,-94',
-        '800,157 949,164 971,169 978,178 967,202 943,220 923,228 914,227 906,223 887,219 865,217 615,207 '
-        '624,220 629,234 622,250 608,263 858,275 874,278 882,290 876,305 859,323 874,372 878,382 882,394 '
-        '865,418 833,428 827,428 669,419 669,460 819,467 841,470 851,480 844,498 822,517 830,566 922,571 '
-        '942,575 951,586 942,603 920,621 894,629 888,629 882,628 862,624 840,622 839,622 845,659 849,666 '
-        '852,678 836,702 800,715 789,715 671,709 672,787 656,806 625,814 606,816 589,803 591,792 598,776 '
-        '601,759 601,706 497,700 452,712 425,716 412,713 407,703 415,683 424,664 431,640 434,601 416,600 '
-        '406,600 385,601 362,604 357,604 346,594 347,587 364,560 382,548 408,544 418,544 429,545 440,546 '
-        '442,524 444,510 444,496 444,486 442,476 442,472 441,467 454,447 478,436 498,432 514,438 520,456 '
-        '520,454 600,458 600,417 481,410 438,420 413,423 396,411 400,400 407,387 416,356 424,303 425,294 '
-        '422,275 422,268 434,246 460,235 480,232 496,237 502,253 502,258 502,259 551,261 551,257 549,244 '
-        '546,233 536,217 527,202 390,197 382,196 373,196 354,198 333,201 326,202 315,194 316,184 325,165 '
-        '339,149 356,141 385,138 398,138 480,141 458,112 453,95 454,85 476,61 503,54 550,44 586,35 545,13 '
-        '492,-8 360,-45 332,-55 322,-70 330,-81 352,-85 358,-85 366,-84 456,-70 536,-50 604,-22 661,10 '
-        '762,-30 862,-76 892,-86 916,-70 923,-43 918,-26 892,-9 866,3 829,18 780,35 718,56',
-        '202,331 203,334 207,342 201,315',
-    ),
-    '鶴': (
-        '292,137 291,67 203,63 203,131',
-        '569,-28 591,61 602,145 602,151 603,156 596,172 575,179 568,180 563,180 546,174 539,155 526,73 '
-        '505,4 499,-16 504,-31 521,-42 545,-49 559,-44',
-        '697,36 697,42 696,48 689,100 682,136 670,174 653,184 645,183 626,177 617,158 617,152 618,145 '
-        '626,92 631,37 637,15 655,7 680,10 692,20',
-        '791,67 785,93 770,136 749,184 727,203 717,202 700,194 691,179 695,159 710,114 724,61 733,42 '
-        '747,36 775,44',
-        '293,257 293,195 203,189 204,251',
-        '295,375 294,315 204,309 205,369',
-        '786,537 781,489 615,480 616,526',
-        '798,638 794,596 616,584 617,625',
-        '202,2 488,13 506,18 513,33 506,51 488,72 463,81 453,79 422,72 354,69 355,140 468,146 487,152 '
-        '493,165 476,194 443,209 433,207 418,203 404,201 356,198 356,260 471,266 488,272 493,285 484,303 '
-        '465,321 445,329 435,327 422,324 405,322 357,319 358,379 500,388 517,394 523,407 514,424 495,444 '
-        '472,452 462,450 446,446 429,444 362,440 382,468 395,497 382,519 355,534 335,540 322,526 323,517 '
-        '324,509 321,493 294,435 233,431 273,504 311,588 454,597 442,563 428,523 420,495 431,481 447,487 '
-        '466,505 492,538 525,590 536,601 543,619 528,644 487,660 474,660 335,651 365,753 366,756 366,760 '
-        '348,786 315,800 297,805 282,791 282,786 284,780 287,770 288,758 286,744 278,714 270,685 258,646 '
-        '187,641 191,661 192,670 181,690 160,696 145,698 130,693 123,678 100,592 68,507 64,492 82,468 '
-        '112,457 127,465 144,499 156,532 171,578 236,583 162,430 53,271 37,238 49,226 79,242 118,280 '
-        '134,296 141,304 136,20 134,-6 131,-25 130,-34 142,-57 166,-70 182,-75 197,-67 202,-44',
-        '612,216 879,231 868,120 864,131 844,170 820,206 798,222 776,215 762,196 764,187 770,177 792,138 '
-        '811,94 821,78 832,72 857,81 863,85 854,42 840,-3 833,-21 832,-20 830,-20 789,-4 746,18 713,32 '
-        '702,22 717,-8 754,-48 799,-84 842,-99 871,-91 890,-68 912,0 921,43 931,102 946,237 950,246 '
-        '953,258 938,282 906,294 898,294 613,277 613,320 895,336 918,342 925,355 908,384 875,401 866,400 '
-        '836,394 614,381 615,420 839,431 858,434 867,447 862,464 845,484 869,640 873,650 876,663 866,682 '
-        '846,696 830,701 824,700 818,700 700,692 732,740 746,764 750,778 738,800 712,816 693,823 681,819 '
-        '677,806 677,798 673,779 662,752 627,687 614,686 573,700 550,705 537,693 539,684 545,670 550,650 '
-        '551,620 547,287 546,258 542,230 542,227 541,222 552,200 575,186 591,180 607,188 612,211',
-    ),
-    '黃': (
-        '822,-89 844,-78 855,-55 858,-38 851,-19 829,-5 728,35 648,62 594,79 573,84 550,70 541,42 546,26 '
-        '563,16 684,-26 793,-78 808,-86',
-        '108,-83 116,-83 266,-56 425,-5 436,4 442,18 433,46 412,75 397,86 747,101 772,104 782,117 776,134 '
-        '757,159 781,347 786,357 790,372 772,400 741,411 734,410 727,410 527,399 527,440 938,461 960,464 '
-        '969,478 960,496 937,520 907,531 900,530 892,529 841,521 104,483 91,483 72,484 51,488 49,488 '
-        '45,489 35,479 36,472 50,445 62,431 84,422 108,420 126,420 454,437 454,396 277,386 234,400 '
-        '208,404 192,392 199,375 208,352 213,325 229,152 230,138 231,125 230,114 229,104 229,98 248,68 '
-        '283,57 299,62 304,79 304,82 380,85 368,71 354,53 334,39 232,-6 108,-47 88,-57 81,-68 88,-79',
-        '454,216 454,150 300,144 294,207',
-        '694,227 688,162 526,153 526,219',
-        '454,332 454,277 290,267 285,323',
-        '706,345 701,289 526,280 527,335',
-        '580,653 575,602 403,591 399,642',
-        '648,656 825,666 842,670 851,684 841,706 818,727 792,736 777,732 729,723 658,719 667,778 667,781 '
-        '658,799 631,814 597,822 580,809 582,802 591,763 590,756 590,749 587,715 395,704 391,763 374,788 '
-        '344,796 324,798 306,787 309,779 320,756 324,731 327,700 203,693 194,692 184,692 155,695 146,696 '
-        '134,684 136,676 155,646 191,630 205,630 223,632 332,638 335,596 336,586 336,577 336,563 334,547 '
-        '334,546 333,541 344,522 368,508 387,502 402,507 407,522 407,525 406,533 641,546 658,548 666,561 '
-        '660,578 640,602',
-    ),
-}
+# The inscriptions read right to left. Outlines come from tools/fonts/glyphs.py
+# (LXGW WenKai TC, SIL Open Font License 1.1), not from the original calligraphy.
+_GENERATED = runpy.run_path(str(Path(__file__).with_name('glyphs.gen.py')))
+GLYPHS = _GENERATED['GLYPHS']
+# turn() sides 0-3 face south, east, north and west.
+TOP_TEXT = dict(zip((3, 1, 0, 2), _GENERATED['INSCRIPTIONS']['top']))
+GROUND_TEXT = dict(zip((3, 1, 0, 2), _GENERATED['INSCRIPTIONS']['ground']))
 
 
-def raised_inscription(gold, center, face_y, side):
-    # Curve filling preserves the counters and nested outlines of the three glyphs.
-    relief = bpy.data.curves.new("Traditional Chinese inscription outlines", 'CURVE')
+def raised_inscription(gold, text, side, face_y, z, pitch, scale, depth):
+    """Raised glyphs on the board face; local +x is the viewer's right on every side."""
+    relief = bpy.data.curves.new("Inscription outlines", 'CURVE')
     relief.dimensions = '2D'
     relief.fill_mode = 'BOTH'
-    relief.extrude = .021
-    for i, char in enumerate('樓鶴黃'):
-        for contour in GLYPH_OUTLINES[char]:
+    relief.extrude = depth
+    n = len(text)
+    # Traditional order: the first character stands at the viewer's right.
+    for i, char in enumerate(reversed(text)):
+        for contour in GLYPHS[char]:
             points = [tuple(map(int, point.split(','))) for point in contour.split()]
             loop = relief.splines.new('POLY')
             loop.points.add(len(points) - 1)
-            for point, (x, z) in zip(loop.points, points):
-                point.co = ((i-1)*1.38 + (x-500)*.00140,
-                            (z-398)*.00158, 0, 1)
+            for point, (x, y) in zip(loop.points, points):
+                point.co = ((i - (n-1)/2)*pitch + (x-500)*scale,
+                            (y-398)*scale*1.13, 0, 1)
             loop.use_cyclic_u = True
-    cutter = bpy.data.objects.new("Traditional Chinese inscription outlines", relief)
+    cutter = bpy.data.objects.new("Inscription outlines", relief)
     bpy.context.collection.objects.link(cutter)
     evaluated = cutter.evaluated_get(bpy.context.evaluated_depsgraph_get())
     lettering = evaluated.to_mesh()
@@ -339,7 +262,7 @@ def raised_inscription(gold, center, face_y, side):
         welded.from_mesh(lettering)
         bmesh.ops.remove_doubles(welded, verts=list(welded.verts), dist=1e-6)
         welded.to_mesh(lettering)
-        vertices = [(*turn(v.co.x, face_y-v.co.z, side), center+v.co.y)
+        vertices = [(*turn(v.co.x, face_y-v.co.z, side), z+v.co.y)
                     for v in lettering.vertices]
         gold.solid(vertices, [p.vertices for p in lettering.polygons])
     finally:
@@ -349,44 +272,98 @@ def raised_inscription(gold, center, face_y, side):
         bpy.data.curves.remove(relief)
 
 
-def plaque(radius):
-    board = Part('West fifth gallery - blue lacquer name board', 'plaqueBlue')
-    gold = Part('West fifth gallery - gilded inscription and key border', 'plaqueGold')
-    mount = Part('West fifth gallery - plaque bearer and brackets', 'timber')
-    side = 3
-    y, z = -radius-.13, 26.56
+def upright(part, side, outline, y0, y1):
+    """Extrude an (x, z) outline across the facade normal, from y0 to y1."""
+    xz = list(outline)
+    area2 = sum(x * xz[(i+1) % len(xz)][1] - z * xz[(i+1) % len(xz)][0]
+                for i, (x, z) in enumerate(xz))
+    if area2 < 0:
+        xz.reverse()
+    n = len(xz)
+    faces = [tuple(range(n)), tuple(reversed(range(n, 2*n)))]
+    faces.extend((i, i+n, (i+1) % n + n, (i+1) % n) for i in range(n))
+    part.solid([(*turn(x, y, side), z) for y in (y0, y1) for x, z in xz], faces)
 
-    def box(part, x, normal, height, w, d, h):
-        part.box((*turn(x, normal, side), height), (w, d, h), side*tau/4)
+
+def board(parts, side, y, z, width, height, depth, insets=((.04, .046), (.18, .034))):
+    """Black-lacquer board with two gilded fillets, standing proud of y toward the viewer."""
+    lacquer, gold = parts
+
+    def box(part, x, normal, h, w, d, t):
+        part.box((*turn(x, normal, side), h), (w, d, t), side*tau/4)
+
+    box(lacquer, 0, y, z, width, depth, height)
+    front = y - depth/2
+    for inset, t in insets:
+        w, h = width - 2*inset, height - 2*inset
+        for sign in (-1, 1):
+            box(gold, 0, front-.019, z+sign*(h-t)/2, w, .038, t)
+            box(gold, sign*(w-t)/2, front-.019, z, t, .038, h-2*t)
+    return front
+
+
+def top_plaque(side, radius, parts, seal, carving):
+    lacquer, gold, mount = parts
+    y, z, width, height = -radius-.13, 26.56, 4.99, 2.42
+
+    def box(part, x, normal, h, w, d, t):
+        part.box((*turn(x, normal, side), h), (w, d, t), side*tau/4)
 
     box(mount, 0, y+.41, z-.97, 4.63, .60, .27)
-    box(board, 0, y, z, 4.99, .27, 2.42)
-    for width, height, thickness in ((4.91, 2.34, .046), (4.59, 2.02, .035)):
-        for sign in (-1, 1):
-            box(gold, 0, y-.142, z+sign*(height-thickness)/2, width, .038, thickness)
-            box(gold, sign*(width-thickness)/2, y-.142, z, thickness, .038, height-2*thickness)
-
-    # Continuous stepped fret between the coved inner and outer gold fillets.
-    step = ((0, 0), (.85, 0), (.85, .075), (.23, .075),
-            (.23, .042), (.65, .042))
-    for sign in (-1, 1):
-        for along, across, count, spacing in ((True, 1.07, 16, .295), (False, 2.365, 7, .310)):
-            for i in range(count):
-                points = []
-                for t, depth in step:
-                    u = (i+t-count/2)*spacing
-                    x, h = (u, sign*(across+depth)) if along else (sign*(across+depth), u)
-                    points.append((*turn(x, y-.149, side), z+h))
-                for first, last in zip(points, points[1:]):
-                    gold.beam(first, last, .020)
+    front = board((lacquer, gold), side, y, z, width, height, .27)
     for x in (-1.42, 1.42):
         box(mount, x, y+.09, z-1.21, .35, .55, .26)
         box(gold, x, y-.197, z-1.18, .32, .09, .23)
-    for x in (-2.35, 2.35):
-        for h in (-1.10, 1.10):
-            box(gold, x, y-.176, z+h, .082, .038, .082)
-    raised_inscription(gold, z, y-.150, side)
-    for part in (board, gold, mount):
+    text = TOP_TEXT[side]
+    pitch, scale = (1.30, .00128) if len(text) == 3 else (.99, .00092)
+    raised_inscription(gold, text, side, front-.015, z-.02, pitch, scale, .021)
+    # Date column at the upper right, signature and a red seal at the lower left.
+    for k in range(6):
+        box(gold, 2.13, front-.012, z+.78-k*.105, .07, .024, .07)
+    for k in range(4):
+        box(gold, -2.13, front-.012, z-.12-k*.105, .07, .024, .07)
+    box(seal, -2.13, front-.012, z-.66, .13, .024, .13)
+    # Carved brackets hang from the eave on both sides of the board.
+    scroll = ((0, 1.50), (.62, 1.50), (.58, 1.18), (.42, .98), (.50, .74), (.36, .50),
+              (.20, .40), (.24, .12), (.10, -.32), (0, -.78))
+    for sign in (-1, 1):
+        outline = [(sign*(width/2 + .02 + u), z+h) for u, h in scroll]
+        upright(carving, side, outline, y-.07, y+.07)
+
+
+def ground_plaque(side, radius, parts, mount):
+    lacquer, gold = parts
+    y, z, width, height = -radius*.925 - .21, 5.55, 3.30, .82
+    front = board((lacquer, gold), side, y, z, width, height, .12, ((.03, .036), (.085, .024)))
+    for x in (-1.05, 1.05):
+        mount.box((*turn(x, y+.12, side), z+.47), (.16, .30, .14), side*tau/4)
+    raised_inscription(gold, GROUND_TEXT[side], side, front-.012, z-.02, .70, .00050, .016)
+
+
+def couplets(side, radius, parts):
+    """Paired column boards beside the ground-floor entrance, lettered as gilt blocks."""
+    lacquer, gold = parts
+    for x in (-radius*.15, radius*.15):
+        y = -radius*.92 - .25
+        lacquer.box((*turn(x, y, side), 3.98), (.32, .07, 2.10), side*tau/4)
+        for k in range(7):
+            gold.box((*turn(x, y-.045, side), 4.80-k*.27), (.17, .03, .17), side*tau/4)
+
+
+def plaques(radii):
+    top = (Part('Fifth gallery - black lacquer name boards', 'plaqueInk'),
+           Part('Fifth gallery - gilded inscriptions and fillets', 'plaqueGold'),
+           Part('Fifth gallery - plaque bearers', 'timber'))
+    seal = Part('Fifth gallery - red seals', 'vermilion')
+    carving = Part('Fifth gallery - carved hanging brackets', 'vermilion')
+    ground = (Part('Ground gallery - black lacquer boards and couplets', 'plaqueInk'),
+              Part('Ground gallery - gilded inscriptions and couplet letters', 'plaqueGold'))
+    hooks = Part('Ground gallery - plaque hooks', 'timber')
+    for side in range(4):
+        top_plaque(side, radii[-1], top, seal, carving)
+        ground_plaque(side, radii[0], ground, hooks)
+        couplets(side, radii[0], ground)
+    for part in (*top, seal, carving, *ground, hooks):
         part.finish()
 
 
@@ -417,5 +394,5 @@ def build():
         neck = radii[i+1] * .91 if i+1 < len(radii) else .33
         rise = floors[i+1] - eave_z + .10 if i+1 < len(floors) else 5.30
         roof(i+1, radius*1.34, neck, eave_z, rise)
-    plaque(radii[-1])
+    plaques(radii)
     spire(floors[-1]+3.58-.42+5.30-.04)

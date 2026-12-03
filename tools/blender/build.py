@@ -168,8 +168,15 @@ def bake_model(name, create):
             studio(scene, name)
             details = []
             if name == "tower":
-                details.append(("tower-plaque", viewpoint(scene, "西面五层匾额",
-                                (-5.15, 0, 26.56), (-1, -.07, .015), 7.3)))
+                # Fifth-floor boards on all four faces; the west board keeps its original key.
+                for key, label, (x, y) in (("tower-plaque", "西", (-1, 0)),
+                                           ("tower-plaque-east", "东", (1, 0)),
+                                           ("tower-plaque-south", "南", (0, -1)),
+                                           ("tower-plaque-north", "北", (0, 1))):
+                    skew = (-y * .07, x * .07)
+                    details.append((key, viewpoint(scene, label + "面五层匾额",
+                                    (x * 5.15, y * 5.15, 26.56),
+                                    (x + skew[0], y + skew[1], .015), 7.3)))
             elif name == "bridge":
                 details.append(("bridge-detail", viewpoint(scene, "桥头堡与钢梁",
                                 (0, -57, 9), (1.65, -1.2, .56), 75)))

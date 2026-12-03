@@ -364,14 +364,19 @@
   const atlas = document.getElementById('atlas'), atlasSite = document.getElementById('atlas-site');
   const atlasPlate = document.getElementById('atlas-plate'), detailButton = document.getElementById('atlas-detail');
   const atlasTrigger = document.getElementById('atlas-open');
-  const details = { tower: ['tower-plaque','看西面匾额'], bridge: ['bridge-detail','看桥头与桁架'] };
+  // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
+  const details = {
+    tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
+      ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
+    bridge: [['bridge-detail','看桥头与桁架']]
+  };
   function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
   for (const key of Object.keys(LANDMARK_PLATES)) {
     if (COPY[atlasView(key)]) atlasSite.add(new Option(COPY[atlasView(key)][0], key));
   }
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
-  let plateMode = 'whole';
+  let plateMode = 'whole', detailIndex = 0;
   // The studio renders arrive on a grey cyclorama. Print each one onto the map's paper the
   // first time it opens: the backdrop becomes paper, paint settles to a light wash, value
   // steps become ink lines, and the same fibre runs through it. The original shows meanwhile.
@@ -430,9 +435,11 @@
     })().catch(() => null));
     return printedPlates.get(key);
   }
-  function showPlate(mode = 'whole') {
-    const key = atlasSite.value, detail = details[key], inscription = bridgeInscriptions[key];
+  function showPlate(mode = 'whole', index = 0) {
+    const key = atlasSite.value, inscription = bridgeInscriptions[key];
     plateMode = mode;
+    detailIndex = details[key] ? Math.min(index, details[key].length - 1) : 0;
+    const detail = details[key] && details[key][detailIndex], nextDetail = details[key] && details[key][detailIndex + 1];
     const detailView = mode === 'detail', nameView = mode === 'name';
     const craft = bridgeCraft[key], craftView = mode === 'craft';
     const plateKey = craftView ? craft.plate : nameView ? inscription.plate : detailView ? detail[0] : key;
@@ -446,7 +453,7 @@
       if (url && atlasPlate.dataset.plate === plateKey) atlasPlate.src = url;
     });
     detailButton.hidden = !detail;
-    detailButton.textContent = detailView ? '看全貌' : detail ? detail[1] : '';
+    detailButton.textContent = detailView ? (nextDetail ? nextDetail[1] : '看全貌') : detail ? detail[1] : '';
     detailButton.setAttribute('aria-pressed', String(detailView));
     document.getElementById('atlas-note').hidden = !(nameView && key === 'bridge');
     const siteText = COPY[atlasView(key)][1];
@@ -481,7 +488,11 @@
       turnPage(event.key === 'ArrowLeft' ? -1 : 1);
     }
   });
-  detailButton.addEventListener('click', () => showPlate(plateMode === 'detail' ? 'whole' : 'detail'));
+  detailButton.addEventListener('click', () => {
+    if (plateMode !== 'detail') showPlate('detail', 0);
+    else if (detailIndex + 1 < details[atlasSite.value].length) showPlate('detail', detailIndex + 1);
+    else showPlate('whole');
+  });
   craftButton.addEventListener('click', () => showPlate(plateMode === 'craft' ? 'whole' : 'craft'));
   nameButton.addEventListener('click', () => showPlate(plateMode === 'name' ? 'whole' : 'name'));
   document.getElementById('atlas-close').addEventListener('click', () => atlas.close());
