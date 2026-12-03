@@ -14,12 +14,18 @@ async function subjectBounds(page, key) {
     if (crossing) {
       // Its diagonal world-axis bounding box contains empty space on both sides of the river.
       // Project the actual deck, trusses and approach vertices to check the occupied pixels.
-      const projected = new THREE.Box2(), v = new THREE.Vector3();
-      for (const part of crossing.children) {
+      const projected = new THREE.Box2(), v = new THREE.Vector3(), copy = new THREE.Matrix4();
+      crossing.traverse(part => {
+        if (!part.isMesh) return;
         const positions = part.geometry.attributes.position;
-        for (let i = 0; i < positions.count; i++)
-          projected.expandByPoint(v.fromBufferAttribute(positions, i).applyMatrix4(part.matrixWorld).project(camera));
-      }
+        // Repeated castings and lamps are instances of one prototype mesh.
+        for (let k = 0; k < (part.isInstancedMesh ? part.count : 1); k++) {
+          if (part.isInstancedMesh) { part.getMatrixAt(k, copy); copy.premultiply(part.matrixWorld); }
+          else copy.copy(part.matrixWorld);
+          for (let i = 0; i < positions.count; i++)
+            projected.expandByPoint(v.fromBufferAttribute(positions, i).applyMatrix4(copy).project(camera));
+        }
+      });
       for (const p of [projected.min, projected.max]) {
         points.push({ x: (p.x + 1) / 2 * innerWidth, y: (1 - p.y) / 2 * innerHeight });
       }

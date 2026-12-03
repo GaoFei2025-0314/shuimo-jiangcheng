@@ -88,7 +88,7 @@
     return values;
   }
   function architectureParts(name, kind = name) {
-    return Object.entries(ARCHITECTURE[name]).map(([key, [vertices, triangles, light, ranges]]) => {
+    return ARCHITECTURE[name].map(({ material: key, vertices, indices: triangles, light, smooth: ranges, level, transforms }) => {
       const coordinates = Float32Array.from(vertices, n => n / 128);
       const indexed = new THREE.BufferGeometry();
       indexed.setAttribute('position', new THREE.BufferAttribute(coordinates, 3));
@@ -115,18 +115,81 @@
       let material = architectureMaterials[key];
       if (kind==='apartment' && key==='cityShade') material = apartmentWindow;
       if ((name==='bridge' || name==='yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
-      return { geometry, material, key };
+      return { geometry, material, key, level, transforms };
     });
+  }
+  // A prototype is decoded once and drawn at each authored transform.
+  const instanceMatrix = new THREE.Matrix4(), instanceBox = new THREE.Box3();
+  function instancedPart(geometry, material, transforms) {
+    const copies = transforms.length / 12, bounds = new THREE.Box3();
+    const mesh = new THREE.InstancedMesh(geometry, material, copies);
+    geometry.computeBoundingBox();
+    for (let i = 0; i < copies; i++) {
+      const t = transforms.subarray(i * 12, i * 12 + 12);
+      instanceMatrix.set(t[0], t[3], t[6], t[9], t[1], t[4], t[7], t[10], t[2], t[5], t[8], t[11], 0, 0, 0, 1);
+      mesh.setMatrixAt(i, instanceMatrix);
+      bounds.union(instanceBox.copy(geometry.boundingBox).applyMatrix4(instanceMatrix));
+    }
+    // r128 culls and measures an InstancedMesh by its geometry bounds alone, so cover every copy.
+    geometry.boundingBox = bounds;
+    geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+    return mesh;
+  }
+  // Fine joinery is drawn while one unit of the placed model spans at least this many CSS pixels.
+  const landmarkDetailPixels = 4.5;
+  const detailEye = new THREE.Vector3(), detailOrigin = new THREE.Vector3(), detailScale = new THREE.Vector3(), detailView = new THREE.Vector2();
+  function landmarkDetail(near, far) {
+    const detail = new THREE.LOD();
+    detail.name = '分级细节';
+    near.name = '近景细模'; far.name = '远景简模';
+    detail.addLevel(near, 0);
+    detail.addLevel(far, 1);
+    far.visible = false;
+    // THREE.LOD only measures distance. Compare the projected size instead, so the switch follows
+    // the lens and the canvas height, with a small margin against flicker at the threshold.
+    detail.update = function (camera) {
+      if (!camera.isPerspectiveCamera) return;
+      detailEye.setFromMatrixPosition(camera.matrixWorld);
+      detailOrigin.setFromMatrixPosition(this.matrixWorld);
+      detailScale.setFromMatrixScale(this.matrixWorld);
+      renderer.getSize(detailView);
+      const span = detailView.y * Math.max(detailScale.x, detailScale.y, detailScale.z) * camera.zoom
+        / (2 * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) * Math.max(detailEye.distanceTo(detailOrigin), 1e-3));
+      const close = span >= landmarkDetailPixels * (near.visible ? .9 : 1);
+      near.visible = close; far.visible = !close;
+      this._currentLevel = close ? 0 : 1;
+    };
+    return detail;
   }
   function builtLandmark(name) {
     const group = new THREE.Group();
     group.userData.modelKey = name;
-    architectureParts(name).forEach(({ geometry, material, key }) => {
-      const mesh = new THREE.Mesh(geometry, material);
+    const levels = { near: new THREE.Group(), far: new THREE.Group() };
+    architectureParts(name).forEach(({ geometry, material, key, level, transforms }) => {
+      const mesh = transforms ? instancedPart(geometry, material, transforms) : new THREE.Mesh(geometry, material);
       mesh.userData.materialKey = key;
-      group.add(mesh);
+      (level ? levels[level] : group).add(mesh);
     });
+    if (levels.near.children.length || levels.far.children.length) group.add(landmarkDetail(levels.near, levels.far));
     return group;
+  }
+  // Visit every drawn copy of a landmark at the chosen detail level, with its matrix in the landmark's frame.
+  const landmarkInverse = new THREE.Matrix4(), landmarkCopy = new THREE.Matrix4();
+  function eachLandmarkCopy(group, visit, level = 'near') {
+    group.updateMatrixWorld(true);
+    landmarkInverse.copy(group.matrixWorld).invert();
+    group.traverse(mesh => {
+      if (!mesh.isMesh) return;
+      for (let node = mesh.parent; node !== group; node = node.parent) {
+        if (node.parent?.isLOD && node.name !== (level === 'near' ? '近景细模' : '远景简模')) return;
+      }
+      const local = new THREE.Matrix4().multiplyMatrices(landmarkInverse, mesh.matrixWorld);
+      for (let i = 0; i < (mesh.isInstancedMesh ? mesh.count : 1); i++) {
+        if (!mesh.isInstancedMesh) { visit(mesh, local); continue; }
+        mesh.getMatrixAt(i, instanceMatrix);
+        visit(mesh, landmarkCopy.multiplyMatrices(local, instanceMatrix));
+      }
+    });
   }
 
   /* ── 舟船 ── */

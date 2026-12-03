@@ -6,10 +6,14 @@ import runpy
 
 import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
 
 from mesh import Part
+
+
+# Repeated castings and lamps are modelled once and placed as linked duplicates (Part.instance).
+REPEATS = {}
 
 
 MAIN_END = 72
@@ -32,6 +36,14 @@ MAP_LENGTH_RATIO = .81
 
 def road_height(y):
     return ROAD - max(0, abs(y) - MAIN_END) * GRADE
+
+
+def repeat_or_draw(kind, location, draw):
+    """Place a copy outside the Hanyang bend; inside it the component is bent with the deck."""
+    if location[1] > -HANYANG_BEND_START + 1:
+        REPEATS.setdefault(kind, []).append(Matrix.Translation(location))
+    else:
+        draw()
 
 
 def bend_hanyang(parts):
@@ -208,13 +220,14 @@ def cast_profile(part, x, path, depth, half_width=.034):
 
 
 
-def cast_flower_panel(part, x, y, motif):
+def cast_flower_panel(part, x, y, motif, frame=None):
     """Simplify documented cast-iron designs as connected paper-cut silhouettes."""
     z = road_height(y)
+    frame = part if frame is None else frame
     for edge in (-.71, .71):
-        part.box((x, y+edge, z+.675), (.092, .072, .80))
-    part.box((x, y, z+.325), (.083, 1.42, .069))
-    part.box((x, y, z+1.047), (.084, 1.42, .055))
+        frame.box((x, y+edge, z+.675), (.092, .072, .80))
+    frame.box((x, y, z+.325), (.083, 1.42, .069))
+    frame.box((x, y, z+1.047), (.084, 1.42, .055))
 
     def stem(path, width=.024, *, depth):
         # Keep the cast branches connected without coplanar faces at junctions.
@@ -336,12 +349,65 @@ def cast_flower_panel(part, x, y, motif):
         stem([(.389,.935),(.472,.964),(.493,1.021)], depth=.044)
 
 
+def baluster_at(part, x, y, h, gourd):
+    part.box((x, y, h+.665), (.07, .068, .79))
+    if gourd:
+        part.box((x, y, h+.50), (.14, .14, .16))
+
+
 def baluster(part, x, y):
     """A cast-iron picket; over the river it swells into the bridge's gourd baluster."""
-    h = road_height(y)
-    part.box((x, y, h+.665), (.07, .068, .79))
-    if abs(y) < MAIN_END:
-        part.box((x, y, h+.50), (.14, .14, .16))
+    h, gourd = road_height(y), abs(y) < MAIN_END
+    repeat_or_draw('gourd' if gourd else 'picket', (x, y, h), lambda: baluster_at(part, x, y, h, gourd))
+
+
+def railing_post(part, x, y, h):
+    part.box((x, y, h+.64), (.22, .21, .94))
+    part.box((x, y, h+1.09), (.28, .28, .13))
+
+
+def lamp(footing, standards, lamps, x, y, h):
+    """A trident lamp standard on its footing, with two porcelain globes on curved arms."""
+    footing.cylinder(x, y, h+.15, h+.34, .27, 10)
+    standards.cylinder(x, y, h+.31, h+.83, .16, 10)
+    standards.cylinder(x, y, h+.80, h+3.49, .099, 10)
+    standards.cylinder(x, y, h+3.32, h+3.64, .068, 10)
+    for sign in (-1, 1):
+        dy = sign * .55
+        hook = [(x, y + dy*t, h + z) for t, z in
+                ((0, 2.96), (.44, 3.08), (.79, 3.33), (1, 3.50), (1, 3.34))]
+        for a, b in zip(hook, hook[1:]):
+            standards.beam(a, b, .112)
+        rings = [[(x+r*cos(i*tau/8), y+dy+r*sin(i*tau/8), h+z)
+                  for i in range(8)] for z, r in
+                 ((2.93, .075), (3.02, .186), (3.16, .216), (3.27, .165), (3.36, .09))]
+        loft(lamps, rings)
+
+
+def repeated_parts():
+    """Prototypes for the copies recorded while drawing the deck, placed after the bend."""
+    steel = 'bridgeSteel'
+    gourd, picket, post = (Part(name, steel) for name in (
+        "Gourd balusters over the river", "Cast-iron pickets on the approaches", "Parapet posts and caps"))
+    baluster_at(gourd, 0, 0, 0, True)
+    baluster_at(picket, 0, 0, 0, False)
+    railing_post(post, 0, 0, 0)
+    frame = Part("Openwork panel frames", steel)
+    motifs = [Part(f"Openwork cast iron: {name}", steel)
+              for name in ("magpie on a flowering branch", "carp and lotus", "deer and plum")]
+    for motif, part in enumerate(motifs):
+        # Built at station 0 on the level main span; each copy only moves along the parapet.
+        cast_flower_panel(part, 0, 0, motif, frame if motif == 0 else Part("unused", steel))
+    plaster = Part("Lamp footings and paired porcelain globe lanterns", "plaster")
+    standard = Part("Historic trident lamp standards", "shadow")
+    lamp(plaster, standard, plaster, 0, 0, 0)
+    # The castings' openwork is finer than a pixel in the city views; their frames stay.
+    for kind, part, lod in (('gourd', gourd, None), ('picket', picket, None), ('post', post, None),
+                            ('flower', frame, None), ('flower0', motifs[0], 'near'),
+                            ('flower1', motifs[1], 'near'), ('flower2', motifs[2], 'near'),
+                            ('lamp', plaster, None), ('lamp', standard, None)):
+        part.instance(REPEATS[kind], lod)
+    REPEATS.clear()
 
 
 def build_road():
@@ -364,8 +430,7 @@ def build_road():
             for i in range(bays + 1):
                 y = lo + (hi-lo)*i/bays
                 h = road_height(y)
-                railings.box((x, y, h+.64), (.22, .21, .94))
-                railings.box((x, y, h+1.09), (.28, .28, .13))
+                repeat_or_draw('post', (x, y, h), lambda: railing_post(railings, x, y, h))
                 if i == bays:
                     continue
                 dy = (hi-lo)/bays
@@ -373,7 +438,9 @@ def build_road():
                     baluster(railings, x, y + dy*t)
                 yc = y + dy*.5
                 if abs(yc) < MAIN_END and i % 2 == 0:
-                    cast_flower_panel(flowers, x, yc, (i//2) % 3)
+                    motif = (i//2) % 3
+                    REPEATS.setdefault('flower', []).append(Matrix.Translation((x, yc, 0)))
+                    REPEATS.setdefault(f'flower{motif}', []).append(Matrix.Translation((x, yc, 0)))
                 else:
                     for t in (-.12, 0, .12):
                         baluster(railings, x, yc + dy*t)
@@ -385,20 +452,7 @@ def build_road():
                 continue
             x = side * 5.65
             h = road_height(y)
-            walks.cylinder(x, y, h+.15, h+.34, .27, 10)
-            standards.cylinder(x, y, h+.31, h+.83, .16, 10)
-            standards.cylinder(x, y, h+.80, h+3.49, .099, 10)
-            standards.cylinder(x, y, h+3.32, h+3.64, .068, 10)
-            for sign in (-1, 1):
-                dy = sign * .55
-                hook = [(x, y + dy*t, h + z) for t, z in
-                        ((0, 2.96), (.44, 3.08), (.79, 3.33), (1, 3.50), (1, 3.34))]
-                for a, b in zip(hook, hook[1:]):
-                    standards.beam(a, b, .112)
-                rings = [[(x+r*cos(i*tau/8), y+dy+r*sin(i*tau/8), h+z)
-                          for i in range(8)] for z, r in
-                         ((2.93, .075), (3.02, .186), (3.16, .216), (3.27, .165), (3.36, .09))]
-                loft(lamps, rings)
+            repeat_or_draw('lamp', (x, y, h), lambda: lamp(walks, standards, lamps, x, y, h))
         for y in (-88, 88):
             # Bridgehead lamps carry a crown of five globes.
             x, h = side * 5.65, road_height(y)
@@ -661,11 +715,13 @@ def build_tablets():
 
 
 def build():
+    REPEATS.clear()
     original = set(bpy.context.scene.objects)
     build_piers()
     build_trusses_and_rail()
     build_road()
     build_approaches()
     bend_hanyang(set(bpy.context.scene.objects) - original)
+    repeated_parts()
     build_towers()
     build_tablets()

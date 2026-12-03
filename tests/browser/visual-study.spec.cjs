@@ -151,13 +151,20 @@ test('Blender buildings sit on the land and both bridge approaches fit a narrow 
     const bases = houses.map(node => matrix.fromArray(node.userData.authoredMatrices).elements[13]);
     const bridge = scene.children.find(node => node.userData.focus === 'bridge');
     const bounds = new THREE.Box2();
-    for (const part of bridge.children) {
+    const copy = new THREE.Matrix4();
+    bridge.traverse(part => {
+      if (!part.isMesh) return;
       const vertices = part.geometry.attributes.position;
-      for (let i = 0; i < vertices.count; i++) {
-        v.fromBufferAttribute(vertices, i).applyMatrix4(part.matrixWorld).project(camera);
-        bounds.expandByPoint(v);
+      // Repeated castings and lamps are instances of one prototype mesh.
+      for (let k = 0; k < (part.isInstancedMesh ? part.count : 1); k++) {
+        if (part.isInstancedMesh) { part.getMatrixAt(k, copy); copy.premultiply(part.matrixWorld); }
+        else copy.copy(part.matrixWorld);
+        for (let i = 0; i < vertices.count; i++) {
+          v.fromBufferAttribute(vertices, i).applyMatrix4(copy).project(camera);
+          bounds.expandByPoint(v);
+        }
       }
-    }
+    });
     return {
       types: [...new Set(houses.map(node => node.name.slice(7)))].sort(),
       groundErrors: bases.map(y => Math.abs(y - ground)),
