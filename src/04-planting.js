@@ -1323,27 +1323,29 @@
     return mesh.isMesh && mesh.material?.fragmentShader?.includes('#ifdef LANE_SHADOW');
   }
 
-  // The streets are static. Bake the light once, retaining actual eaves, trees and doorway silhouettes.
-  function bakeLaneShadows() {
-    const {lens,size,depth,foliageDepth,inkLine,uniforms}=laneShadowShaders();
+  // The streets are static. Prepare the same casters and outlines for idle and synchronous baking.
+  function* prepareLaneShadowBake() {
+    const {depth,foliageDepth,inkLine}=laneShadowShaders();
     const casters=new THREE.Scene();
     const receivers=new Set();
     const nearLane=(x,z)=>Math.min(Math.hypot(x+218,z-36),Math.hypot(x+62,z-80))<72;
     const matrix=new THREE.Matrix4(), selected=[], nearbyCrowns=[];
     const besideWalk=(x,z)=>Math.min(Math.hypot(x+206,z-35),Math.hypot(x+67,z-84))<15;
-    scene.updateMatrixWorld(true);
-    scene.traverse(mesh=>{
-      if (!mesh.isMesh) return;
+    const meshes=[], instanceChunk=256, vertexChunk=2048;
+    scene.traverse(mesh=>{ if (mesh.isMesh) meshes.push(mesh); });
+    for (const mesh of meshes) {
+      yield;
       if (receivesLaneShadow(mesh)) receivers.add(mesh.material);
-      if (mesh.isInstancedMesh && (mesh.name.startsWith('City /') || mesh.userData.vegetation)) {
+      const house=mesh.name.startsWith('City /');
+      if (mesh.isInstancedMesh && (house || mesh.userData.vegetation)) {
         selected.length=0;
         nearbyCrowns.length=0;
         const foliage=mesh.userData.vegetation?.part==='foliage';
         // Visibility compaction rewrites the draw buffer. The shadow needs the original street.
         const authored=mesh.userData.authoredMatrices ?? mesh.instanceMatrix.array;
         for (let i=0;i<authored.length/16;i++) {
-          matrix.fromArray(authored,i*16);
-          const x=matrix.elements[12], z=matrix.elements[14];
+          if (i%instanceChunk===0) yield;
+          const x=authored[i*16+12], z=authored[i*16+14];
           if (!nearLane(x,z)) continue;
           // Keep the nearest patches of dapple broken into leaves. The far proxy supplies the other crowns.
           const batch=foliage && besideWalk(x,z) ? nearbyCrowns : selected;
@@ -1355,64 +1357,92 @@
         ]) {
           if (!ids.length) continue;
           const copies=new THREE.InstancedMesh(geometry,material,ids.length);
-          ids.forEach((source,i)=>{copies.setMatrixAt(i,matrix.fromArray(authored,source*16));});
+          for (let i=0;i<ids.length;i++) {
+            if (i%instanceChunk===0) yield;
+            copies.setMatrixAt(i,matrix.fromArray(authored,ids[i]*16));
+          }
           copies.frustumCulled=false;
-          copies.userData.trace=mesh.name.startsWith('City /');
+          copies.userData.trace=house;
           casters.add(copies);
         }
       } else if (!mesh.userData.vergePlanting && (/滨水街巷|茶棚后街坊/.test(mesh.userData.landscapeSurface?.group ?? '') ||
           /^(汉阳岸上收缆人|武昌石凳上看江人) · /.test(mesh.name))) {
         mesh.geometry.computeBoundingBox();
-        if (mesh.geometry.boundingBox.max.y<LAND_Y+.29) return;
+        if (mesh.geometry.boundingBox.max.y<LAND_Y+.29) continue;
+        mesh.updateWorldMatrix(true,false);
         const copy=new THREE.Mesh(mesh.geometry,depth);
         copy.applyMatrix4(mesh.matrixWorld);
         copy.userData.trace=true;
         casters.add(copy);
       }
-    });
+    }
     // A single batched line drawing picks up the corners of the houses and joinery near the visitor.
     const drawn=[], vertex=new THREE.Vector3();
     for (const part of casters.children) {
       if (!part.userData.trace) continue;
-      const edges=new THREE.EdgesGeometry(part.geometry,46);
-      const points=edges.getAttribute('position');
+      let points;
       for (let i=0;i<(part.isInstancedMesh ? part.count : 1);i++) {
+        if (i%instanceChunk===0) yield;
         if (part.isInstancedMesh) {
           part.getMatrixAt(i,matrix);
           const x=matrix.elements[12], z=matrix.elements[14];
           if (Math.min(Math.hypot(x+222,z-36),Math.hypot(x+54,z-75))>36) continue;
         } else matrix.copy(part.matrix);
+        if (!points) {
+          yield;
+          const edges=new THREE.EdgesGeometry(part.geometry,46);
+          points=edges.getAttribute('position');
+          edges.dispose();
+        }
         for (let k=0;k<points.count;k++) {
+          if (k%vertexChunk===0) yield;
           vertex.fromBufferAttribute(points,k).applyMatrix4(matrix);
           drawn.push(vertex.x,vertex.y,vertex.z);
         }
       }
-      edges.dispose();
     }
+    yield;
+    const position=new THREE.Float32BufferAttribute(drawn,3);
+    yield;
     const lines=new THREE.BufferGeometry();
-    lines.setAttribute('position',new THREE.Float32BufferAttribute(drawn,3));
+    lines.setAttribute('position',position);
+    lines.computeBoundingSphere();
     const contours=new THREE.LineSegments(lines,inkLine);
     contours.name='两岸街屋转角墨线';
     contours.raycast=()=>{};
     contours.userData.detailDepth=68;
-    scene.add(contours);
-    app.cleanups.push(()=>lines.dispose());
+    return {casters,receivers,contours};
+  }
+
+  function bakeLaneShadows({casters,receivers,contours}) {
+    const {lens,size}=laneShadowShaders();
     const shadow=new THREE.WebGLRenderTarget(size,size,{minFilter:THREE.NearestFilter,magFilter:THREE.NearestFilter});
     const previous=renderer.getRenderTarget();
+    const face=renderer.getActiveCubeFace(), level=renderer.getActiveMipmapLevel();
     casters.background=new THREE.Color(0xffffff);
     try {
       renderer.setRenderTarget(shadow);
       renderer.render(casters,lens);
+    } catch (error) {
+      shadow.dispose();
+      contours.geometry.dispose();
+      throw error;
     } finally {
-      renderer.setRenderTarget(previous);
+      renderer.setRenderTarget(previous,face,level);
       casters.children.forEach(mesh=>{if(mesh.isInstancedMesh) mesh.dispose();});
     }
+    app.cleanups.unshift(()=>{shadow.dispose();contours.geometry.dispose();});
+    return {shadow,receivers,contours};
+  }
+
+  function activateLaneShadows({shadow,receivers,contours}) {
+    const {uniforms}=laneShadowShaders();
     uniforms.uLaneShadow.value=shadow.texture;
     for (const material of receivers) {
       material.defines={...material.defines,LANE_SHADOW:1};
       Object.assign(material.uniforms,uniforms);
       material.needsUpdate=true;
     }
-    app.cleanups.push(()=>shadow.dispose());
+    scene.add(contours);
     return contours;
   }

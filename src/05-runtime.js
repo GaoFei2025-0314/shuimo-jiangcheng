@@ -715,10 +715,13 @@
   const clipMatrix = new THREE.Matrix4(), previousClip = new THREE.Matrix4();
   const projectedDetails = [];
   let streetContours;
-  function registerProjectedDetail(node) {
+  function registerProjectedDetail(node, bounds) {
     const { detailSize, detailDepth }=node.userData;
-    node.geometry.computeBoundingSphere();
-    const sphere=node.geometry.boundingSphere.clone().applyMatrix4(node.matrixWorld);
+    if (!bounds) {
+      node.geometry.computeBoundingSphere();
+      bounds=node.geometry.boundingSphere;
+    }
+    const sphere=bounds.clone().applyMatrix4(node.matrixWorld);
     projectedDetails.push({node,sphere,detailSize,detailDepth});
   }
   for (const node of scene.children) {
@@ -861,7 +864,8 @@
     const depthReady=renderer.capabilities.isWebGL2 || renderer.extensions.has('WEBGL_depth_texture');
     function makeTarget(multisample, masked) {
       const Target=multisample ? THREE.WebGLMultisampleRenderTarget : THREE.WebGLRenderTarget;
-      const buffer=new Target(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,stencilBuffer:masked});
+      const buffer=new Target(1,1,{minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,
+        stencilBuffer:masked,encoding:THREE.LinearEncoding});
       if (multisample) buffer.samples=Math.min(4,renderer.capabilities.maxSamples);
       if (depthReady) {
         buffer.depthTexture=new THREE.DepthTexture(1,1);
@@ -870,7 +874,9 @@
       }
       return buffer;
     }
-    let target=makeTarget(renderer.capabilities.isWebGL2,false), maskTarget;
+    // Each raster size keeps its own attachments across motion transitions.
+    const stillPrint={}, motionPrint={};
+    let activePrint;
     const depthWriters=new Set();
     scene.traverse(({material})=>{
       for (const paint of Array.isArray(material) ? material : [material]) {
@@ -880,7 +886,7 @@
     const drawingSize = new THREE.Vector2();
     const material = new THREE.ShaderMaterial({
       defines:depthReady ? {CONTOUR:1} : {},
-      uniforms:{drawing:{value:target.texture},depthMap:{value:target.depthTexture},pixel:{value:new THREE.Vector2()},
+      uniforms:{drawing:{value:null},depthMap:{value:null},pixel:{value:new THREE.Vector2()},
         leafMask:{value:null},leafLineRange:{value:leafLineRange},
         strength:{value:1},aerial:{value:1},lineWidth:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
@@ -1044,6 +1050,7 @@
         const compileMask = shaderCompiler(maskPage, lens);
         yield () => {
           // A 1px target supplies the mask encoding before close foliage allocates one.
+          const {maskTarget}=activePrint;
           const temporary = maskTarget ? null : makeMaskTarget(1,1);
           try { compileMask(exposeStencil, maskMaterial, maskTarget ?? temporary); }
           finally { temporary?.dispose(); }
@@ -1066,8 +1073,9 @@
           if (!candidates.has(key)) candidates.set(key, [object, paint]);
         }
       });
+      // r128 uses the target's encoding for program selection, so both linear print buffers share the cache.
       for (const [object, paint] of candidates.values()) {
-        yield () => compileWorld(object, paint, target);
+        yield () => compileWorld(object, paint, activePrint.target);
       }
 
       // The lazy bakes use unlit, fog-free scenes and the same linear encoding as the print
@@ -1075,48 +1083,55 @@
       const bakeScene = new THREE.Scene(), sample = bridge.children[0];
       if (!waterU.uTrussInk.value) {
         const compileReflection = shaderCompiler(bakeScene, camera);
-        yield () => compileReflection(sample, bridgeSilhouetteMaterial(), target);
+        yield () => compileReflection(sample, bridgeSilhouetteMaterial(), activePrint.target);
       }
       if (streetContours) return;
       const shadows = laneShadowShaders();
       const compileShadow = shaderCompiler(bakeScene, shadows.lens);
       const instances = new THREE.InstancedMesh(sample.geometry, shadows.depth, 0);
       for (const [object, paint] of [[sample, shadows.depth], [instances, shadows.depth], [instances, shadows.foliageDepth]]) {
-        yield () => { if (!streetContours) compileShadow(object, paint, target); };
+        yield () => { if (!streetContours) compileShadow(object, paint, activePrint.target); };
       }
-      yield () => { if (!streetContours) compileWorld(sample, shadows.inkLine, target); };
+      yield () => { if (!streetContours) compileWorld(sample, shadows.inkLine, activePrint.target); };
       for (const [object, paint] of candidates.values()) {
         if (streetContours) return;
         if (!shadowReceivers.has(paint)) continue;
         yield () => {
           if (streetContours) return;
           Object.assign(paint.uniforms, shadows.uniforms);
-          warmShaderVariant(paint, { ...paint.defines, LANE_SHADOW:1 }, () => compileWorld(object, paint, target));
+          warmShaderVariant(paint, { ...paint.defines, LANE_SHADOW:1 }, () => compileWorld(object, paint, activePrint.target));
         };
       }
     }
-    function disposeMask() {
+    function disposeMask(pass) {
+      const {maskTarget}=pass;
       if (!maskTarget) return;
       // The print target owns the shared attachment.
       maskTarget.depthTexture=null;
       maskTarget.dispose();
-      maskTarget=undefined;
-      material.uniforms.leafMask.value=null;
+      pass.maskTarget=undefined;
     }
-    function disposeTarget() {
-      disposeMask();
+    function disposeTarget(pass) {
+      const {target}=pass;
+      if (!target) return;
+      disposeMask(pass);
       // r128 已登记的目标会级联 dispose，先摘下深度附件，确保只释放一次。
       const depth = target.depthTexture;
       target.depthTexture = null;
       depth?.dispose();
       target.dispose();
+      pass.target=undefined;
     }
     // renderer.dispose 会清空纹理句柄，先归还印版及其附件。
-    app.cleanups.unshift(() => { disposeTarget(); sheet.dispose(); material.dispose(); maskMaterial.dispose(); });
-    function render(street,aerial) {
-      const multisample=renderer.capabilities.isWebGL2 && (reduce || !slowRaster);
+    app.cleanups.unshift(() => {
+      disposeTarget(stillPrint); disposeTarget(motionPrint);
+      sheet.dispose(); material.dispose(); maskMaterial.dispose();
+    });
+    function render(street,aerial,motionQuality) {
+      const pass=motionQuality ? motionPrint : stillPrint;
+      const multisample=!motionQuality && renderer.capabilities.isWebGL2 && (reduce || !slowRaster);
       const masked=depthReady && hasCloseFoliage;
-      if (target.stencilBuffer!==masked) {
+      if (Boolean(activePrint?.target?.stencilBuffer)!==masked) {
         // Enable the mask only when it can preserve nearby brush contours.
         if (masked) material.defines.LEAF_CONTOUR=1;
         else delete material.defines.LEAF_CONTOUR;
@@ -1127,23 +1142,24 @@
           paint.stencilZPass=THREE.ReplaceStencilOp;
         }
       }
-      if (Boolean(target.isWebGLMultisampleRenderTarget)!==multisample || target.stencilBuffer!==masked) {
-        disposeTarget();
-        target=makeTarget(multisample,masked);
-        material.uniforms.drawing.value=target.texture;
-        material.uniforms.depthMap.value=target.depthTexture;
+      if (!pass.target || Boolean(pass.target.isWebGLMultisampleRenderTarget)!==multisample || pass.target.stencilBuffer!==masked) {
+        disposeTarget(pass);
+        pass.target=makeTarget(multisample,masked);
       }
+      activePrint=pass;
+      const {target}=pass;
       renderer.getDrawingBufferSize(drawingSize);
       // Keep the multisampled print within a GPU memory budget a phone can still afford.
       const ratio=Math.min(1,Math.sqrt(4200000/(drawingSize.x*drawingSize.y)));
       const width=Math.max(1,Math.round(drawingSize.x*ratio)), height=Math.max(1,Math.round(drawingSize.y*ratio));
-      if (width!==target.width || height!==target.height) disposeMask();
+      if (width!==target.width || height!==target.height) disposeMask(pass);
       target.setSize(width,height);
+      if (masked && !pass.maskTarget) pass.maskTarget=makeMaskTarget(width,height,target.depthTexture);
+      const {maskTarget}=pass;
       const u=material.uniforms;
-      if (masked && !maskTarget) {
-        maskTarget=makeMaskTarget(width,height,target.depthTexture);
-        u.leafMask.value=maskTarget.texture;
-      }
+      u.drawing.value=target.texture;
+      u.depthMap.value=target.depthTexture;
+      u.leafMask.value=maskTarget?.texture ?? null;
       u.pixel.value.set(1/target.width,1/target.height);
       u.strength.value=street;
       u.aerial.value=aerial;
@@ -1167,27 +1183,31 @@
       } finally { renderer.setRenderTarget(null); }
       renderer.render(page,lens);
     }
-    return { render, warmShaders };
+    return { render, warmShaders, get multisample() { return (activePrint?.target?.samples ?? 0) > 0; } };
   }
   let inkPrinter;
   let renderScale=1, slowFrames=0, fastFrames=0;
   let stillSamples=0, slowRaster=false;
   let lastPaintAt=-Infinity, lastMoveAt=-Infinity, nextPaintAt=-Infinity;
-  let samplePaint=false, lastPaintMoving=false, openingPaintUntil=-Infinity;
+  let samplePaint=false, lastPaintMoving=false, lastPaintMotion=false, openingPaintUntil=-Infinity;
+  const MOTION_PIXEL_BUDGET = 2500000;
+  // Small damping steps still repaint, with motion quality held only for visible movement.
+  const VISIBLE_MOTION_PX = .4; // CSS pixels per frame, independent of device pixel ratio.
+  const previousCameraPosition = camera.position.clone();
+  const previousCameraOrientation = camera.quaternion.clone();
   const IDLE_AFTER = 1000, AMBIENT_INTERVAL = 1000 / 30;
   let lastActivityAt = -Infinity, nextAmbientPaintAt = -Infinity;
   const fullPixelRatio=()=>Math.min(window.devicePixelRatio||1,2);
-  function paintScale(now,moving) {
+  function paintScale(now,motionQuality,pixelRatio) {
     if (reduce) {
       samplePaint=false;
       slowFrames=fastFrames=stillSamples=0;
       return 1;
     }
-    if (moving) lastMoveAt=now;
     if (samplePaint) {
       const elapsed=now-lastPaintAt;
       // 只计前一次确实绘出的原尺寸静景。连续两慢帧降级，连续三快帧恢复。
-      const fullStill = !document.hidden && !lastPaintMoving && renderer.getPixelRatio() === fullPixelRatio();
+      const fullStill = !document.hidden && !lastPaintMoving && !lastPaintMotion && renderer.getPixelRatio() === pixelRatio;
       const changingMode = slowRaster ? elapsed < 80 : elapsed > 160;
       stillSamples = fullStill && changingMode ? stillSamples + 1 : 0;
       if (stillSamples === (slowRaster ? 3 : 2)) {
@@ -1209,7 +1229,10 @@
       nextPaintAt=Math.max(nextPaintAt,elapsed>80 ? now+Math.min(150,elapsed*.29) : now);
       samplePaint=false;
     }
-    return moving || now-lastMoveAt<650 ? renderScale : 1;
+    if (!motionQuality) return 1;
+    // M5 实测拖动约 40fps，关 MSAA 后约 54fps，单独降到 0.7 倍约 50fps，叠加约 64fps。
+    // 约 250 万像素对应 1440×900 @2x 的 0.69 倍，预算内由原有自适应比例决定。
+    return Math.min(renderScale,Math.sqrt(MOTION_PIXEL_BUDGET/(W*H*pixelRatio**2)));
   }
 
   const hasIdleCallback = typeof window.requestIdleCallback === 'function';
@@ -1253,6 +1276,57 @@
     shaderWarmupId = hasIdleCallback ? window.requestIdleCallback(warmShaderBatch) : setTimeout(warmShaderBatch, 16);
   }
 
+  let laneShadowIdleId = null, laneShadowSteps, laneShadowPreparation, bakedLaneShadows;
+  let laneShadowPrebakeFailed = false;
+  function canPrebakeLaneShadows() {
+    return shaderWarmupState === 'complete' && !streetContours && !bakedLaneShadows && !laneShadowPrebakeFailed && canWarmShaders();
+  }
+  function cancelLaneShadowPrebake() {
+    if (laneShadowIdleId === null) return;
+    if (hasIdleCallback) window.cancelIdleCallback(laneShadowIdleId);
+    else clearTimeout(laneShadowIdleId);
+    laneShadowIdleId = null;
+  }
+  function advanceLaneShadowBake(end) {
+    // Keep the single offscreen draw for a fresh idle slot after CPU preparation.
+    if (laneShadowPreparation) {
+      const prepared = laneShadowPreparation;
+      laneShadowPreparation = undefined;
+      bakedLaneShadows = bakeLaneShadows(prepared);
+      return;
+    }
+    laneShadowSteps ||= prepareLaneShadowBake();
+    while (performance.now() < end) {
+      const step = laneShadowSteps.next();
+      if (!step.done) continue;
+      laneShadowSteps = undefined;
+      laneShadowPreparation = step.value;
+      return;
+    }
+  }
+  function prebakeLaneShadowBatch(deadline) {
+    laneShadowIdleId = null;
+    if (!canPrebakeLaneShadows()) return;
+    const budget = Math.min(10, deadline?.timeRemaining() ?? 10);
+    if (budget < 1) return;
+    try { advanceLaneShadowBake(performance.now() + budget); }
+    catch (error) {
+      laneShadowSteps = undefined;
+      laneShadowPrebakeFailed = true;
+      console.warn('Lane shadow prebake stopped:', error);
+    } finally { samplePaint = false; }
+  }
+  function scheduleLaneShadowPrebake() {
+    if (laneShadowIdleId !== null || !canPrebakeLaneShadows()) return;
+    laneShadowIdleId = hasIdleCallback ? window.requestIdleCallback(prebakeLaneShadowBatch) : setTimeout(prebakeLaneShadowBatch, 16);
+  }
+  app.cleanups.push(() => {
+    cancelLaneShadowPrebake();
+    laneShadowSteps = undefined;
+    laneShadowPreparation?.contours.geometry.dispose();
+    laneShadowPreparation = bakedLaneShadows = undefined;
+  });
+
   function stopFrame() {
     if (frameId === null) return;
     cancelAnimationFrame(frameId);
@@ -1262,6 +1336,7 @@
     if (document.hidden) {
       stopFrame();
       cancelShaderWarmup();
+      cancelLaneShadowPrebake();
       gestureActive = false;
       samplePaint = false; // 隐藏的时间不参与光栅化耗时采样。
       return;
@@ -1275,7 +1350,10 @@
     try {
       renderFrame(now);
       if (app.state === 'loading') app.ready();
-      else scheduleShaderWarmup();
+      else {
+        scheduleShaderWarmup();
+        scheduleLaneShadowPrebake();
+      }
     } catch (error) { console.error('Map rendering failed:', error); app.fail('三维画面已中断，请重新加载。'); }
     if (app.state !== 'failed') frameId = requestAnimationFrame(frame);
   }
@@ -1283,6 +1361,7 @@
     if (!reduce && now<openingPaintUntil) return;
     if (layoutDirty) refreshLayout();
     // Motion follows the wall clock even when WebGL misses multiple display intervals.
+    const flying = !!flight;
     if (flight) flight.time(Math.max(0,(now-flightStart)/1000));
     const delta = clock.getDelta();
     if (!reduce) sceneTime += Math.min(delta, .1);
@@ -1325,8 +1404,13 @@
     streetLight.value=1.-THREE.MathUtils.smoothstep(camera.position.y-ground,24,95);
     if (!streetContours && streetLight.value>.01 &&
         Math.min(Math.hypot(camera.position.x+218,camera.position.z-36),Math.hypot(camera.position.x+62,camera.position.z-80))<100) {
-      streetContours=bakeLaneShadows();
-      registerProjectedDetail(streetContours);
+      // The old near-lane trigger still controls receiver shaders and scene visibility.
+      cancelLaneShadowPrebake();
+      while (!bakedLaneShadows) advanceLaneShadowBake(Infinity);
+      streetContours=activateLaneShadows(bakedLaneShadows);
+      bakedLaneShadows=undefined;
+      registerProjectedDetail(streetContours,streetContours.geometry.boundingSphere);
+      previousHeight=0;
     }
     controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(.47,.55,streetView);
     cityCloseFade.value.set(6 - 5.4*streetView, 14 - 11.5*streetView);
@@ -1397,23 +1481,35 @@
     }
     const ambientOnly = !reduce && now - lastActivityAt >= IDLE_AFTER;
     const firstPaint=!reduce && app.state==='loading';
+    const translation = camera.position.distanceTo(previousCameraPosition) / Math.max(1, focusDistance);
+    const rotation = camera.quaternion.angleTo(previousCameraOrientation);
+    previousCameraPosition.copy(camera.position);
+    previousCameraOrientation.copy(camera.quaternion);
+    // H / (2 * tan(fov / 2)) converts radians to CSS pixels near the view center.
+    // Use the larger estimate because orbiting often couples translation and rotation.
+    const motionPx = Math.max(translation, rotation) * (.5 * H * camera.projectionMatrix.elements[5]);
+    if (!reduce && !firstPaint && (gestureActive || flying || motionPx >= VISIBLE_MOTION_PX)) lastMoveAt=now;
+    const motionQuality=!reduce && !firstPaint && now-lastMoveAt<650;
+    const pixelRatio=fullPixelRatio();
     // Present a real opening frame before queuing full-size animated buffers.
-    const scale=firstPaint ? .60 : paintScale(now,moving);
-    const ratio=fullPixelRatio()*scale;
+    const scale=firstPaint ? .60 : paintScale(now,motionQuality,pixelRatio);
+    const ratio=pixelRatio*scale;
     const resolutionDirty=renderer.getPixelRatio()!==ratio;
+    const paintDirty=resolutionDirty || motionQuality!==lastPaintMotion;
     // Leave time for pointer/DOM updates on slow rasterizers once the full-size still is restored.
     const idleInterval=ambientOnly && renderScale<.85 && scale===1 ? 1200 : 0;
     const ambientDue = !ambientOnly || now >= nextAmbientPaintAt;
-    const readyToPaint=now>=nextPaintAt && (resolutionDirty || ambientDue);
-    if (reduce ? sceneDirty || resolutionDirty : readyToPaint &&
-        (moving || resolutionDirty || now-lastPaintAt>=idleInterval)) {
+    const readyToPaint=now>=nextPaintAt && (paintDirty || ambientDue);
+    if (reduce ? sceneDirty || paintDirty : readyToPaint &&
+        (moving || paintDirty || now-lastPaintAt>=idleInterval)) {
       if (resolutionDirty) renderer.setDrawingBufferSize(W,H,ratio);
       prepareBridgeReflections();
       updateLandscapeVisibility();
       inkPrinter ||= inkPrint();
-      inkPrinter.render(streetView*.68, 1-streetView);
+      inkPrinter.render(streetView*.68, 1-streetView, motionQuality);
       lastPaintAt=now;
       lastPaintMoving=moving;
+      lastPaintMotion=motionQuality;
       samplePaint=!firstPaint;
       if (ambientOnly) {
         const next = nextAmbientPaintAt + AMBIENT_INTERVAL;
@@ -1438,6 +1534,8 @@
   // ?debug 时把内部状态挂出来，供浏览器里核对；正常访问不暴露。就绪与否仍以 app.ready() 置的 window.__ready 为准
   if (/[?&]debug\b/.test(location.search)) window.__dbg = {
     get slowRaster() { return slowRaster; },
+    get pixelRatio() { return renderer.getPixelRatio(); },
+    get printMSAA() { return inkPrinter?.multisample ?? false; },
     get shaderWarmupState() { return shaderWarmupState; },
     farHills, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
     LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
