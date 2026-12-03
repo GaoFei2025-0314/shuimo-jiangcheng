@@ -704,10 +704,13 @@
   const clipMatrix = new THREE.Matrix4(), previousClip = new THREE.Matrix4();
   const projectedDetails = [];
   let streetContours;
-  function registerProjectedDetail(node) {
+  function registerProjectedDetail(node, bounds) {
     const { detailSize, detailDepth }=node.userData;
-    node.geometry.computeBoundingSphere();
-    const sphere=node.geometry.boundingSphere.clone().applyMatrix4(node.matrixWorld);
+    if (!bounds) {
+      node.geometry.computeBoundingSphere();
+      bounds=node.geometry.boundingSphere;
+    }
+    const sphere=bounds.clone().applyMatrix4(node.matrixWorld);
     projectedDetails.push({node,sphere,detailSize,detailDepth});
   }
   for (const node of scene.children) {
@@ -1262,6 +1265,57 @@
     shaderWarmupId = hasIdleCallback ? window.requestIdleCallback(warmShaderBatch) : setTimeout(warmShaderBatch, 16);
   }
 
+  let laneShadowIdleId = null, laneShadowSteps, laneShadowPreparation, bakedLaneShadows;
+  let laneShadowPrebakeFailed = false;
+  function canPrebakeLaneShadows() {
+    return shaderWarmupState === 'complete' && !streetContours && !bakedLaneShadows && !laneShadowPrebakeFailed && canWarmShaders();
+  }
+  function cancelLaneShadowPrebake() {
+    if (laneShadowIdleId === null) return;
+    if (hasIdleCallback) window.cancelIdleCallback(laneShadowIdleId);
+    else clearTimeout(laneShadowIdleId);
+    laneShadowIdleId = null;
+  }
+  function advanceLaneShadowBake(end) {
+    // Keep the single offscreen draw for a fresh idle slot after CPU preparation.
+    if (laneShadowPreparation) {
+      const prepared = laneShadowPreparation;
+      laneShadowPreparation = undefined;
+      bakedLaneShadows = bakeLaneShadows(prepared);
+      return;
+    }
+    laneShadowSteps ||= prepareLaneShadowBake();
+    while (performance.now() < end) {
+      const step = laneShadowSteps.next();
+      if (!step.done) continue;
+      laneShadowSteps = undefined;
+      laneShadowPreparation = step.value;
+      return;
+    }
+  }
+  function prebakeLaneShadowBatch(deadline) {
+    laneShadowIdleId = null;
+    if (!canPrebakeLaneShadows()) return;
+    const budget = Math.min(10, deadline?.timeRemaining() ?? 10);
+    if (budget < 1) return;
+    try { advanceLaneShadowBake(performance.now() + budget); }
+    catch (error) {
+      laneShadowSteps = undefined;
+      laneShadowPrebakeFailed = true;
+      console.warn('Lane shadow prebake stopped:', error);
+    } finally { samplePaint = false; }
+  }
+  function scheduleLaneShadowPrebake() {
+    if (laneShadowIdleId !== null || !canPrebakeLaneShadows()) return;
+    laneShadowIdleId = hasIdleCallback ? window.requestIdleCallback(prebakeLaneShadowBatch) : setTimeout(prebakeLaneShadowBatch, 16);
+  }
+  app.cleanups.push(() => {
+    cancelLaneShadowPrebake();
+    laneShadowSteps = undefined;
+    laneShadowPreparation?.contours.geometry.dispose();
+    laneShadowPreparation = bakedLaneShadows = undefined;
+  });
+
   function stopFrame() {
     if (frameId === null) return;
     cancelAnimationFrame(frameId);
@@ -1271,6 +1325,7 @@
     if (document.hidden) {
       stopFrame();
       cancelShaderWarmup();
+      cancelLaneShadowPrebake();
       gestureActive = false;
       samplePaint = false; // 隐藏的时间不参与光栅化耗时采样。
       return;
@@ -1284,7 +1339,10 @@
     try {
       renderFrame(now);
       if (app.state === 'loading') app.ready();
-      else scheduleShaderWarmup();
+      else {
+        scheduleShaderWarmup();
+        scheduleLaneShadowPrebake();
+      }
     } catch (error) { console.error('Map rendering failed:', error); app.fail('三维画面已中断，请重新加载。'); }
     if (app.state !== 'failed') frameId = requestAnimationFrame(frame);
   }
@@ -1335,8 +1393,13 @@
     streetLight.value=1.-THREE.MathUtils.smoothstep(camera.position.y-ground,24,95);
     if (!streetContours && streetLight.value>.01 &&
         Math.min(Math.hypot(camera.position.x+218,camera.position.z-36),Math.hypot(camera.position.x+62,camera.position.z-80))<100) {
-      streetContours=bakeLaneShadows();
-      registerProjectedDetail(streetContours);
+      // The old near-lane trigger still controls receiver shaders and scene visibility.
+      cancelLaneShadowPrebake();
+      while (!bakedLaneShadows) advanceLaneShadowBake(Infinity);
+      streetContours=activateLaneShadows(bakedLaneShadows);
+      bakedLaneShadows=undefined;
+      registerProjectedDetail(streetContours,streetContours.geometry.boundingSphere);
+      previousHeight=0;
     }
     controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(.47,.55,streetView);
     cityCloseFade.value.set(6 - 5.4*streetView, 14 - 11.5*streetView);

@@ -6,7 +6,7 @@ async function motion(page) {
     window.__testScene.traverse(o => {
       if (o.material && o.material.uniforms && o.material.uniforms.uTime) times.push(o.material.uniforms.uTime.value);
     });
-    return { times, frames: window.__testRenderer.info.render.frame, camera: window.__testCamera.position.toArray(), target: window.__testControls.target.toArray(),
+    return { times, frames: window.__testMapPaints, camera: window.__testCamera.position.toArray(), target: window.__testControls.target.toArray(),
       tweens: gsap.getTweensOf([window.__testCamera.position, window.__testControls.target]).length };
   });
 }
@@ -14,10 +14,14 @@ async function motion(page) {
 test('reduced motion switches instantly and freezes automatic scenery', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
-  const entryFrames = await page.evaluate(() => window.__testRenderer.info.render.frame);
+  await page.evaluate(() => {
+    // Idle shadow baking has its own scene. Count paints of the map itself.
+    window.__testMapPaints = 0;
+    window.__testScene.onAfterRender = () => { window.__testMapPaints++; };
+  });
   await page.getByRole('button', { name: '黄鹤楼', exact: true }).click();
   await expect(page.locator('#cardTitle')).toHaveText('黄鹤楼');
-  await expect.poll(() => page.evaluate(() => window.__testRenderer.info.render.frame)).toBeGreaterThan(entryFrames);
+  await expect.poll(() => page.evaluate(() => window.__testMapPaints)).toBeGreaterThan(0);
   const underline = await page.locator('#nav [aria-pressed="true"]').evaluate(button =>
     getComputedStyle(button, '::after').transitionDuration);
   expect(underline).toBe('0s');
