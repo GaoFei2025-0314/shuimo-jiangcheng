@@ -348,7 +348,7 @@ test('both inscribed bridge names are legible in the atlas and on the physical m
           }
           return { mesh, letters, hits };
         };
-        const {mesh, letters, hits} = model.children.map(facePoints).sort((a,b) => b.hits-a.hits)[0];
+        const {mesh, letters, hits} = model.children.filter(part => part.isMesh && !part.isInstancedMesh).map(facePoints).sort((a,b) => b.hits-a.hits)[0];
         if (hits < 100) throw Error('Missing raised lettering on '+key);
         const w = Math.round(innerWidth*.65), h = Math.round(innerHeight*.65);
         const target = new THREE.WebGLRenderTarget(w,h), previous = renderer.getRenderTarget();
