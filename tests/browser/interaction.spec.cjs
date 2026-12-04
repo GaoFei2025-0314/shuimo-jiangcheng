@@ -224,9 +224,10 @@ test('shareable #view URLs, compass north reset, bridge close-up return and top-
 
   await page.locator('#b-home').click();
   await expect(page.locator('#reset-view')).toHaveAttribute('aria-disabled', 'true');
-  await expect(page.locator('#reset-view')).toHaveAttribute('title', '已在全城视角');
+  await expect(page.locator('#reset-view')).toBeHidden();
 
   await page.locator('#b-bridge').click();
+  await expect(page.locator('#reset-view')).toBeVisible();
   await expect(page).toHaveURL(/#view=bridge$/);
   await expect(page.locator('#compass')).toHaveAttribute('aria-disabled', 'false');
   const beforeNorth = await page.evaluate(() => {

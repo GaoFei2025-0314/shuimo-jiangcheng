@@ -441,17 +441,16 @@
     refreshLayout(false);
     moveCamera(viewFor(key), true);
     const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
-    if (layout.compact) {
-      const btn = buttons.find(b => b.dataset.view === navKey);
-      const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
-      (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-    }
+    const btn = buttons.find(b => b.dataset.view === navKey);
+    const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
+    (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   // 切换景点的状态部分：导览高亮、说明卡和网址。首帧前从 #view= 恢复时也用它，不动镜头。
   function selectView(key, mode = 'whole') {
     activeView = key; cameraMode = 'preset';
     const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
     buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === navKey)));
+    document.querySelectorAll('#nav .grp').forEach(g => g.toggleAttribute('data-active', !!g.querySelector('[aria-pressed="true"]')));
     applyBridgeClose(key, mode);
     syncViewState();
   }
@@ -472,6 +471,21 @@
     if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
   }
   buttons.forEach(b => b.addEventListener('click', () => flyTo(b.dataset.view)));
+  // 点击区印把对应片区平稳滚入单行导览中央，方便浏览该区景点而不强行跳镜头。
+  document.querySelectorAll('#nav .gl').forEach(stamp => stamp.addEventListener('click', () => {
+    const grp = stamp.closest('.grp');
+    document.querySelectorAll('#nav .grp').forEach(g => g.toggleAttribute('data-active', g === grp));
+    grp?.scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'nearest', inline: 'center' });
+  }));
+  // 零占位单键快捷键（仅收在「⋯」说明中，不影响不用快捷键的用户）。
+  document.addEventListener('keydown', event => {
+    if (app.state !== 'ready' || atlas.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (event.target && /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
+    const k = event.key.toLowerCase();
+    if (k === 'm') document.getElementById('sound').click();
+    else if (k === 'n' && walkSelect.hidden) turnNorth();
+    else if (k === 'p' && walkSelect.hidden) document.getElementById('painting-toggle').click();
+  });
   resetView.addEventListener('click', () => { if (resetView.getAttribute('aria-disabled') !== 'true') flyTo('home'); });
   bridgeWhole.addEventListener('click', () => { if (bridgeCloseView !== 'whole') flyTo(activeView, 'whole'); });
   document.getElementById('walk-open').addEventListener('click', event => {

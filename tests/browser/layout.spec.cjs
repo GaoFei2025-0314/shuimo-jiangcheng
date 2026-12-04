@@ -209,7 +209,7 @@ test('the compact action menu opens from the ellipsis, closes on Escape and outs
   // Tabbing past the last item folds the menu away instead of leaving it over the map.
   await more.focus();
   await page.keyboard.press('Enter');
-  await page.locator('#painting-toggle').focus();
+  await page.locator('#credit summary').focus();
   await page.keyboard.press('Tab');
   await expect(menu).toBeHidden();
   // Choosing an item by keyboard closes the menu and hands focus back to the ellipsis.
@@ -410,11 +410,13 @@ test('re-entering from painting mode restores UI without entry lag, aligns top b
   expect(reentered.elapsed).toBeLessThan(800);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1180, height: 760 });
-  const row = await page.evaluate(() => ({
-    hintTop: document.getElementById('hint').getBoundingClientRect().top,
-    creditTop: document.getElementById('credit').getBoundingClientRect().top
-  }));
-  expect(Math.abs(row.hintTop - row.creditTop)).toBeLessThan(10);
+  // Desktop nav stays a single-row progressive ribbon and #credit lives inside the ellipsis drawer.
+  await expect(page.locator('#nav')).toHaveCSS('flex-wrap', 'nowrap');
+  await expect(page.locator('#credit')).toBeHidden();
+  await page.locator('#more-toggle').click();
+  await expect(page.locator('#credit')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#credit')).toBeHidden();
   for (const key of ['tower', 'bridge']) {
     await page.locator(`#b-${key}`).click();
     const delta = await page.evaluate(() => {

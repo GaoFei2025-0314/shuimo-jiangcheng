@@ -15,9 +15,10 @@
     document.getElementById('sound').addEventListener('animationend', markEntered, { once: true });
     const enterTimer = setTimeout(markEntered, 3000);
     app.cleanups.push(() => clearTimeout(enterTimer));
-    // 手机端右上角只留「⋯」与「乐」：题跋、回全城、游街巷、观画收在纸色竖条里。
+    // 全端统一的「⋯」入口：桌面展开卷尾低频抽屉（快捷键与版权），手机展开完整操作竖条。
+    const moreDrawer = document.getElementById('more-drawer');
     function setMenu(open) {
-      const next = Boolean(open && media.matches && !painting);
+      const next = Boolean(open && !painting);
       if (menu === next) return;
       menu = next;
       actions.toggleAttribute('data-open', menu);
@@ -43,6 +44,14 @@
     // 键盘 Tab 出菜单时一并收起；relatedTarget 为空（如 Safari 点击按钮不取焦点）时不动。
     actions.addEventListener('focusout', event => {
       if (menu && event.relatedTarget && !actions.contains(event.relatedTarget)) setMenu(false);
+    });
+    // WebKit 从 <summary> 按 Tab 离开时 relatedTarget 常为空，延迟一拍核对焦点。
+    actions.addEventListener('keydown', event => {
+      if (!menu || event.key !== 'Tab') return;
+      const fromCredit = !event.shiftKey && event.target.closest('#credit summary') && !document.getElementById('credit').open;
+      setTimeout(() => {
+        if (menu && (fromCredit || !actions.contains(document.activeElement))) setMenu(false);
+      }, 0);
     });
     document.addEventListener('pointerdown', closeOutside);
     app.cleanups.push(() => document.removeEventListener('pointerdown', closeOutside));
@@ -115,7 +124,7 @@
     media.addEventListener('change', () => {
       panel = null;
       setMenu(false);
-      if (!media.matches && [poemButton, detailsButton, moreButton].includes(document.activeElement)) {
+      if (!media.matches && [poemButton, detailsButton].includes(document.activeElement)) {
         document.querySelector('#nav [aria-pressed="true"]').focus({ preventScroll: true });
       }
       updatePanels();
@@ -158,7 +167,7 @@
           }).filter(b => b.rect.width > 0);
         const extraBlocks = [];
         if (menu) {
-          const mr = actionMenu.getBoundingClientRect();
+          const mr = (media.matches ? actionMenu : moreDrawer).getBoundingClientRect();
           if (mr.width > 0) extraBlocks.push({ left: mr.left, right: mr.right, top: mr.top, bottom: mr.bottom, width: mr.width });
         }
         if (!text.hidden && getComputedStyle(text).position === 'absolute') {
