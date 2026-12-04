@@ -65,6 +65,69 @@
     atlas.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     app.cleanups.push(()=>atlas.dispose());
   }
+  // 山体皴法色调笔触贴图（Tonal Art Map）：R 淡披麻皴、G 重披麻皴、B 攒三聚五苔点，四方连续。
+  const hillTam = (() => {
+    const N = 256, canvas = document.createElement('canvas');
+    canvas.width = canvas.height = N;
+    const ctx = canvas.getContext('2d');
+    const makeLayer = draw => {
+      const c = document.createElement('canvas'); c.width = c.height = N;
+      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+      draw(g); return g.getImageData(0, 0, N, N).data;
+    };
+    let s = 20261204;
+    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const wrap = (g, fn) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
+    const strokeHemp = (g, count, wMin, wMax, alpha) => {
+      g.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const x = rnd() * N, y = rnd() * N, len = 42 + rnd() * 78;
+        const sway = (rnd() - .5) * 14, lean = (rnd() - .5) * 9, w = wMin + rnd() * (wMax - wMin);
+        const a = alpha * (.55 + .45 * rnd());
+        wrap(g, () => {
+          g.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+          g.lineWidth = w;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.bezierCurveTo(x + sway, y + len * .33, x - sway * .6 + lean * .5, y + len * .68, x + lean, y + len);
+          g.stroke();
+        });
+      }
+    };
+    const rData = makeLayer(g => strokeHemp(g, 72, 1.5, 2.8, .86));
+    const gData = makeLayer(g => {
+      const tmp = document.createElement('canvas'); tmp.width = tmp.height = N;
+      tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rData), N, N), 0, 0);
+      g.drawImage(tmp, 0, 0);
+      strokeHemp(g, 110, 1.9, 3.6, .82);
+    });
+    const bData = makeLayer(g => {
+      for (let c = 0; c < 22; c++) {
+        const cx = rnd() * N, cy = rnd() * N, dots = 3 + Math.floor(rnd() * 4);
+        for (let k = 0; k < dots; k++) {
+          const dx = cx + (rnd() - .5) * 28, dy = cy + (rnd() - .5) * 20;
+          const rx = 3.0 + rnd() * 2.8, ry = 1.5 + rnd() * 1.5, rot = (rnd() - .5) * .65;
+          const a = .74 + .26 * rnd();
+          wrap(g, () => {
+            g.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+            g.beginPath();
+            g.ellipse(dx, dy, rx, ry, rot, 0, Math.PI * 2);
+            g.fill();
+          });
+        }
+      }
+    });
+    const out = ctx.createImageData(N, N), d = out.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = rData[i]; d[i + 1] = gData[i]; d[i + 2] = bData[i]; d[i + 3] = 255; }
+    ctx.putImageData(out, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    app.cleanups.push(() => tex.dispose());
+    return tex;
+  })();
   const groundContacts = [];
   const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null }, uMassing: { value: 1 } };
   const camU = { uCam: { value: new THREE.Vector3() } };        // 逐帧同步镜头位置
@@ -229,6 +292,9 @@
     #endif
     #ifdef COURT_EARTH
       uniform sampler2D uLaneEarth;
+    #endif
+    #ifdef HILL_CUN
+      uniform sampler2D uHillTam;
     #endif
     #ifdef LANE_SHADOW
       uniform sampler2D uLaneShadow;
@@ -402,6 +468,37 @@
             col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain*(1.-.6*uMassing));
           }
         #endif
+      #endif
+      #ifdef HILL_CUN
+        // 披麻皴 + 苔点 + 山脊焦墨：从色调笔触贴图按坡度与明暗取笔，远景自然退成山势淡墨。
+        {
+          float grade = length(n.xz);
+          float steep = smoothstep(.08, .58, grade);
+          float rise = smoothstep(2.0, 10., vW.y);
+          float cunVis = 1. - smoothstep(380., 980., vD);
+          if (cunVis > .001) {
+            vec2 warp = vec2(fbm(vW.xz * .045), fbm(vW.xz * .045 + vec2(9.3, 4.1))) - .5;
+            float wx = abs(n.x), wz = abs(n.z);
+            float wsum = wx + wz + 1e-4;
+            vec2 uvX = vec2(vW.z * .050, vW.y * .105) + warp * vec2(.45, .35);
+            vec2 uvZ = vec2(vW.x * .050, vW.y * .105) + warp * vec2(.45, .35);
+            vec3 tam = (texture2D(uHillTam, uvX).rgb * wx + texture2D(uHillTam, uvZ).rgb * wz) / wsum;
+            float shade = clamp((1. - d) * .85 + steep * .38, 0., 1.);
+            float bundle = smoothstep(.24, .66, fbm(vW.xz * .065 + vec2(4.2, 1.7)));
+            float lightCun = tam.r * smoothstep(.06, .42, shade) * (.50 + .50 * bundle);
+            float heavyCun = tam.g * smoothstep(.34, .74, shade) * (.40 + .60 * bundle);
+            float cunStroke = max(lightCun * .68, heavyCun * .95) * steep * (.40 + .60 * rise);
+            float mossBand = smoothstep(.26, .70, fbm(vW.xz * .085 + vec2(12.3, 5.8)));
+            float mossDot = tam.b * smoothstep(.28, .68, rise) * (.28 + .72 * mossBand) * (.15 + .85 * steep);
+            float rim = pow(1. - abs(dot(n, normalize(uCam - vW))), 2.1);
+            float dryRim = smoothstep(.22, .68, vnoise(vW.xz * .18));
+            float ridgeInk = rim * dryRim * smoothstep(.12, .50, rise);
+            float sunLift = smoothstep(.62, .90, d) * (1. - cunStroke) * rise * .22;
+            col = mix(col, uFog, sunLift);
+            float inkLoad = clamp(cunStroke * .82 + mossDot * .92 + ridgeInk * .65, 0., .92) * cunVis * smoothstep(.5, 2.6, vW.y);
+            col = mix(col, vec3(.11, .14, .14), inkLoad);
+          }
+        }
       #endif
       if(uCun > .5) col = mix(uFog * .948, col, smoothstep(.74, 4.3, vW.y));
       #ifdef ARCHITECTURE_AO
@@ -745,7 +842,7 @@
   const M = {
     std:  inkMat(0),     land: inkMat(.60),   roof: inkMat(.06, true, ['#29332f', '#9ba49a']), pale: inkMat(.46),
     wall: inkMat(.32),   dbl:  inkMat(.08, true),
-    hill: inkMat(.13, false, ['#53605a', '#c7c9ba'], null, { cun: 1 }),
+    hill: inkMat(.16, false, ['#63726c', '#dedbd0'], null, { cun: 1 }),
     bankStone: inkMat(.22, false, ['#72786e', '#c2c1aa']),
     bankGrass: inkMat(.18, false, ['#687967', '#bfc4a8']),
     bankPath: inkMat(.36, false, ['#827d70', '#d6cfb8']),
@@ -758,6 +855,8 @@
   }
   M.land.defines.COURT_EARTH=1;
   M.land.uniforms.uLaneEarth={value:laneEarth};
+  M.hill.defines.HILL_CUN=1;
+  M.hill.uniforms.uHillTam={value:hillTam};
   const lineMat  = new THREE.LineBasicMaterial({ color: 0x343d36, fog: true, transparent: true, opacity: .72 });
   const lineMat2 = new THREE.LineBasicMaterial({ color: 0x5a5851, fog: true, transparent: true, opacity: .18 });
   const lineSoft = new THREE.LineBasicMaterial({ color: 0x6b6960, fog: true, transparent: true, opacity: .6 });
