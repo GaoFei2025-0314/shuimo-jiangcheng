@@ -88,7 +88,7 @@ src/
   architecture-plates.gen.js  由同次渲染生成，包含建筑图录和细部镜头的 JPEG
   vegetation.gen.js  Blender 烘焙的树木三级网格、着色和笔触属性、纸花小枝锚点
   streets.gen.js     由 tools/blender/streets.py 生成的三处核心区 OpenStreetMap 街块数据：路线、屋基、院墙、门头、路灯、广场与行道树点（routes/lots/walls/gates/lamps/plazas/verges；勿手改）
-  02-landmarks.js    加载景点网格与材质，构建江上舟船
+  02-landmarks.js    加载景点网格与材质，实例化重复构件，按镜头切换远近两级细节，构建江上舟船
   03-terrain.js      两江河道、湖、山体（读 geodata.gen.js）与由此推出的三镇陆块、水纹图与江面 Shader
   04-bridge-roads.js 两桥共用的桥面设色、鹦鹉洲大桥两岸引道与桥头街坊
   04-districts.js    三镇街廊、连接两桥的岸上道路、街旁房舍与景点连接线
@@ -109,7 +109,7 @@ tools/blender/       地标、街屋与树木建模，全城工程组装和渲�
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           四类树木的 12 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
-  architecture_codec.py  仅用 Python 标准库编码建筑几何
+  architecture_codec.py  仅用 Python 标准库编码建筑几何、实例块与细节级别，并可拆分重组已生成的数据
   streetgeo.py       街道网络与街块切分的纯几何：中线、街块、屋基与院墙
   streets.py         读 output/osm/ 的采集与街道数据，在 Blender 中烘焙核心区街块并写 src/streets.gen.js
   capture-core.cjs   从网页采集核心区的陆地格网、手绘街道、楼群与保护圈，写 output/osm/core-context.json
@@ -136,7 +136,14 @@ import runpy
 runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__main__")
 ```
 
-脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
+没有 Blender MCP 时，可以在命令行只重建改动的景点，其余景点沿用已编码的数据块。外观不变的改动加 `--keep-plates`，保留原有图录渲染：
+
+```bash
+/Applications/Blender.app/Contents/MacOS/Blender --background --factory-startup --python-exit-code 1 \
+  --python tools/blender/build.py -- --only tower,bridge --keep-plates
+```
+
+脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。重复构件在 Blender 中是共享同一网格的关联复制，导出为实例块：原型网格只存一份，后附每份的 float32 变换，天空可见度取各份的平均；网页端用 `THREE.InstancedMesh` 绘制。黄鹤楼的鱼尾翅角、翼角卷唇、金帽钉、滴水和斗拱，大桥的栏杆立柱、铸铁花板和路灯都按此导出，汉阳引桥弯折段内的构件仍随桥面烘焙。对象的 `ink_lod` 属性把构件分到两级细节：`near` 只在近景绘制，`far` 只在远景绘制，未标注的两级共用。镜头下景点每单位不足 4.5 个 CSS 像素时切到远景简模，金帽钉、滴水和花板镂空随之省略。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
 
 黄鹤楼每层四面的凸廊各有抬高的独立檐口和正脊，正脊两端立鱼尾脊饰；六十个翘角都换成琉璃鱼尾翅角并钉两枚金帽钉，檐口下挂滴水。第五层屋顶之上另有方形鼓座、小四角攒尖顶和多节葫芦宝顶，轮廓对照[维基共享资源实拍](https://commons.wikimedia.org/wiki/Category:Yellow_Crane_Tower_(1985))。四面凸廊、五层金瓦和六十翘角参考[武昌区主楼介绍](https://www.wuchang.gov.cn/sghjjrfwz/bjww/202307/t20230704_2226374.html)。武汉长江大桥按实拍改为灰色钢桁梁与灰色花岗岩：桁梁每个节间立竖杆，斜杆跨两个节间，在竖杆中点交叉成菱形格；八个圆端形桥墩加高，使桁梁离水面约一个桁高，引桥坡度随之加陡，落地点不变；主桥栏杆为葫芦立柱，两岸桥头立五头灯。武昌桥头堡朝岸一面嵌竖排石刻「長江大橋」，落款一九五七年十月，字形用霞鹜文楷 TC 重绘，并非原刻。桥头堡的通高拱窗、低重檐与红珠顶饰参考[武汉市修缮实景](https://www.wuhan.gov.cn/sy/whyw/202212/t20221212_2114209.shtml)。建筑沿用地图的夸张比例。
 

@@ -10,7 +10,7 @@ import zlib
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
@@ -30,57 +30,113 @@ for module in (mesh, landmarks, neighborhood, tower_park, trees, architecture_co
     importlib.reload(module)
 
 
+# Blender is Z-up; the web map is Y-up. Points map (x, y, z) -> (x, z, -y).
+Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
+
+
+def _triangles(geo, verts):
+    """Indexed non-degenerate triangles of one mesh, given its quantized Y-up vertices."""
+    geo.calc_loop_triangles()
+    for tri in geo.loop_triangles:
+        points = [verts[i] for i in tri.vertices]
+        a, b, c = points
+        ab = tuple(y - x for x, y in zip(a, b))
+        ac = tuple(y - x for x, y in zip(a, c))
+        if all(ab[i] * ac[(i+1)%3] == ab[(i+1)%3] * ac[i] for i in range(3)):
+            continue
+        yield points
+
+
 def encode_scene(scene):
-    """Indexed signed 1/128-unit coordinates, with Blender Z-up rotated into Three.js Y-up."""
+    """Indexed signed 1/128-unit coordinates, with Blender Z-up rotated into Three.js Y-up.
+
+    Objects that share one mesh (linked duplicates) become an instanced prototype with a
+    transform per copy. An object's "ink_lod" ("near" or "far") puts it in one detail level.
+    """
     batches = {}
     unique = {}
     smooth_ranges = {}
+    shared = {}
+    for obj in scene.objects:
+        if obj.type == "MESH" and "ink_material" in obj:
+            shared.setdefault(obj.data.name, []).append(obj)
+    prototypes = []
     for obj in scene.objects:
         if obj.type != "MESH" or "ink_material" not in obj:
             continue
-        positions, indices = batches.setdefault(obj["ink_material"], ({}, []))
+        key = (obj["ink_material"], obj.get("ink_lod"))
+        copies = shared[obj.data.name]
+        if len(copies) > 1:
+            if copies[0] is obj:
+                prototypes.append((key, copies))
+            continue
+        positions, indices = batches.setdefault(key, ({}, []))
         start = len(indices)
         geo = obj.data
-        geo.calc_loop_triangles()
-        verts = []
-        for vert in geo.vertices:
-            x, y, z = obj.matrix_world @ vert.co
-            verts.append(tuple(round(v * 128) for v in (x, z, -y)))
-        for tri in geo.loop_triangles:
-            points = [verts[i] for i in tri.vertices]
-            a, b, c = points
-            ab = tuple(y - x for x, y in zip(a, b))
-            ac = tuple(y - x for x, y in zip(a, c))
-            if all(ab[i] * ac[(i+1)%3] == ab[(i+1)%3] * ac[i] for i in range(3)):
-                continue
+        verts = [tuple(round(v * 128) for v in (x, z, -y))
+                 for x, y, z in (obj.matrix_world @ vert.co for vert in geo.vertices)]
+        seen = unique.setdefault(key, set())
+        for points in _triangles(geo, verts):
             face = tuple(sorted(points))
-            seen = unique.setdefault(obj["ink_material"], set())
             if face not in seen:
                 indices.extend(positions.setdefault(p, len(positions)) for p in points)
                 seen.add(face)
         if len(indices) > start and all(face.use_smooth for face in geo.polygons):
-            smooth_ranges.setdefault(obj["ink_material"], []).extend((start, len(indices)))
+            smooth_ranges.setdefault(key, []).extend((start, len(indices)))
+
+    # Each prototype keeps its own Y-up mesh coordinates; copies carry the Blender placement.
+    instanced = []
+    for key, copies in prototypes:
+        geo = copies[0].data
+        verts = [tuple(round(v * 128) for v in (x, z, -y)) for x, y, z in (v.co for v in geo.vertices)]
+        positions, indices, seen = {}, [], set()
+        for points in _triangles(geo, verts):
+            face = tuple(sorted(points))
+            if face not in seen:
+                indices.extend(positions.setdefault(p, len(positions)) for p in points)
+                seen.add(face)
+        matrices = [Y_UP @ obj.matrix_world @ Y_UP.inverted() for obj in copies]
+        instanced.append((key, copies[0].name, positions, indices, matrices,
+                          all(face.use_smooth for face in geo.polygons)))
 
     # Bake sky visibility once. It preserves deep eaves, open trusses and arcades in the ink shader.
     world_points, triangles = [], []
-    for points, indices in batches.values():
+    def add_triangles(points, indices, matrix=None):
         base = len(world_points)
-        world_points.extend((x / 128, y / 128, z / 128) for x, y, z in points)
+        for x, y, z in points:
+            point = Vector((x / 128, y / 128, z / 128))
+            world_points.append(matrix @ point if matrix else point)
         triangles.extend(tuple(base + i for i in indices[k:k + 3]) for k in range(0, len(indices), 3))
+    for points, indices in batches.values():
+        add_triangles(points, indices)
+    for _, _, points, indices, matrices, _ in instanced:
+        for matrix in matrices:
+            add_triangles(points, indices, matrix)
     tree = BVHTree.FromPolygons(world_points, triangles, all_triangles=True)
     rays = [Vector(v).normalized() for v in ((-.45, .85, .5), (-.32, .90, .60), (0, 1, 0),
             (-1, .56, 0), (1, .56, 0), (0, .56, -1), (0, .56, 1), (.68, .7, -.60))]
+    def exposure(v):
+        return sum(tree.ray_cast(v + d * .045, d, 27)[0] is None for d in rays) / len(rays)
     def open_sky(point):
-        v = Vector(point) / 128
-        exposed = sum(tree.ray_cast(v + d * .045, d, 27)[0] is None for d in rays)
-        return round(255 * exposed / len(rays))
+        return round(255 * exposure(Vector(point) / 128))
 
-    result = {}
-    for key, (points, indices) in sorted(batches.items()):
+    lod_order = {None: 0, "near": 1, "far": 2}
+    result = []
+    for key, (points, indices) in sorted(batches.items(), key=lambda item: (item[0][0], lod_order[item[0][1]])):
         if len(points) > 65535:
             raise ValueError(f"{key} exceeds 16-bit index budget")
-        result[key] = ([v for p in points for v in p], indices, [open_sky(p) for p in points],
-                       smooth_ranges.get(key, ()))
+        result.append({"material": key[0], "lod": key[1], "arrays": (
+            [v for p in points for v in p], indices, [open_sky(p) for p in points], smooth_ranges.get(key, ()))})
+    for key, name, points, indices, matrices, smooth in sorted(
+            instanced, key=lambda item: (item[0][0], lod_order[item[0][1]], item[1])):
+        if len(points) > 65535:
+            raise ValueError(f"{name} exceeds 16-bit index budget")
+        # One prototype serves every copy, so it carries their average sky visibility.
+        light = [round(255 * sum(exposure(m @ (Vector(p) / 128)) for m in matrices) / len(matrices))
+                 for p in points]
+        result.append({"material": key[0], "lod": key[1], "arrays": (
+            [v for p in points for v in p], indices, light, (0, len(indices)) if smooth and indices else ()),
+            "transforms": [m[r][c] for m in matrices for c in range(4) for r in range(3)]})
     return result
 
 
@@ -154,7 +210,7 @@ def plate(scene, name):
         return base64.b64encode(jpeg.read_bytes()).decode("ascii")
 
 
-def bake_model(name, create):
+def bake_model(name, create, render=True):
     window = bpy.context.window
     previous_scene = window.scene
     scene = bpy.data.scenes.new("Wuhan / " + name)
@@ -190,6 +246,8 @@ def bake_model(name, create):
                 details.append(("yingwuzhou-detail", viewpoint(scene, "中央主塔横梁桥名",
                                 (0, -1.09, 33.45), (.12, -1, .07), 24)))
             mesh.save_project(scene, OUTPUT / (name + ".blend"))
+            if not render:
+                return web, plates
             plates[name] = plate(scene, name)
             for key, camera in details:
                 scene.camera = camera
@@ -286,23 +344,45 @@ def bake_vegetation():
         bpy.data.scenes.remove(scene)
 
 
-def build():
+def build(only=None, render=True):
+    """Rebuild every model, or only the named ones and keep the others' encoded blocks.
+
+    With render=False the studio plates are kept as they are, for changes that leave the
+    model's appearance alone (such as turning repeated parts into instances).
+    """
     OUTPUT.mkdir(parents=True, exist_ok=True)
     models = dict(landmarks.BUILDERS)
     models.update(neighborhood.BUILDERS)
     models.update(tower_park.BUILDERS)
-    web, plates = {}, {}
-    for name, create in models.items():
-        web[name], model_plates = bake_model(name, create)
-        plates.update(model_plates)
-    (ROOT / "src" / "architecture-plates.gen.js").write_text(
-        "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "
-        + json.dumps(plates, indent=2) + ";\n", encoding="utf-8")
     target = ROOT / "src" / "architecture.gen.js"
-    target.write_text(architecture_codec.architecture_source(web), encoding="utf-8")
-    print(f"Exported {len(web)} models to {target}, {target.stat().st_size:,} bytes")
-    bake_vegetation()
+    plate_file = ROOT / "src" / "architecture-plates.gen.js"
+    plate_prefix = "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "
+    if only:
+        unknown = set(only) - set(models)
+        if unknown:
+            raise ValueError(f"Unknown models: {sorted(unknown)}")
+        kept = architecture_codec.split_blocks(architecture_codec.read_source(target.read_text(encoding="utf-8")))
+        text = plate_file.read_text(encoding="utf-8")
+        plates = json.loads(text[len(plate_prefix):].rstrip().rstrip(";"))
+    else:
+        kept, plates = {}, {}
+    web = {}
+    for name, create in models.items():
+        if only and name not in only:
+            continue
+        web[name], model_plates = bake_model(name, create, render)
+        plates.update(model_plates)
+    fresh = architecture_codec.split_blocks(architecture_codec.encode_architecture(web))
+    packed = architecture_codec.join_blocks({name: fresh.get(name) or kept[name] for name in models})
+    plate_file.write_text(plate_prefix + json.dumps(plates, indent=2) + ";\n", encoding="utf-8")
+    target.write_text(architecture_codec.architecture_source(packed=packed), encoding="utf-8")
+    print(f"Exported {len(web)} of {len(models)} models to {target}, {target.stat().st_size:,} bytes")
+    if not only:
+        bake_vegetation()
 
 
 if __name__ == "__main__":
-    build()
+    # blender --background --python tools/blender/build.py -- [--only tower,bridge] [--keep-plates]
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    only = args[args.index("--only") + 1].split(",") if "--only" in args else None
+    build(only, render="--keep-plates" not in args)
