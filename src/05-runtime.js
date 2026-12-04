@@ -581,6 +581,9 @@
       for (let i = 0; i < w * h; i++) lum[i] = (.26 * px[i * 4] + .59 * px[i * 4 + 1] + .15 * px[i * 4 + 2]) / 255;
       const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       const fibre = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
+      const OCHRE0 = .785, OCHRE1 = 1.658, INDIGO0 = 3.75, INDIGO1 = 4.363, TAU = Math.PI * 2;
+      const linTbl = new Float32Array(256);
+      for (let c = 0; c < 256; c++) linTbl[c] = Math.pow(c / 255, 2.2);
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x, o = i * 4;
         const r = px[o], g = px[o + 1], b = px[o + 2], l = lum[i], l255 = l * 255;
@@ -590,6 +593,36 @@
         let rOut = kR + (pR - kR) * wash + (r - l255) * .5;
         let gOut = kG + (pG - kG) * wash + (g - l255) * .5;
         let bOut = kB + (pB - kB) * wash + (b - l255) * .5;
+        // 图录册页与主图同守浅绛色谱：色相收拢至赭石与花青并压低彩度。
+        if (Math.max(rOut, gOut, bOut) - Math.min(rOut, gOut, bOut) > 2) {
+          const rl = linTbl[Math.min(255, Math.max(0, rOut | 0))], gl = linTbl[Math.min(255, Math.max(0, gOut | 0))], bl = linTbl[Math.min(255, Math.max(0, bOut | 0))];
+          const l_ = Math.cbrt(.4122214708 * rl + .5363325363 * gl + .0514459929 * bl);
+          const m_ = Math.cbrt(.2119034982 * rl + .6806995451 * gl + .1073969566 * bl);
+          const s_ = Math.cbrt(.0883024619 * rl + .2817188376 * gl + .6299787005 * bl);
+          const L = .2104542553 * l_ + .7936177850 * m_ - .0040720468 * s_;
+          const A = 1.9779984951 * l_ - 2.4285922050 * m_ + .4505937099 * s_;
+          const B = .0259040371 * l_ + .7827717662 * m_ - .8086757660 * s_;
+          let C = Math.hypot(A, B);
+          if (C > 1e-4) {
+            const hRad = (Math.atan2(B, A) + TAU) % TAU;
+            let t = hRad;
+            if (hRad > OCHRE1 && hRad < INDIGO0) t = hRad < 2.0 ? OCHRE1 : INDIGO0;
+            else if (hRad > INDIGO1 || hRad < OCHRE0) {
+              const toIndigo = hRad > INDIGO1 ? hRad - INDIGO1 : hRad + TAU - INDIGO1;
+              const toOchre = hRad < OCHRE0 ? OCHRE0 - hRad : OCHRE0 + TAU - hRad;
+              t = toIndigo < toOchre ? INDIGO1 : OCHRE0;
+            }
+            C = Math.min(C, t < 2.5 ? .06 : .021);
+            const a2 = C * Math.cos(t), b2 = C * Math.sin(t);
+            const l2 = L + .3963377774 * a2 + .2158037573 * b2;
+            const m2 = L - .1055613458 * a2 - .0638541728 * b2;
+            const s2 = L - .0894841775 * a2 - 1.2914855480 * b2;
+            const lc = l2 * l2 * l2, mc = m2 * m2 * m2, sc = s2 * s2 * s2;
+            rOut = Math.pow(Math.min(1, Math.max(0, 4.0767416621 * lc - 3.3077115913 * mc + .2309699292 * sc)), 1 / 2.2) * 255;
+            gOut = Math.pow(Math.min(1, Math.max(0, -1.2684380046 * lc + 2.6097574011 * mc - .3413193965 * sc)), 1 / 2.2) * 255;
+            bOut = Math.pow(Math.min(1, Math.max(0, -.0041960863 * lc - .7034186147 * mc + 1.7076147010 * sc)), 1 / 2.2) * 255;
+          }
+        }
         // Sobel on value: an ink line wherever the drawing turns.
         let edge = 0;
         if (x > 0 && y > 0 && x < w - 1 && y < h - 1) {
@@ -1244,7 +1277,7 @@
             float toOchre=h<OCHRE0 ? OCHRE0-h : OCHRE0+TAU-h;
             t=toIndigo<toOchre ? INDIGO1 : OCHRE0;
           }
-          C=min(C,t<2.5 ? .06 : .03);
+          C=min(C,t<2.5 ? .06 : .021);
           lab.yz=C*vec2(cos(t),sin(t));
           lms=mat3(1.,1.,1.,.3963377774,-.1055613458,-.0894841775,.2158037573,-.0638541728,-1.2914855480)*lab;
           lin=mat3(4.0767416621,-1.2684380046,-.0041960863,-3.3077115913,2.6097574011,-.7034186147,
@@ -1518,6 +1551,7 @@
       u.fovRatio.value=camU.uFovRatio.value;
       u.strength.value=street;
       u.aerial.value=aerial;
+      u.kuwahara.value=motionQuality ? 0 : 1;
       // About 1.35 CSS pixels of line regardless of device pixel ratio or render scale.
       u.lineWidth.value=Math.max(1,1.35*target.width/Math.max(1,W));
       u.clip.value.set(camera.near,camera.far);
