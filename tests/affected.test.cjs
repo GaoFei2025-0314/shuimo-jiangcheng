@@ -13,7 +13,7 @@ test('the spec list matches the browser test files', () => {
 test('model work picks the model specs only', () => {
   const { specs, all } = selectSpecs(['tools/blender/tower.py', 'src/architecture.gen.js', 'docs/landmark-atlas.md']);
   assert.equal(all, false);
-  assert.deepEqual(specs, ['landmark-grounds', 'model-budget', 'visual-study']);
+  assert.deepEqual(specs, ['art-direction', 'landmark-grounds', 'model-budget', 'visual-study']);
 });
 
 test('shared core, build tooling and unknown sources run everything', () => {

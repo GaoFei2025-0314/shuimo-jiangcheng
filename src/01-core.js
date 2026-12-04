@@ -66,7 +66,7 @@
     app.cleanups.push(()=>atlas.dispose());
   }
   const groundContacts = [];
-  const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null } };
+  const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null }, uMassing: { value: 1 } };
   const camU = { uCam: { value: new THREE.Vector3() } };        // 逐帧同步镜头位置
   const streetLight = { value: 0 };
   const sharedInk = { uStreetLight: streetLight, uInk: { value: new THREE.Color('#29332f') }, uPaper: { value: PAPER }, uLight: { value: new THREE.Vector3(-.45, .85, .5) } };
@@ -89,6 +89,7 @@
     #ifdef ARCHITECTURE_WASH
       uniform vec3 uFocus;
       varying vec2 vFocusOffset;
+      varying vec2 vHouse;
     #endif
     #ifdef CITY_DETAIL
       varying vec3 vCityPosition;
@@ -133,9 +134,11 @@
       #ifdef ARCHITECTURE_WASH
         #ifdef USE_INSTANCING
           vFocusOffset = w.xz - uFocus.xz;
+          vHouse = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xz;
         #else
           // Landmarks can share city materials. Keep their focus distance inside the solid band.
           vFocusOffset = vec2(0.);
+          vHouse = vec2(-1e4);
         #endif
       #endif
       mat3 worldBasis = mat3(modelMatrix);
@@ -202,12 +205,14 @@
       #endif
       #ifdef ARCHITECTURE_WASH
         varying vec2 vFocusOffset;
+        varying vec2 vHouse;
         uniform vec2 uFocusRange;
-        uniform float uCityWash, uFocusStrength;
+        uniform float uCityWash, uFocusStrength, uMassing;
       #endif
     #endif
     #ifdef GROUND_CONTACT
       uniform sampler2D uContact, uTown;
+      uniform float uMassing;
       uniform vec4 uContactRect;
     #endif
     #if defined(CITY_DETAIL) || defined(COURT_TIMBER)
@@ -383,7 +388,7 @@
         vec2 uv = (vW.xz-uContactRect.xy)/uContactRect.zw;
         float field = texture2D(uContact,uv).r;
         float nearContact = 1.-smoothstep(220.,720.,vD);
-        float foot = field * nearContact * smoothstep(.08,.32,n.y);
+        float foot = field * nearContact * smoothstep(.08,.32,n.y) * (1.-.6*uMassing);
         col = mix(col,mix(vec3(.46,.43,.36),vec3(.26,.34,.275),uCun),foot);
         #ifdef COURT_EARTH
           // From the overview the built-up towns lie as one pale ink wash over the paper.
@@ -394,7 +399,7 @@
             float inField = step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
             float town = inField*smoothstep(.07,.42,texture2D(uTown,uv).r);
             float grain = .82+.36*fbm(vW.xz*.011);
-            col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain);
+            col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain*(1.-.6*uMassing));
           }
         #endif
       #endif
@@ -663,6 +668,20 @@
             float cloud = smoothstep(.54, .68, fbm(vW.xz * .011 + vec2(3.7, 1.3)));
             painted = mix(painted, townGround, cloud * .7);
             col = mix(col, painted, farCity);
+          }
+          // 制图综合：画心之外不再逐栋着墨。按屋址取低频噪声，相邻的人家落入同一团块，
+          // 团块只留一层屋面墨与淡墨墙，团块之间的房舍沉入纸色，留出白。
+          float massing = uMassing * max(focusWash, farCity * step(-9e3, vHouse.x));
+          if (massing > .001) {
+            float cluster = fbm(vHouse * .021 + vec2(5.1, 2.7));
+            float inMass = smoothstep(.40, .47, cluster);
+            float roofFace = smoothstep(.35, .75, n.y);
+            vec3 massInk = vec3(.22, .24, .235);
+            // 团块之间的房舍沉到地面的淡墨，不比地面更白，免得浮成一团团白絮。
+            vec3 gap = mix(uFog, vec3(.56, .57, .52), .24);
+            vec3 mass = mix(mix(gap, massInk, .30), mix(gap, massInk, .84), roofFace);
+            mass = mix(mass, gap, (1. - smoothstep(.2, 1.8, vCityPosition.y)) * .55);
+            col = mix(col, mix(gap, mass, inMass), massing);
           }
         #endif
       #endif

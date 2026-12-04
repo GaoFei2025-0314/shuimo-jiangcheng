@@ -24,7 +24,8 @@
   const cityFocus = {
     uFocus: {value:new THREE.Vector3()},
     uFocusRange: {value:new THREE.Vector2()},
-    uFocusStrength: {value:0}
+    uFocusStrength: {value:0},
+    uMassing: contactU.uMassing
   };
   const architectureMaterials = Object.fromEntries(Object.entries(architectureTints).map(([key, tint]) => {
     const material = inkMat(.04, true, tint);

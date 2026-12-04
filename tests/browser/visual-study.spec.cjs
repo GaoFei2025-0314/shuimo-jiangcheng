@@ -31,11 +31,14 @@ test('city wash centres on the active landmark', async ({ page }) => {
     expect(wash.strength, key).toBeGreaterThan(0);
     expect(wash.outer, key).toBeLessThan(200);
   }
-  // The outermost building extents are 747 and 741 world units from these targets.
-  for (const [key, cityRadius] of [['home', 747], ['core', 741]]) {
-    await page.locator('#b-' + key).click();
-    expect((await readWash()).inner, key).toBeGreaterThan(cityRadius);
-  }
+  // The outermost building extents are 747 world units from the city overview target.
+  await page.locator('#b-home').click();
+  expect((await readWash()).inner, 'home').toBeGreaterThan(747);
+  // 两江有画心：龟蛇两山与大桥之外的街坊聚成团块，不再整城均匀着墨。
+  await page.locator('#b-core').click();
+  const core = await readWash();
+  expect(core.strength, 'core').toBeGreaterThan(0);
+  expect(core.inner, 'core').toBeLessThan(200);
 
   await page.locator('#atlas-open').click();
   await page.locator('#atlas-walk').click();

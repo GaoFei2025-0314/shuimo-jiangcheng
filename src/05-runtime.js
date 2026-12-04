@@ -1145,14 +1145,14 @@
       defines:depthReady ? {CONTOUR:1} : {},
       uniforms:{drawing:{value:null},depthMap:{value:null},pixel:{value:new THREE.Vector2()},
         leafMask:{value:null},leafLineRange:{value:leafLineRange},
-        strength:{value:1},aerial:{value:1},lineWidth:{value:1},clip:{value:new THREE.Vector2(1,9000)},
+        strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},spread:{value:.001},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
         uProjectionInverse:{value:camera.projectionMatrixInverse},uCameraWorld:{value:camera.matrixWorld},
         ...cityFocus},
       vertexShader:`varying vec2 where;
         #ifdef CONTOUR
           uniform mat4 uProjectionInverse,uCameraWorld;
-          varying vec2 worldRayXZ;
+          varying vec3 worldRay;
         #endif
         void main(){
           where=uv;
@@ -1160,10 +1160,10 @@
           #ifdef CONTOUR
             // A perspective ray at unit view depth interpolates linearly across the sheet.
             vec3 ray=(uProjectionInverse*gl_Position).xyz;
-            worldRayXZ=(uCameraWorld*vec4(ray/-ray.z,0.)).xz;
+            worldRay=(uCameraWorld*vec4(ray/-ray.z,0.)).xyz;
           #endif
         }`,
-      fragmentShader:`uniform sampler2D drawing,depthMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth;
+      fragmentShader:`uniform sampler2D drawing,depthMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth,spread;
         uniform vec3 paper,ink;varying vec2 where;
         float lightness(vec3 color){return dot(color,vec3(.26,.59,.15));}
         float paperValue(vec2 uv){
@@ -1183,8 +1183,8 @@
           uniform mat4 uCameraWorld;
           uniform vec3 uFocus;
           uniform vec2 uFocusRange;
-          uniform float uFocusStrength;
-          varying vec2 worldRayXZ;
+          uniform float uFocusStrength, uMassing;
+          varying vec3 worldRay;
           ${NOISE}
           // Reciprocal depth is linear across any flat face, so its second difference only
           // answers at silhouettes and folds, never along a long receding street or river.
@@ -1200,17 +1200,91 @@
             if(t>0. && t<1.) t+=(vnoise(worldXZ*.047)-.5)*.88*t*(1.-t);
             return smoothstep(0.,1.,t)*uFocusStrength;
           }
+          uniform float kuwahara;
+          // 画心之外的抽象：四象限 Kuwahara，取方差最小的一格均值，碎屋抹成色块而轮廓不散。
+          vec3 abstractAt(vec2 uv){
+            vec3 mean[4]; float spread2[4];
+            for(int q=0;q<4;q++){
+              vec2 dir=vec2(q==0||q==3 ? -1. : 1., q<2 ? -1. : 1.);
+              vec3 sum=vec3(0.); float sum2=0.;
+              for(int j=0;j<4;j++) for(int i=0;i<4;i++){
+                vec4 s=texture2D(drawing,uv+dir*vec2(float(i),float(j))*pixel*1.6);
+                vec3 c=s.rgb/max(s.a,.01);
+                sum+=c; float v=dot(c,vec3(.26,.59,.15)); sum2+=v*v;
+              }
+              mean[q]=sum/16.;
+              float m=dot(mean[q],vec3(.26,.59,.15));
+              spread2[q]=sum2/16.-m*m;
+            }
+            vec3 best=mean[0]; float low=spread2[0];
+            for(int q=1;q<4;q++) if(spread2[q]<low){low=spread2[q];best=mean[q];}
+            return best;
+          }
         #endif
+        // Pigment and dry-brush grain belong to the painted surface, not to the glass in front
+        // of it: anchor the noise to the reconstructed world point so it travels with the
+        // scene. Two octaves cross-fade by distance, so every grain keeps about the same size
+        // on screen instead of shrinking to a shimmer on the far shore.
+        vec3 surfaceAt; float surfaceDepth=0.;
+        uniform float palette;
+        const float OCHRE0=.785,OCHRE1=1.658,INDIGO0=3.75,INDIGO1=4.363,TAU=6.2832;
+        vec3 qianjiang(vec3 c){
+          vec3 lin=pow(max(c,0.),vec3(2.2));
+          vec3 lms=pow(mat3(.4122214708,.2119034982,.0883024619,.5363325363,.6806995451,.2817188376,
+            .0514459929,.1073969566,.6299787005)*lin,vec3(1./3.));
+          vec3 lab=mat3(.2104542553,1.9779984951,.0259040371,.7936177850,-2.4285922050,.7827717662,
+            -.0040720468,.4505937099,-.8086757660)*lms;
+          float C=length(lab.yz);
+          if(C<1e-4) return c;
+          float h=mod(atan(lab.z,lab.y)+TAU,TAU), t=h;
+          // 草木与江水的绿归花青，只有偏黄的绿归赭石。
+          if(h>OCHRE1 && h<INDIGO0) t=h<2.0 ? OCHRE1 : INDIGO0;
+          else if(h>INDIGO1 || h<OCHRE0){
+            float toIndigo=h>INDIGO1 ? h-INDIGO1 : h+TAU-INDIGO1;
+            float toOchre=h<OCHRE0 ? OCHRE0-h : OCHRE0+TAU-h;
+            t=toIndigo<toOchre ? INDIGO1 : OCHRE0;
+          }
+          C=min(C,t<2.5 ? .06 : .03);
+          lab.yz=C*vec2(cos(t),sin(t));
+          lms=mat3(1.,1.,1.,.3963377774,-.1055613458,-.0894841775,.2158037573,-.0638541728,-1.2914855480)*lab;
+          lin=mat3(4.0767416621,-1.2684380046,-.0041960863,-3.3077115913,2.6097574011,-.7034186147,
+            .2309699292,-.3413193965,1.7076147010)*(lms*lms*lms);
+          return pow(clamp(lin,0.,1.),vec3(1./2.2));
+        }
+        float paperGrain(float period,vec2 seed){
+          #ifdef CONTOUR
+            if(surfaceDepth>0.){
+              float s=log2(max(surfaceDepth*spread*period,1e-4));
+              float lo=floor(s);
+              vec3 a=surfaceAt/exp2(lo), b=a*.5;
+              return mix(grain(a.xz+a.y*vec2(.73,-.61)+seed),grain(b.xz+b.y*vec2(.73,-.61)+seed+17.),s-lo);
+            }
+          #endif
+          return grain(gl_FragCoord.xy/period+seed);
+        }
         void main(){
           vec4 original=texture2D(drawing,where);
           if(original.a<.012){gl_FragColor=vec4(0.);return;}
+          #ifdef CONTOUR
+            float surfaceNear=nearness(where);
+            if(surfaceNear>0.){
+              surfaceDepth=1./surfaceNear;
+              surfaceAt=uCameraWorld[3].xyz+worldRay*surfaceDepth;
+            }
+          #endif
           vec3 color=clamp(original.rgb/max(original.a,.01),0.,1.);
+          #ifdef CONTOUR
+            if(kuwahara>0. && surfaceDepth>0. && uFocusStrength>0.){
+              float abstraction=focusWashAt(surfaceAt.xz)*kuwahara;
+              if(abstraction>.02) color=mix(color,abstractAt(where),abstraction);
+            }
+          #endif
           float l=lightness(color);
           vec2 x=vec2(pixel.x,0.), y=vec2(0.,pixel.y);
           float chroma=max(color.r,max(color.g,color.b))-min(color.r,min(color.g,color.b));
           // 地图视角的街巷墨量为零，跳过对颜色没有贡献的四次采样与纤维噪声。
           if(strength>0.){
-            float grain1=grain(gl_FragCoord.xy*.19),grain2=grain(gl_FragCoord.xy*.04);
+            float grain1=paperGrain(5.3,vec2(0.)),grain2=paperGrain(25.,vec2(3.1,5.7));
             float reach=1.05+1.4*grain2;
             float edge=max(max(paperValue(where+x*reach),paperValue(where-x*reach)),
               max(paperValue(where+y*reach),paperValue(where-y*reach)))-l;
@@ -1239,20 +1313,33 @@
             vec3 settled=vec3(l)+(color-vec3(l))*mix(.80,.52,vivid);
             settled=mix(settled,settled*paper/max(lightness(paper),.01),.20);
             settled=mix(settled,paper,.07*smoothstep(.45,.9,l));
-            float fibre=grain(gl_FragCoord.xy*.62)*.6+grain(gl_FragCoord.xy*.11)*.4;
+            float fibre=paperGrain(2.,vec2(9.2,1.4))*.6+paperGrain(9.,vec2(4.4,8.8))*.4;
             settled*=1.+.045*(fibre-.5);
             color=mix(color,settled,aerial);
           }
+          if(palette>.001){
+            // 浅绛：所有设色只落在赭石与花青两段色相上，并压低彩度；朱砂留给页面上的日与印。
+            color=mix(color,qianjiang(color),palette);
+          }
+          #ifdef CONTOUR
+            if(uMassing>0. && surfaceDepth>0. && uFocusStrength>0.){
+              // 三值稿：画心压深一层墨，画心之外退向纸色，让最深的墨只留在主景上。
+              float away=focusWashAt(surfaceAt.xz);
+              float load=(1.-away)*uFocusStrength*uMassing;
+              color=mix(color,pow(color,vec3(1.75)),load*.42);
+              color=mix(color,paper,away*uMassing*.24);
+            }
+          #endif
           #ifdef CONTOUR
             float here=nearness(where);
             if(here>1./min(mist.y*.86,720.)){
               float depth=1./here;
               float focusWash=0.;
-              if(uFocusStrength>0.) focusWash=focusWashAt(uCameraWorld[3].xz+worldRayXZ*depth);
+              if(uFocusStrength>0.) focusWash=focusWashAt(uCameraWorld[3].xz+worldRay.xz*depth);
               // Past a few hundred units a house is only a few pixels wide; outlining it there
               // turns the far shore to grit, so the contour gives way to the wash.
               float fade=(1.-smoothstep(mist.x,mist.y*.86,depth))*(1.-smoothstep(300.,720.,depth));
-              float w=lineWidth*(.85+.85*grain(gl_FragCoord.xy*.035+7.))*mix(1.,.78,focusWash);
+              float w=lineWidth*(.85+.85*paperGrain(28.,vec2(7.)))*mix(1.,.78,focusWash);
               vec2 dx=x*w, dy=y*w;
               float bendX=here*2.-nearness(where+dx)-nearness(where-dx);
               float bendY=here*2.-nearness(where+dy)-nearness(where-dy);
@@ -1267,7 +1354,7 @@
                   }
                 #endif
                 // Sample the dry brush only where the depth difference has made a contour.
-                float dry=smoothstep(.18,.52,grain(gl_FragCoord.xy*vec2(.045,.06)+vec2(depth*.01)));
+                float dry=smoothstep(.18,.52,paperGrain(19.,vec2(2.3,6.1)));
                 contour*=fade*(.55+.45*dry)*mix(1.,.24,focusWash);
                 float load=mix(.80,.94,1.-smoothstep(.35,.85,l));
                 color=mix(color,ink*.82,contour*load);
@@ -1418,6 +1505,8 @@
       u.depthMap.value=target.depthTexture;
       u.leafMask.value=maskTarget?.texture ?? null;
       u.pixel.value.set(1/target.width,1/target.height);
+      // World size of one print pixel per unit of view depth, for the surface-anchored grain.
+      u.spread.value=2*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)/target.height;
       u.strength.value=street;
       u.aerial.value=aerial;
       // About 1.35 CSS pixels of line regardless of device pixel ratio or render scale.
@@ -1717,11 +1806,12 @@
     controls.update();
     // Follow the target after OrbitControls has applied any damped pan.
     const focusDistance = camera.position.distanceTo(controls.target);
-    // 全城和两江都是总览：整城不做焦点淡化，两江的近景镜头也一样。
-    const broadPreset = activeView === 'home' || activeView === 'core';
-    const overview = THREE.MathUtils.smoothstep(focusDistance, broadPreset ? 150 : 250, broadPreset ? 300 : 430);
-    const focusInner = Math.max(26, focusDistance * .42) + overview * 600;
-    const focusOuter = focusInner + Math.max(68, focusDistance * .76);
+    // 只有全城是总览。两江与各景点都有画心：画心之外的街坊聚成团块、退向纸色，
+    // 手动拉到很远时才恢复整城均匀的墨色。
+    const broadPreset = activeView === 'home';
+    const overview = THREE.MathUtils.smoothstep(focusDistance, broadPreset ? 150 : 600, broadPreset ? 300 : 1000);
+    const focusInner = Math.max(18, focusDistance * .2) + overview * 600;
+    const focusOuter = focusInner + Math.max(50, focusDistance * .45);
     cityFocus.uFocus.value.copy(controls.target);
     cityFocus.uFocusRange.value.set(focusInner, focusOuter);
     cityFocus.uFocusStrength.value = (walkSelect.hidden ? 1 - streetView : 0) * (1 - overview);
