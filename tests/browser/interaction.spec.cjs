@@ -249,17 +249,18 @@ test('shareable #view URLs, compass north reset, bridge close-up return and top-
 
   // Bridge craft close-up: manual zoom-out past 50 clears #bridge-whole and restores minDistance.
   await page.locator('#atlas-open').click();
-  // Verify multi-touch and vertical swipes do not turn atlas pages, while single-finger horizontal swipe does.
+  // Verify multi-touch (including second finger outside stage) and vertical swipes do not turn atlas pages.
   const startSite = await page.locator('#atlas-site').inputValue();
   await page.evaluate(() => {
     const stage = document.querySelector('#atlas .atlas-stage');
-    const fire = (type, id, x, y) => stage.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: id, clientX: x, clientY: y }));
-    fire('pointerdown', 1, 200, 200);
-    fire('pointerdown', 2, 100, 200);
-    fire('pointerup', 1, 200, 200);
-    fire('pointerup', 2, 100, 200);
-    fire('pointerdown', 3, 200, 180);
-    fire('pointerup', 3, 210, 290);
+    const caption = document.getElementById('atlas-caption');
+    const fire = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: id, clientX: x, clientY: y }));
+    fire(stage, 'pointerdown', 1, 240, 200);
+    fire(caption, 'pointerdown', 2, 120, 320);
+    fire(stage, 'pointerup', 1, 120, 200);
+    fire(caption, 'pointerup', 2, 120, 320);
+    fire(stage, 'pointerdown', 3, 200, 180);
+    fire(stage, 'pointerup', 3, 210, 290);
   });
   await expect(page.locator('#atlas-site')).toHaveValue(startSite);
   await page.evaluate(() => {
@@ -304,4 +305,8 @@ test('shareable #view URLs, compass north reset, bridge close-up return and top-
   await expect(page.locator('#walk-view')).toBeHidden();
   await expect(page.locator('#cardTitle')).toHaveText('湖北省博物馆');
   await expect(page).toHaveURL(/#view=museum$/);
+  // Opening an unknown #view= hash during active browsing falls back to the default two-rivers view.
+  await page.evaluate(() => { location.hash = '#view=unknown'; });
+  await expect(page.locator('#cardTitle')).toHaveText('龟蛇锁大江');
+  await expect(page).not.toHaveURL(/#view=/);
 });

@@ -100,7 +100,7 @@
     flyTo(activeView, 'whole');
     buttons.find(b => b.dataset.view === activeView)?.focus({ preventScroll: true });
     return true;
-  });
+  }, () => clearTip());
   scene.updateMatrixWorld(true);
   const surveyRadius = Math.hypot(Math.max(-X0, X1), Math.max(-ZTOP, ZBOT));
   const viewBounds = {};
@@ -415,8 +415,11 @@
       else syncViewState();
       return false;
     }
+    if (app.state === 'ready' && location.hash.startsWith('#view=')) {
+      flyTo('core');
+      return false;
+    }
     if (!walkSelect.hidden) layout.setPainting(false);
-    else if (!shared && app.state === 'ready' && location.hash.startsWith('#view=')) syncViewState();
     return false;
   }
   window.addEventListener('hashchange',restoreWalkFromHash);
@@ -651,17 +654,21 @@
   }
   document.getElementById('atlas-prev').addEventListener('click', () => turnPage(-1));
   document.getElementById('atlas-next').addEventListener('click', () => turnPage(1));
-  // 触屏单指在画心左右滑动翻页；多指接触时取消候选滑动，避免双指静止误判成翻页。
+  // 在整本图录范围内跟踪触点，仅允许从画心发起的单指手势翻页；图注或边栏落入第二指时同样取消候选滑动。
   const activePointers = new Set();
   let swipe = null;
   const atlasStage = atlas.querySelector('.atlas-stage');
-  atlasStage.addEventListener('pointerdown', event => {
+  atlas.addEventListener('pointerdown', event => {
     if (event.pointerType === 'mouse') return;
     activePointers.add(event.pointerId);
-    if (activePointers.size > 1 || event.target.closest('button')) { swipe = null; return; }
+    if (activePointers.size > 1 || !atlasStage.contains(event.target) || event.target.closest('button')) {
+      swipe = null;
+      return;
+    }
     swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
   });
-  atlasStage.addEventListener('pointerup', event => {
+  atlas.addEventListener('pointerup', event => {
+    if (event.pointerType === 'mouse') return;
     activePointers.delete(event.pointerId);
     if (!swipe || swipe.id !== event.pointerId || activePointers.size > 0) {
       if (!activePointers.size) swipe = null;
@@ -671,7 +678,7 @@
     swipe = null;
     if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) turnPage(dx < 0 ? 1 : -1);
   });
-  atlasStage.addEventListener('pointercancel', event => { activePointers.delete(event.pointerId); swipe = null; });
+  atlas.addEventListener('pointercancel', event => { activePointers.delete(event.pointerId); swipe = null; });
   atlas.addEventListener('keydown', event => {
     if (event.target === atlasSite || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -785,7 +792,7 @@
     if (o) { clearTip(); flyTo(o.userData.parkAsset ? 'tower' : o.userData.focus); }
   });
   const paintingToggle = document.getElementById('painting-toggle');
-  const canHover = () => app.state === 'ready' && !flight && !gestureActive && !atlas.open && walkSelect.hidden && !paintingToggle.hasAttribute('data-painting');
+  const canHover = () => app.state === 'ready' && !flight && !atlas.open && walkSelect.hidden && !paintingToggle.hasAttribute('data-painting');
   // 悬停的 raycast 按帧节流：仅在静止常态浏览时响应鼠标，且四边留 8px 自动翻转，免得靠近屏边被切掉。
   let hoverEv = null, hoverQueued = false;
   function applyHover() {
@@ -1717,6 +1724,7 @@
     const firstPaint=!reduce && app.state==='loading';
     const translation = camera.position.distanceTo(previousCameraPosition) / Math.max(1, focusDistance);
     const rotation = camera.quaternion.angleTo(previousCameraOrientation);
+    if ((translation > 1e-5 || rotation > 1e-5) && (hoverEv || tip.style.opacity !== '0')) clearTip();
     previousCameraPosition.copy(camera.position);
     previousCameraOrientation.copy(camera.quaternion);
     // H / (2 * tan(fov / 2)) converts radians to CSS pixels near the view center.
