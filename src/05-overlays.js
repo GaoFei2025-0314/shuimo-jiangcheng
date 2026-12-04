@@ -190,6 +190,8 @@
     const sBar = document.getElementById('scaleBar'), sTxt = document.getElementById('scaleText');
     const resetView = document.getElementById('reset-view');
     const NICE = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
+    let lastScaleDist = 0, scaleTimer = null;
+    app.cleanups.push(() => clearTimeout(scaleTimer));
     function drawTools(h) {
       const az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) * 180 / Math.PI;
       dial.setAttribute('transform', `rotate(${az.toFixed(1)} 26 26)`);
@@ -202,6 +204,12 @@
         compass.setAttribute('aria-label', compassLabel);
       }
       const dist = camera.position.distanceTo(controls.target);
+      if (lastScaleDist > 0 && Math.abs(dist - lastScaleDist) / lastScaleDist > .015) {
+        document.body.toggleAttribute('data-scaling', true);
+        clearTimeout(scaleTimer);
+        scaleTimer = setTimeout(() => document.body.toggleAttribute('data-scaling', false), 2200);
+      }
+      lastScaleDist = dist;
       const mPerPx = 2 * dist * Math.tan(camera.fov * Math.PI / 360) / h * MPU;
       let m = NICE[0];
       for (const n of NICE) { m = n; if (n / mPerPx >= 54) break; }
