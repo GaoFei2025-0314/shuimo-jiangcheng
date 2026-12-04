@@ -1,4 +1,4 @@
-const { test, expect, ready } = require('./fixtures.cjs');
+const { test, expect, ready, STARTUP } = require('./fixtures.cjs');
 
 async function motion(page) {
   return page.evaluate(() => {
@@ -204,4 +204,109 @@ test('a shared walk opens at street height and an unknown hash leaves the map us
   await page.evaluate(() => { location.hash = 'walk=unknown'; });
   await expect(selector).toBeHidden();
   await expect(page.locator('#nav')).toBeVisible();
+});
+
+test('shareable #view URLs, compass north reset, bridge close-up return and top-bar street walk controls work end-to-end', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  // Prototype keys and unknown view names safely fall back to the default view on cold start and hashchange.
+  for (const [i, bad] of ['constructor', 'unknown'].entries()) {
+    await page.goto(`/?c=${i}#view=${bad}`);
+    await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
+    await expect(page.locator('#cardTitle')).toHaveText('龟蛇锁大江');
+    await expect(page).not.toHaveURL(/#view=/);
+  }
+
+  await page.goto('/#view=museum');
+  await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
+  await expect(page.locator('#cardTitle')).toHaveText('湖北省博物馆');
+  await expect(page.locator('#b-museum')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#b-hongshan')).toHaveText('洪山');
+
+  await page.locator('#b-home').click();
+  await expect(page.locator('#reset-view')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('#reset-view')).toHaveAttribute('title', '已在全城视角');
+
+  await page.locator('#b-bridge').click();
+  await expect(page).toHaveURL(/#view=bridge$/);
+  await expect(page.locator('#compass')).toHaveAttribute('aria-disabled', 'false');
+  const beforeNorth = await page.evaluate(() => {
+    const c = window.__testCamera.position, t = window.__testControls.target;
+    return { target: t.toArray(), y: c.y, horiz: Math.hypot(c.x - t.x, c.z - t.z) };
+  });
+  await page.locator('#compass').click();
+  const afterNorth = await page.evaluate(() => {
+    const c = window.__testCamera.position, t = window.__testControls.target;
+    return {
+      az: Math.abs(Math.atan2(c.x - t.x, c.z - t.z) * 180 / Math.PI),
+      target: t.toArray(), y: c.y, horiz: Math.hypot(c.x - t.x, c.z - t.z)
+    };
+  });
+  expect(afterNorth.az).toBeLessThan(.5);
+  afterNorth.target.forEach((v, i) => expect(v).toBeCloseTo(beforeNorth.target[i], 6));
+  expect(afterNorth.y).toBeCloseTo(beforeNorth.y, 6);
+  expect(afterNorth.horiz).toBeCloseTo(beforeNorth.horiz, 6);
+  await expect(page.locator('#compass')).toHaveAttribute('aria-disabled', 'true');
+
+  // Bridge craft close-up: manual zoom-out past 50 clears #bridge-whole and restores minDistance.
+  await page.locator('#atlas-open').click();
+  // Verify multi-touch (including second finger outside stage) and vertical swipes do not turn atlas pages.
+  const startSite = await page.locator('#atlas-site').inputValue();
+  await page.evaluate(() => {
+    const stage = document.querySelector('#atlas .atlas-stage');
+    const caption = document.getElementById('atlas-caption');
+    const fire = (el, type, id, x, y) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerType: 'touch', pointerId: id, clientX: x, clientY: y }));
+    fire(stage, 'pointerdown', 1, 240, 200);
+    fire(caption, 'pointerdown', 2, 120, 320);
+    fire(stage, 'pointerup', 1, 120, 200);
+    fire(caption, 'pointerup', 2, 120, 320);
+    fire(stage, 'pointerdown', 3, 200, 180);
+    fire(stage, 'pointerup', 3, 210, 290);
+  });
+  await expect(page.locator('#atlas-site')).toHaveValue(startSite);
+  await page.evaluate(() => {
+    const stage = document.querySelector('#atlas .atlas-stage');
+    stage.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, pointerType: 'touch', pointerId: 4, clientX: 260, clientY: 200 }));
+    stage.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, pointerType: 'touch', pointerId: 4, clientX: 160, clientY: 205 }));
+  });
+  await expect(page.locator('#atlas-site')).not.toHaveValue(startSite);
+  await page.locator('#atlas-site').selectOption('bridge');
+  await page.locator('#atlas-craft').click();
+  await page.locator('#atlas-locate').click();
+  await expect(page.locator('#bridge-whole')).toBeVisible();
+  await page.evaluate(() => {
+    const c = window.__testCamera.position, t = window.__testControls.target;
+    window.__testControls.dispatchEvent({ type: 'start' });
+    c.sub(t).setLength(65).add(t);
+    window.__testControls.update();
+    window.__testControls.dispatchEvent({ type: 'end' });
+  });
+  await expect(page.locator('#bridge-whole')).toBeHidden();
+  expect(await page.evaluate(() => window.__testControls.minDistance)).toBe(22);
+
+  // Re-enter craft close-up and exit via Escape.
+  await page.locator('#atlas-open').click();
+  await page.locator('#atlas-craft').click();
+  await page.locator('#atlas-locate').click();
+  await expect(page.locator('#bridge-whole')).toBeVisible();
+  await expect(page.locator('#title')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#bridge-whole')).toBeHidden();
+  await expect(page.locator('#title')).toBeVisible();
+
+  await page.locator('#walk-open').click();
+  await expect(page.locator('#painting-toggle')).toHaveText('退出街巷');
+  await expect(page.locator('#walk-hint')).toBeVisible();
+  await expect(page.locator('#walk-view')).toBeFocused();
+  expect(await page.locator('#walk-view').evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
+  await page.locator('#walk-next').click();
+  await expect(page).toHaveURL(/#walk=hy-door$/);
+  // Navigating to a #view= hash while in walk mode must land on that view without clobbering it.
+  await page.evaluate(() => { location.hash = '#view=museum'; });
+  await expect(page.locator('#walk-view')).toBeHidden();
+  await expect(page.locator('#cardTitle')).toHaveText('湖北省博物馆');
+  await expect(page).toHaveURL(/#view=museum$/);
+  // Opening an unknown #view= hash during active browsing falls back to the default two-rivers view.
+  await page.evaluate(() => { location.hash = '#view=unknown'; });
+  await expect(page.locator('#cardTitle')).toHaveText('龟蛇锁大江');
+  await expect(page).not.toHaveURL(/#view=/);
 });

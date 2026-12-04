@@ -1,3 +1,25 @@
+  // 景点三端名称单一事实来源（规则 A：导览用简称，竖牌与标题用全称，共享核心关键字）。
+  const SITE_NAMES = {
+    home:       { nav: '全城',       mark: null,         title: '两江四岸' },
+    core:       { nav: '两江',       mark: null,         title: '龟蛇锁大江' },
+    tower:      { nav: '黄鹤楼',     mark: '黄鹤楼',     title: '黄鹤楼' },
+    bridge:     { nav: '长江大桥',   mark: '长江大桥',   title: '武汉长江大桥' },
+    qc:         { nav: '晴川阁',     mark: '晴川阁',     title: '晴川阁' },
+    tv:         { nav: '电视塔',     mark: '龟山电视塔', title: '龟山电视塔' },
+    customs:    { nav: '江汉关',     mark: '江汉关',     title: '江汉关' },
+    wuda:       { nav: '武大',       mark: '武大樱园',   title: '武大 · 老斋舍' },
+    xingyin:    { nav: null,         mark: '行吟阁',     title: '东湖 · 行吟阁' },
+    lake:       { nav: '东湖',       mark: null,         title: '东湖' },
+    chutian:    { nav: null,         mark: '楚天台',     title: '东湖 · 楚天台' },
+    hongshan:   { nav: '洪山',       mark: '洪山宝塔',   title: '洪山宝塔 · 宝通禅寺' },
+    watertower: { nav: '水塔',       mark: '汉口水塔',   title: '汉口水塔' },
+    museum:     { nav: '省博',       mark: '省博物馆',   title: '湖北省博物馆' },
+    honglou:    { nav: '红楼',       mark: '红楼',       title: '红楼' },
+    yingwuzhou: { nav: '鹦鹉洲大桥', mark: '鹦鹉洲大桥', title: '鹦鹉洲长江大桥' },
+    guiyuan:    { nav: '归元寺',     mark: '归元寺',     title: '归元禅寺' },
+    qintai:     { nav: '古琴台',     mark: '古琴台',     title: '古琴台' }
+  };
+
   // 屏幕排版独立于场景动画：只有镜头、焦点或界面变化时才重新投影。
   function createMapOverlays(camera, controls, onSelect, buttons) {
     const labelBox = document.getElementById('labels');
@@ -34,19 +56,20 @@
     // 一级地标全城可见；二级地标只在推近后浮现，免得全城视角挤成一片
     const FAR = { 1: [1500, 2100], 2: [650, 950] };
     const MARKS = [
-      ['黄鹤楼', 'tower', tower, 1], ['长江大桥', 'bridge', bridge, 1], ['晴川阁', 'qc', qc, 1], ['龟山电视塔', 'tv', tv, 1],
-      ['江汉关', 'customs', customs, 1], ['武大樱园', 'wuda', wuda, 1], ['楚天台', 'chutian', chutian, 1], ['行吟阁', 'xingyin', xingyin, 2],
-      ['洪山宝塔', 'hongshan', hongshan, 2], ['汉口水塔', 'watertower', watertower, 2], ['省博物馆', 'museum', museum, 2],
-      ['红楼', 'honglou', honglou, 2], ['鹦鹉洲大桥', 'yingwuzhou', yingwuzhou, 2], ['归元寺', 'guiyuan', guiyuan, 2], ['古琴台', 'qintai', qintai, 2]
-    ].map(m => {
+      ['tower', tower, 1], ['bridge', bridge, 1], ['qc', qc, 1], ['tv', tv, 1],
+      ['customs', customs, 1], ['wuda', wuda, 1], ['chutian', chutian, 1], ['xingyin', xingyin, 2],
+      ['hongshan', hongshan, 2], ['watertower', watertower, 2], ['museum', museum, 2],
+      ['honglou', honglou, 2], ['yingwuzhou', yingwuzhou, 2], ['guiyuan', guiyuan, 2], ['qintai', qintai, 2]
+    ].map(([key, model, tier]) => {
+      const label = SITE_NAMES[key].mark;
       const el = document.createElement('button');
-      el.type = 'button'; el.className = 'mark'; el.setAttribute('aria-label', '移至' + m[0]);
-      el.innerHTML = '<span class="plate">' + [...m[0]].map(c => '<i>' + c + '</i>').join('') + '</span>'
+      el.type = 'button'; el.className = 'mark'; el.setAttribute('aria-label', '移至' + label);
+      el.innerHTML = '<span class="plate">' + [...label].map(c => '<i>' + c + '</i>').join('') + '</span>'
                    + '<span class="stem"></span><span class="dot"></span>';
-      el.addEventListener('click', () => onSelect(m[1]));
+      el.addEventListener('click', () => onSelect(key));
       markBox.appendChild(el);
-      const top = new THREE.Box3().setFromObject(m[2]).max.y;
-      return { el, key: m[1], tier: m[3], v: new THREE.Vector3(m[2].position.x, top + 5, m[2].position.z) };
+      const top = new THREE.Box3().setFromObject(model).max.y;
+      return { el, key, tier, v: new THREE.Vector3(model.position.x, top + 5, model.position.z) };
     });
     let entering = true;
     function setMarkVisibility(mark, visible, opacity) {
@@ -80,6 +103,8 @@
         inDepth: projV.z >= -1 && projV.z <= 1 };
     }
     const towerSilhouette = new THREE.Box3().setFromObject(tower);
+    // 三镇大字不压在两座高耸地标上（曾有「汉口」正叠在电视塔球体上）。
+    const townObstacles = [towerSilhouette, new THREE.Box3().setFromObject(tv)];
     const tvPodium = new THREE.Box3().setFromObject(tv);
     tvPodium.min.y = tv.position.y;
     tvPodium.max.y = tv.position.y + tv.scale.y * 4.22;
@@ -98,7 +123,7 @@
       return { left: (1+min.x)*w/2, right: (1+max.x)*w/2,
         top: (1-max.y)*h/2, bottom: (1-min.y)*h/2 };
     }
-    function drawMarks(w, h, activeView, blocks, farScale) {
+    function drawMarks(w, h, activeView, blocks, farScale, fogFar) {
       const placed = [];
       let towerRect = null;
       if (activeView === 'bridge' || (w < h && activeView === 'tv')) towerRect = projectedRect(tvPodium, w, h);
@@ -106,14 +131,16 @@
       const focused = MARKS.find(m => m.el === document.activeElement);
       const riverView = activeView === 'core';
       const overview = activeView === 'home';
+      const fogCull = !overview && !riverView && activeView !== 'lake' && Number.isFinite(fogFar);
       const priority = activeView === 'lake' ? lakeOrder : riverView ? riverOrder : MARKS;
       const limit = riverView ? 4 : overview ? 3 : activeView === 'lake' ? 3 : 1;
       const ordered = focused ? [focused, ...priority.filter(m => m !== focused)] : priority;
       ordered.forEach(m => {
         const lakeSubject = activeView === 'lake' && lakeSubjects.has(m.key);
         const r = screenRect(m, false), d = camera.position.distanceTo(m.v), far = FAR[lakeSubject ? 1 : m.tier];
-        // 远端按层级淡出，再随紧凑取景拉远的全城距离等比放宽，两级之比不变：全城视角下二级牌仍隐去
-        const o = THREE.MathUtils.smoothstep(d, 90, 170) * (1 - THREE.MathUtils.smoothstep(d, far[0] * farScale, far[1] * farScale));
+        // 远端按层级淡出，再随紧凑取景拉远的全城距离等比放宽；单景特写时浓雾外的竖牌一并隐去。
+        const fogFactor = fogCull && m !== focused ? 1 - THREE.MathUtils.smoothstep(d, fogFar * .72, fogFar * .90) : 1;
+        const o = THREE.MathUtils.smoothstep(d, 90, 170) * (1 - THREE.MathUtils.smoothstep(d, far[0] * farScale, far[1] * farScale)) * fogFactor;
         const relevant = m === focused || ((!riverView || riverKeys.includes(m.key)) && (!overview || m.tier === 1)
           && !(activeView === 'honglou' && m.key === 'tower'));
         const visible = relevant && placed.length < limit && o > .35 && m.key !== activeView && r.inDepth && within(r, w, h)
@@ -131,9 +158,12 @@
       return placed;
     }
     const labelPoint = new THREE.Vector3();
-    function drawLabels(w, h, marks, blocks, activeView) {
+    function drawLabels(w, h, marks, blocks, activeView, fogFar) {
       const placed = [];
+      // 全城视角下两座地标只有几个像素，不作避让，免得三镇名被挡掉。
+      const landmarks = activeView === 'home' ? [] : townObstacles.map(box => projectedRect(box, w, h)).filter(Boolean);
       const broadView = activeView === 'home' || activeView === 'core' || activeView === 'lake';
+      const fogCull = !broadView && Number.isFinite(fogFar);
       const overview = activeView === 'home' && w < h
         ? THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 2800, 4200) : 0;
       LABELS.forEach(L => {
@@ -141,9 +171,10 @@
         if (L.overview) labelPoint.lerp(L.overview, overview);
         const r = screenRect(L, true, labelPoint), d = camera.position.distanceTo(labelPoint), range = RANGE[L.kind];
         const cityOpacity = THREE.MathUtils.smoothstep(d, range[0] * .55, range[0]) * (1 - THREE.MathUtils.smoothstep(d, range[1], range[1] * 1.35));
-        const o = L.overview ? Math.max(overview, cityOpacity) : cityOpacity;
+        const fogFactor = fogCull ? 1 - THREE.MathUtils.smoothstep(d, fogFar * .72, fogFar * .90) : 1;
+        const o = (L.overview ? Math.max(overview, cityOpacity) : cityOpacity) * fogFactor;
         const visible = (L.kind !== 'town' || broadView) && (activeView !== 'home' || L.kind !== 'hill') && !(activeView === 'qc' && L.el.textContent === '汉水') && o > .01 && L.width > 0 && r.inDepth && within(r, w, h)
-          && ![...marks, ...blocks, ...placed].some(block => collides(r, block));
+          && ![...marks, ...blocks, ...placed, ...(L.kind === 'town' ? landmarks : [])].some(block => collides(r, block));
         L.el.style.visibility = visible ? 'visible' : 'hidden';
         L.el.style.opacity = visible ? o.toFixed(3) : '0';
         if (visible) {
@@ -155,13 +186,21 @@
     }
 
     /* 罗盘与比例尺 */
-    const dial = document.querySelector('#rose .dial'), sBar = document.getElementById('scaleBar'), sTxt = document.getElementById('scaleText');
+    const compass = document.getElementById('compass'), dial = document.querySelector('#rose .dial');
+    const sBar = document.getElementById('scaleBar'), sTxt = document.getElementById('scaleText');
     const resetView = document.getElementById('reset-view');
     const NICE = [5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000, 20000];
     function drawTools(h) {
       const az = Math.atan2(camera.position.x - controls.target.x, camera.position.z - controls.target.z) * 180 / Math.PI;
       dial.setAttribute('transform', `rotate(${az.toFixed(1)} 26 26)`);
       resetView.style.setProperty('--north-angle', `${az.toFixed(1)}deg`);
+      const atNorth = Math.abs(az) < .5;
+      const compassLabel = atNorth ? '已朝正北' : '转向正北';
+      compass.setAttribute('aria-disabled', String(atNorth));
+      if (compass.title !== compassLabel) {
+        compass.title = compassLabel;
+        compass.setAttribute('aria-label', compassLabel);
+      }
       const dist = camera.position.distanceTo(controls.target);
       const mPerPx = 2 * dist * Math.tan(camera.fov * Math.PI / 360) / h * MPU;
       let m = NICE[0];
@@ -170,7 +209,7 @@
       sTxt.textContent = m >= 1000 ? (m / 1000) + ' 公里' : m + ' 米';
     }
 
-    let sizesDirty = true, dirty = true, viewportWidth = 0, viewportHeight = 0, lastView, lastFocus;
+    let sizesDirty = true, dirty = true, viewportWidth = 0, viewportHeight = 0, lastView, lastFocus, lastFog = -1;
     const lastWorld = new THREE.Matrix4(), lastProjection = new THREE.Matrix4();
     // OrbitControls 的球坐标往返可能产生极小的浮点误差，不应触发重新排版。
     const sameMatrix = (a, b) => a.elements.every((v, i) => Math.abs(v - b.elements[i]) < 1e-10);
@@ -183,9 +222,9 @@
     return {
       marks: MARKS, labels: LABELS,                        // 只供 ?debug 核对，运行时不经此读写
       invalidate,
-      draw(w, h, activeView, blocks, farScale) {
+      draw(w, h, activeView, blocks, farScale, fogFar = Infinity) {
         const focus = document.activeElement;
-        if (!dirty && lastView === activeView && lastFocus === focus && sameMatrix(lastWorld, camera.matrixWorld) && sameMatrix(lastProjection, camera.projectionMatrix)) return;
+        if (!dirty && lastView === activeView && lastFocus === focus && Math.abs(fogFar - lastFog) < .5 && sameMatrix(lastWorld, camera.matrixWorld) && sameMatrix(lastProjection, camera.projectionMatrix)) return;
         entering = markBox.getAnimations().some(a => a.playState === 'running');
         viewportWidth = w; viewportHeight = h;
         if (sizesDirty) {
@@ -197,14 +236,14 @@
           sizesDirty = false;
         }
         if (activeView === 'home') {
-          const geography = drawLabels(w, h, [], blocks, activeView);
-          drawMarks(w, h, activeView, [...blocks, ...geography], farScale);
+          const geography = drawLabels(w, h, [], blocks, activeView, fogFar);
+          drawMarks(w, h, activeView, [...blocks, ...geography], farScale, fogFar);
         } else {
-          const marks = drawMarks(w, h, activeView, blocks, farScale);
-          drawLabels(w, h, marks, blocks, activeView);
+          const marks = drawMarks(w, h, activeView, blocks, farScale, fogFar);
+          drawLabels(w, h, marks, blocks, activeView, fogFar);
         }
         drawTools(h);
-        lastView = activeView; lastFocus = focus;
+        lastView = activeView; lastFocus = focus; lastFog = fogFar;
         lastWorld.copy(camera.matrixWorld); lastProjection.copy(camera.projectionMatrix);
         dirty = false;
       }

@@ -29,26 +29,27 @@
     guiyuan:    orbit(AT.guiyuan, 5, 135, 18, 22),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
-  const COPY = {
-    home:    ['两江四岸', '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。'],
-    core:    ['龟蛇锁大江', '龟蛇隔江对峙：蛇山踞武昌，上有黄鹤楼；龟山在汉阳，顶立电视塔。大桥自蛇山头跨向龟山东麓。'],
-    tower:   ['黄鹤楼', '从蛇山西麓拾级而上，经过胜像宝塔、三楚一楼牌坊和归鹤池，抵达主楼。楼高五十一点四米，西面顶层悬「黃鶴樓」匾。'],
-    bridge:  ['武汉长江大桥', '全长一千六百七十米，正桥一千一百五十六米，九孔八墩，最大跨径一百二十八米；上层行车、下层走火车，两端立着七层桥头堡。'],
-    qc:      ['晴川阁', '在汉阳龟山东麓的禹功矶上，北望汉水入江口，东濒长江，与黄鹤楼夹江相望。一九八四年起复建，旁有铁门关。'],
-    tv:      ['龟山电视塔', '塔身二百二十一点二米，海拔三百一十一点四米，一九八五年建成，中国第一座自行设计施工的电视塔，人称「亚洲桅杆」。'],
-    customs: ['江汉关', '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门朝东，面对长江。'],
-    wuda:    ['武大 · 老斋舍', '一九三一年落成，依狮子山南坡而建，三座罗马券拱门连起四栋斋舍，门上是歇山亭楼，绿琉璃瓦掩在樱花里。'],
-    xingyin:  ['东湖 · 行吟阁', '行吟阁立于听涛景区湖畔。三重攒尖顶下，屈原像面湖而立，荷风桥连接岸边游径。'],
-    lake:    ['东湖', '中国最大的城中湖，水域约三十三平方公里，绿道一百零五公里。磨山三面环水，自南岸伸入湖中。'],
-    chutian: ['东湖 · 楚天台', '立于磨山之巅，按楚国「章华台」形制而建，外五层内六层，高三十六米，台前三百四十五级石阶，顶置青铜凤标。'],
-    hongshan:   ['洪山宝塔 · 宝通禅寺', '宝通禅寺依洪山南坡层层而上，为武汉四大丛林之一。寺后洪山宝塔始建于元代，八面七级，砖石仿木。'],
-    watertower: ['汉口水塔', '一九〇九年落成，八角形塔身，高四十一米余，曾是汉口最高的建筑，塔顶兼作消防瞭望。'],
-    museum:     ['湖北省博物馆', '楚式高台建筑，一主两翼，深檐高脊。馆藏曾侯乙编钟、越王勾践剑，是楚文化的重镇。'],
-    honglou:    ['红楼', '一九一〇年建成，原为湖北谘议局。一九一一年武昌起义后，湖北军政府在此成立。今为辛亥革命博物院北区。'],
-    yingwuzhou: ['鹦鹉洲长江大桥', '三塔悬索桥，二〇一四年底通车。桥名出自崔颢「芳草萋萋鹦鹉洲」——诗里的鹦鹉洲早已没入江中。'],
-    guiyuan:    ['归元禅寺', '始建于清顺治十五年（一六五八年），以五百罗汉堂闻名，武汉四大丛林之一。'],
-    qintai:     ['古琴台', '相传春秋时俞伯牙在此鼓琴，钟子期听出「高山流水」，二人结为知音。台在龟山西麓，临月湖。']
+  const COPY_TEXT = {
+    home:    '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。',
+    core:    '龟蛇隔江对峙：蛇山踞武昌，上有黄鹤楼；龟山在汉阳，顶立电视塔。大桥自蛇山头跨向龟山东麓。',
+    tower:   '从蛇山西麓拾级而上，经过胜像宝塔、三楚一楼牌坊和归鹤池，抵达主楼。楼高五十一点四米，西面顶层悬「黃鶴樓」匾。',
+    bridge:  '全长一千六百七十米，正桥一千一百五十六米，九孔八墩，最大跨径一百二十八米；上层行车、下层走火车，两端立着七层桥头堡。',
+    qc:      '在汉阳龟山东麓的禹功矶上，北望汉水入江口，东濒长江，与黄鹤楼夹江相望。一九八四年起复建，旁有铁门关。',
+    tv:      '塔身二百二十一点二米，海拔三百一十一点四米，一九八五年建成，中国第一座自行设计施工的电视塔，人称「亚洲桅杆」。',
+    customs: '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门朝东，面对长江。',
+    wuda:    '一九三一年落成，依狮子山南坡而建，三座罗马券拱门连起四栋斋舍，门上是歇山亭楼，绿琉璃瓦掩在樱花里。',
+    xingyin: '行吟阁立于听涛景区湖畔。三重攒尖顶下，屈原像面湖而立，荷风桥连接岸边游径。',
+    lake:    '中国最大的城中湖，水域约三十三平方公里，绿道一百零五公里。磨山三面环水，自南岸伸入湖中。',
+    chutian: '立于磨山之巅，按楚国「章华台」形制而建，外五层内六层，高三十六米，台前三百四十五级石阶，顶置青铜凤标。',
+    hongshan:   '宝通禅寺依洪山南坡层层而上，为武汉四大丛林之一。寺后洪山宝塔始建于元代，八面七级，砖石仿木。',
+    watertower: '一九〇九年落成，八角形塔身，高四十一米余，曾是汉口最高的建筑，塔顶兼作消防瞭望。',
+    museum:     '楚式高台建筑，一主两翼，深檐高脊。馆藏曾侯乙编钟、越王勾践剑，是楚文化的重镇。',
+    honglou:    '一九一〇年建成，原为湖北谘议局。一九一一年武昌起义后，湖北军政府在此成立。今为辛亥革命博物院北区。',
+    yingwuzhou: '三塔悬索桥，二〇一四年底通车。桥名出自崔颢「芳草萋萋鹦鹉洲」——诗里的鹦鹉洲早已没入江中。',
+    guiyuan:    '始建于清顺治十五年（一六五八年），以五百罗汉堂闻名，武汉四大丛林之一。',
+    qintai:     '相传春秋时俞伯牙在此鼓琴，钟子期听出「高山流水」，二人结为知音。台在龟山西麓，临月湖。'
   };
+  const COPY = Object.fromEntries(Object.entries(COPY_TEXT).map(([k, text]) => [k, [SITE_NAMES[k].title, text]]));
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduce = motionPreference.matches, sceneDirty = true;
   let gestureActive = false, inputPending = false;
@@ -88,8 +89,18 @@
   };
   let bridgeCloseView = 'whole';
   let layoutDirty = true, safeRect = null, uiBlocks = [], layoutSignature = '', markFarScale = 1, overviewDistance = 1150;
-  const walkSelect=document.getElementById('walk-view');
-  const layout = createMapLayout(() => { layoutDirty = true; }, leaveWalk);
+  const walkSelect = document.getElementById('walk-view');
+  const walkPrev = document.getElementById('walk-prev'), walkNext = document.getElementById('walk-next');
+  const walkHint = document.getElementById('walk-hint'), bridgeWhole = document.getElementById('bridge-whole');
+  const hintEl = document.getElementById('hint');
+  try { if (localStorage.getItem('shuimo-hint-used') === '1') hintEl.toggleAttribute('data-used', true); } catch (_) {}
+  buttons.forEach(b => { if (SITE_NAMES[b.dataset.view]?.nav) b.textContent = SITE_NAMES[b.dataset.view].nav; });
+  const layout = createMapLayout(() => { layoutDirty = true; }, leaveWalk, () => {
+    if (bridgeCloseView === 'whole') return false;
+    flyTo(activeView, 'whole');
+    buttons.find(b => b.dataset.view === activeView)?.focus({ preventScroll: true });
+    return true;
+  }, () => clearTip());
   scene.updateMatrixWorld(true);
   const surveyRadius = Math.hypot(Math.max(-X0, X1), Math.max(-ZTOP, ZBOT));
   const viewBounds = {};
@@ -276,21 +287,79 @@
     'wc-door':[[-47.9,3.5,79.6],[-41.65,2.1,75.1]],
     'wc-court':[[-29,4.23,53],[-36.8,1.85,55.8]],
   };
+  const walkKeys = Object.keys(walkViews);
   for (const [name,above] of [['街巷近景',false],['小城沙盘斜俯视',true]]) {
     const group=document.createElement('optgroup');
     group.label=name;
     for (const [key,[label]] of Object.entries(walkViews)) {
-      if (key.endsWith('-above')===above) group.append(new Option(label,key));
+      if (key.endsWith('-above')===above) {
+        const idx = walkKeys.indexOf(key) + 1;
+        group.append(new Option(`${idx}/${walkKeys.length} · ${label}`, key));
+      }
     }
     walkSelect.append(group);
   }
-  let walkReturn;
+  let walkReturn, lastWalkKey = 'hy-in', walkHintTimer = null, walkHintFadeTimer = null;
+  function hideWalkHint() {
+    clearTimeout(walkHintTimer); clearTimeout(walkHintFadeTimer);
+    walkHintTimer = walkHintFadeTimer = null;
+    if (walkHint.hidden) return;
+    if (reduce) { walkHint.hidden = true; walkHint.removeAttribute('data-fading'); return; }
+    walkHint.toggleAttribute('data-fading', true);
+    walkHintFadeTimer = setTimeout(() => { walkHint.hidden = true; walkHint.removeAttribute('data-fading'); }, 420);
+  }
+  function showWalkHint() {
+    let seen = false;
+    try { seen = sessionStorage.getItem('shuimo-walk-hint') === '1'; sessionStorage.setItem('shuimo-walk-hint', '1'); } catch (_) {}
+    if (seen) return;
+    clearTimeout(walkHintTimer); clearTimeout(walkHintFadeTimer);
+    walkHint.textContent = layout.compact
+      ? '单指旋转 · 双指缩放 · 点 ‹ › 看下一处'
+      : '拖拽旋转 · 滚轮缩放 · 点 ‹ › 看下一处';
+    walkHint.removeAttribute('data-fading');
+    walkHint.hidden = false;
+    // 等街巷首帧真正绘出后再开始计时，避免冷启动着色器编译吃掉阅读时间。
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (!walkHint.hidden) walkHintTimer = setTimeout(hideWalkHint, 4800);
+    }));
+  }
+  app.cleanups.push(() => { clearTimeout(walkHintTimer); clearTimeout(walkHintFadeTimer); });
+  function focusWalkSelect(pointer) {
+    if (pointer) walkSelect.setAttribute('data-pointer-focus', '');
+    else walkSelect.removeAttribute('data-pointer-focus');
+    walkSelect.focus({ preventScroll: true });
+  }
+  walkSelect.addEventListener('keydown', () => walkSelect.removeAttribute('data-pointer-focus'));
+  walkSelect.addEventListener('blur', () => walkSelect.removeAttribute('data-pointer-focus'));
+  function stepWalk(delta) {
+    const idx = (walkKeys.indexOf(walkSelect.value) + delta + walkKeys.length) % walkKeys.length;
+    hideWalkHint();
+    visitWalk(walkKeys[idx]);
+  }
+  walkPrev.addEventListener('click', () => stepWalk(-1));
+  walkNext.addEventListener('click', () => stepWalk(1));
+  let skipWalkUrlSync = false;
+  function applyBridgeClose(key, mode) {
+    bridgeCloseView = bridgeInscriptions[key] && (mode === 'name' || mode === 'craft') ? mode : 'whole';
+    bridgeWhole.hidden = bridgeCloseView === 'whole';
+    layout.setBridgeDetail(bridgeCloseView === 'craft');
+    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? 6 : 22;
+    cardTitle.textContent = COPY[key][0];
+    cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
+      : bridgeCloseView === 'name' && key === 'bridge'
+      ? '桥头堡朝岸的一面嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
+      : COPY[key][1];
+    if (bridgeWhole.hidden && document.activeElement === bridgeWhole) {
+      buttons.find(b => b.dataset.view === key)?.focus({ preventScroll: true });
+    }
+  }
   function leaveWalk() {
     if (walkSelect.hidden) return;
-    walkSelect.hidden=true;
+    hideWalkHint();
+    walkSelect.hidden = walkPrev.hidden = walkNext.hidden = true;
+    walkSelect.removeAttribute('data-pointer-focus');
     cameraMode=walkReturn.mode;
-    bridgeCloseView=walkReturn.bridgeCloseView;
-    layout.setBridgeDetail(bridgeCloseView === 'craft');
+    applyBridgeClose(activeView, walkReturn.bridgeCloseView);
     controls.maxPolarAngle=Math.PI*.47;
     controls.minDistance=walkReturn.minDistance;
     controls.maxDistance=walkReturn.maxDistance;
@@ -300,24 +369,29 @@
     else layoutSignature=''; // Refit the preset after the dock has been restored.
     walkReturn=null;
     sceneDirty=true;
-    if (location.hash.startsWith('#walk=')) history.replaceState(null,'',location.href.split('#')[0]);
+    if (!skipWalkUrlSync) syncViewState();
   }
   function visitWalk(key) {
     if (!Object.hasOwn(walkViews,key)) return false;
-    if (walkSelect.hidden) walkReturn={
+    const enteringWalk = walkSelect.hidden;
+    if (enteringWalk) walkReturn={
       mode:cameraMode, bridgeCloseView, fov:lens.fov, minDistance:controls.minDistance, maxDistance:controls.maxDistance,
       pos:camera.position.clone(), target:controls.target.clone()
     };
+    lastWalkKey = key;
+    clearTip();
     stopFlight();
     bridgeCloseView='whole'; cameraMode='manual';
+    bridgeWhole.hidden = true;
     layout.setBridgeDetail(false);
     controls.maxPolarAngle=Math.PI*.55;
     controls.minDistance=22;
     controls.enableDamping=false;
     controls.update();
-    layout.setPainting(true,false);
-    walkSelect.hidden=false;
+    layout.setPainting(true,false,'退出街巷');
+    walkSelect.hidden = walkPrev.hidden = walkNext.hidden = false;
     walkSelect.value=key;
+    if (enteringWalk) showWalkHint();
     refreshLayout(false);
     const desktopPose=walkViews[key].slice(1);
     const [eye,look]=(camera.aspect<.75 && portraitWalkViews[key]) || desktopPose;
@@ -327,41 +401,128 @@
     controls.enableDamping=!reduce;
     sceneDirty=true;
     if (location.hash!=='#walk='+key) history.replaceState(null,'','#walk='+key);
+    syncViewState();
     return true;
   }
-  walkSelect.addEventListener('change',()=>visitWalk(walkSelect.value));
+  walkSelect.addEventListener('change',()=>{ hideWalkHint(); visitWalk(walkSelect.value); });
   function restoreWalkFromHash(){
     const match=/^#walk=([a-z-]+)$/.exec(location.hash);
     if (match && visitWalk(match[1])) return true;
+    // 先读取新片段再退出街巷，防止 leaveWalk() 把目标 #view= 覆盖回旧景点。
+    const shared=sharedView();
+    if (shared && app.state==='ready') {
+      if (!walkSelect.hidden || shared!==activeView || cameraMode!=='preset') flyTo(shared);
+      else syncViewState();
+      return false;
+    }
+    if (app.state === 'ready' && location.hash.startsWith('#view=')) {
+      flyTo('core');
+      return false;
+    }
     if (!walkSelect.hidden) layout.setPainting(false);
     return false;
   }
   window.addEventListener('hashchange',restoreWalkFromHash);
   app.cleanups.push(()=>window.removeEventListener('hashchange',restoreWalkFromHash));
   function flyTo(key, mode = 'whole') {
-    if (app.state !== 'ready' || !VIEWS[key]) return;
-    if (!walkSelect.hidden) layout.setPainting(false);
+    if (app.state !== 'ready' || !Object.hasOwn(VIEWS, key)) return;
+    if (!walkSelect.hidden) {
+      skipWalkUrlSync = true;
+      layout.setPainting(false);
+      skipWalkUrlSync = false;
+    }
+    layout.markEntered();
+    clearTip();
     stopFlight();
     // 消除上一次手势的惯性，防止它与新镜头竞争。
     controls.enableDamping = false; controls.update(); controls.enableDamping = !reduce;
-    bridgeCloseView = bridgeInscriptions[key] && (mode === 'name' || mode === 'craft') ? mode : 'whole';
-    layout.setBridgeDetail(bridgeCloseView === 'craft');
-    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? 6 : 22;
-    activeView = key; cameraMode = 'preset';
+    selectView(key, mode);
     document.body.toggleAttribute('data-poem-rest', true);
-    const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
-    buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === navKey)));
-    cardTitle.textContent = COPY[key][0];
-    cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
-      : bridgeCloseView === 'name' && key === 'bridge'
-      ? '桥头堡朝岸的一面嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
-      : COPY[key][1];
     refreshLayout(false);
     moveCamera(viewFor(key), true);
-    if (layout.compact) buttons.find(b => b.dataset.view === navKey).scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
+    if (layout.compact) {
+      const btn = buttons.find(b => b.dataset.view === navKey);
+      const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
+      (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    }
+  }
+  // 切换景点的状态部分：导览高亮、说明卡和网址。首帧前从 #view= 恢复时也用它，不动镜头。
+  function selectView(key, mode = 'whole') {
+    activeView = key; cameraMode = 'preset';
+    const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
+    buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === navKey)));
+    applyBridgeClose(key, mode);
+    syncViewState();
+  }
+  // 网址记下当前景点（默认的「两江」不带井号），可直接分享；街巷仍用 #walk=。
+  // 已在全城预设视角时，「回全城」标为不可用并写明原因。
+  const resetView = document.getElementById('reset-view');
+  function sharedView() {
+    const match = /^#view=([a-z]+)$/.exec(location.hash);
+    return match && Object.hasOwn(VIEWS, match[1]) && Object.hasOwn(COPY, match[1]) ? match[1] : null;
+  }
+  function syncViewState() {
+    const atHome = activeView === 'home' && cameraMode === 'preset' && walkSelect.hidden;
+    resetView.setAttribute('aria-disabled', String(atHome));
+    if (atHome) resetView.title = '已在全城视角';
+    else resetView.removeAttribute('title');
+    if (!walkSelect.hidden) return;
+    const hash = activeView === 'core' ? '' : '#view=' + activeView;
+    if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
   }
   buttons.forEach(b => b.addEventListener('click', () => flyTo(b.dataset.view)));
-  document.getElementById('reset-view').addEventListener('click', () => flyTo('home'));
+  resetView.addEventListener('click', () => { if (resetView.getAttribute('aria-disabled') !== 'true') flyTo('home'); });
+  bridgeWhole.addEventListener('click', () => { if (bridgeCloseView !== 'whole') flyTo(activeView, 'whole'); });
+  document.getElementById('walk-open').addEventListener('click', event => {
+    visitWalk(lastWalkKey);
+    focusWalkSelect(event.detail > 0);
+  });
+  function turnNorth() {
+    if (app.state !== 'ready') return;
+    const savedPos = camera.position.clone(), savedTarget = controls.target.clone();
+    const dx = savedPos.x - savedTarget.x, dz = savedPos.z - savedTarget.z;
+    const startAz = Math.atan2(dx, dz), horiz = Math.hypot(dx, dz), y = savedPos.y;
+    if (Math.abs(startAz) < .5 * Math.PI / 180 || horiz < 1e-3) return;
+    clearTip();
+    stopFlight();
+    // 先排空 OrbitControls 残余阻尼增量，再还原当前快照，保证目标点、距离与俯仰角丝毫不变。
+    controls.enableDamping = false;
+    controls.update();
+    camera.position.copy(savedPos);
+    controls.target.copy(savedTarget);
+    controls.update();
+    controls.enableDamping = !reduce;
+    cameraMode = 'manual';
+    syncViewState();
+    const cx = savedTarget.x, cz = savedTarget.z;
+    if (reduce) {
+      camera.position.set(cx, y, cz + horiz);
+      controls.update();
+      sceneDirty = true;
+      return;
+    }
+    const state = { a: startAz };
+    const duration = Math.min(1.4, Math.max(.45, Math.abs(startAz) / Math.PI * 1.3));
+    flightStart = performance.now();
+    flight = gsap.timeline({
+      paused: true,
+      onUpdate: () => {
+        camera.position.set(cx + Math.sin(state.a) * horiz, y, cz + Math.cos(state.a) * horiz);
+        controls.update();
+        sceneDirty = true;
+      },
+      onComplete: () => {
+        camera.position.set(cx, y, cz + horiz);
+        controls.update();
+        sceneDirty = true;
+        flight.kill(); flight = null;
+      }
+    });
+    flight.to(state, { a: 0, duration, ease: 'power2.inOut' }, 0);
+    sceneDirty = true;
+  }
+  document.getElementById('compass').addEventListener('click', turnNorth);
   const atlas = document.getElementById('atlas'), atlasSite = document.getElementById('atlas-site');
   const atlasPlate = document.getElementById('atlas-plate'), detailButton = document.getElementById('atlas-detail');
   const atlasTrigger = document.getElementById('atlas-open');
@@ -381,7 +542,7 @@
   // The studio renders arrive on a grey cyclorama. Print each one onto the map's paper the
   // first time it opens: the backdrop becomes paper, paint settles to a light wash, value
   // steps become ink lines, and the same fibre runs through it. The original shows meanwhile.
-  const printedPlates = new Map();
+  const printedPlates = new Map(), printedUrls = new Map();
   function printPlate(key) {
     if (!printedPlates.has(key)) printedPlates.set(key, (async () => {
       const source = new Image();
@@ -394,44 +555,45 @@
       context.drawImage(source, 0, 0);
       const image = context.getImageData(0, 0, w, h), px = image.data;
       const paper = sharedInk.uPaper.value, ink = sharedInk.uInk.value;
-      const P = [paper.r * 255, paper.g * 255, paper.b * 255], K = [ink.r * 255, ink.g * 255, ink.b * 255];
+      const pR = paper.r * 255, pG = paper.g * 255, pB = paper.b * 255;
+      const kR = ink.r * 255, kG = ink.g * 255, kB = ink.b * 255;
       // Backdrop colour from the four corners.
-      const backdrop = [0, 0, 0];
-      for (const [cx, cy] of [[4, 4], [w - 5, 4], [4, h - 5], [w - 5, h - 5]])
-        for (let c = 0; c < 3; c++) backdrop[c] += px[(cy * w + cx) * 4 + c] / 4;
+      let bgR = 0, bgG = 0, bgB = 0;
+      for (const [cx, cy] of [[4, 4], [w - 5, 4], [4, h - 5], [w - 5, h - 5]]) {
+        const idx = (cy * w + cx) * 4;
+        bgR += px[idx] * .25; bgG += px[idx + 1] * .25; bgB += px[idx + 2] * .25;
+      }
       const lum = new Float32Array(w * h);
       for (let i = 0; i < w * h; i++) lum[i] = (.26 * px[i * 4] + .59 * px[i * 4 + 1] + .15 * px[i * 4 + 2]) / 255;
       const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       const fibre = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x, o = i * 4;
-        const r = px[o], g = px[o + 1], b = px[o + 2], l = lum[i];
-        const off = Math.hypot(r - backdrop[0], g - backdrop[1], b - backdrop[2]);
-        const ground = 1 - smooth(10, 34, off);
-        // Light wash over the value of the drawing.
-        const tone = Math.min(1, l * 1.08 + .05);
-        let out = [0, 1, 2].map(c => K[c] + (P[c] - K[c]) * smooth(.04, .96, tone));
-        const chroma = [r, g, b].map(v => v - l * 255);
-        out = out.map((v, c) => v + chroma[c] * .5);
+        const r = px[o], g = px[o + 1], b = px[o + 2], l = lum[i], l255 = l * 255;
+        const ground = 1 - smooth(10, 34, Math.hypot(r - bgR, g - bgG, b - bgB));
+        // Light wash over the value of the drawing (zero per-pixel allocations).
+        const wash = smooth(.04, .96, Math.min(1, l * 1.08 + .05));
+        let rOut = kR + (pR - kR) * wash + (r - l255) * .5;
+        let gOut = kG + (pG - kG) * wash + (g - l255) * .5;
+        let bOut = kB + (pB - kB) * wash + (b - l255) * .5;
         // Sobel on value: an ink line wherever the drawing turns.
         let edge = 0;
         if (x > 0 && y > 0 && x < w - 1 && y < h - 1) {
-          const L = (dx, dy) => lum[i + dy * w + dx];
-          const gx = L(1, -1) + 2 * L(1, 0) + L(1, 1) - L(-1, -1) - 2 * L(-1, 0) - L(-1, 1);
-          const gy = L(-1, 1) + 2 * L(0, 1) + L(1, 1) - L(-1, -1) - 2 * L(0, -1) - L(1, -1);
-          edge = smooth(.16, .55, Math.hypot(gx, gy)) * (.65 + .35 * fibre(x >> 3, y >> 3));
+          const gx = lum[i - w + 1] + 2 * lum[i + 1] + lum[i + w + 1] - lum[i - w - 1] - 2 * lum[i - 1] - lum[i + w - 1];
+          const gy = lum[i + w - 1] + 2 * lum[i + w] + lum[i + w + 1] - lum[i - w - 1] - 2 * lum[i - w] - lum[i - w + 1];
+          edge = smooth(.16, .55, Math.hypot(gx, gy)) * (.65 + .35 * fibre(x >> 3, y >> 3)) * .82;
         }
         const grain = (fibre(x, y) - .5) * 7;
-        for (let c = 0; c < 3; c++) {
-          let v = out[c] + (K[c] - out[c]) * edge * .82;
-          v = v + (P[c] - v) * ground;
-          px[o + c] = v + grain;
-        }
+        rOut += (kR - rOut) * edge; gOut += (kG - gOut) * edge; bOut += (kB - bOut) * edge;
+        px[o] = rOut + (pR - rOut) * ground + grain;
+        px[o + 1] = gOut + (pG - gOut) * ground + grain;
+        px[o + 2] = bOut + (pB - bOut) * ground + grain;
       }
       context.putImageData(image, 0, 0);
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .9));
       const url = URL.createObjectURL(blob);
       app.cleanups.push(() => URL.revokeObjectURL(url));
+      printedUrls.set(key, url);
       return url;
     })().catch(() => null));
     return printedPlates.get(key);
@@ -448,7 +610,7 @@
     craftButton.textContent = craftView ? '看全貌' : craft ? '看'+craft.label : '';
     craftButton.setAttribute('aria-pressed', String(craftView));
     atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌');
-    atlasPlate.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
+    atlasPlate.src = printedUrls.get(plateKey) || 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
     atlasPlate.dataset.plate = plateKey;
     printPlate(plateKey).then(url => {
       if (url && atlasPlate.dataset.plate === plateKey) atlasPlate.src = url;
@@ -463,8 +625,18 @@
     nameButton.textContent = nameView ? '看全貌' : '看桥名';
     nameButton.setAttribute('aria-pressed', String(nameView));
     locateButton.textContent = craftView ? '在地图中看构件' : nameView ? '在地图中看桥名' : '在地图中查看';
+    // 册页页码：翻页时知道自己在第几幅、共几幅。
+    document.getElementById('atlas-count').textContent = (atlasSite.selectedIndex + 1) + ' / ' + atlasSite.options.length;
+    // 换幅时轻淡入，让翻页有可见的反馈。
+    atlasPlate.classList.remove('turning');
+    void atlasPlate.offsetWidth;
+    atlasPlate.classList.add('turning');
+    // 空闲时预先把相邻两幅印到纸上，翻页时直接显示成品，不先闪一下灰底原图。
+    const n = atlasSite.options.length, at = atlasSite.selectedIndex;
+    setTimeout(() => { if (atlas.open) for (const step of [1, -1]) printPlate(atlasSite.options[(at + step + n) % n].value); }, 160);
   }
   atlasTrigger.addEventListener('click', event => {
+    clearTip();
     atlasSite.value = activeView === 'xingyin' ? 'lake' : LANDMARK_PLATES[activeView] ? activeView : 'tower';
     showPlate(bridgeCloseView);
     atlas.showModal();
@@ -482,6 +654,31 @@
   }
   document.getElementById('atlas-prev').addEventListener('click', () => turnPage(-1));
   document.getElementById('atlas-next').addEventListener('click', () => turnPage(1));
+  // 在整本图录范围内跟踪触点，仅允许从画心发起的单指手势翻页；图注或边栏落入第二指时同样取消候选滑动。
+  const activePointers = new Set();
+  let swipe = null;
+  const atlasStage = atlas.querySelector('.atlas-stage');
+  atlas.addEventListener('pointerdown', event => {
+    if (event.pointerType === 'mouse') return;
+    activePointers.add(event.pointerId);
+    if (activePointers.size > 1 || !atlasStage.contains(event.target) || event.target.closest('button')) {
+      swipe = null;
+      return;
+    }
+    swipe = { id: event.pointerId, x: event.clientX, y: event.clientY };
+  });
+  atlas.addEventListener('pointerup', event => {
+    if (event.pointerType === 'mouse') return;
+    activePointers.delete(event.pointerId);
+    if (!swipe || swipe.id !== event.pointerId || activePointers.size > 0) {
+      if (!activePointers.size) swipe = null;
+      return;
+    }
+    const dx = event.clientX - swipe.x, dy = event.clientY - swipe.y;
+    swipe = null;
+    if (Math.abs(dx) > 40 && Math.abs(dx) > Math.abs(dy) * 1.5) turnPage(dx < 0 ? 1 : -1);
+  });
+  atlas.addEventListener('pointercancel', event => { activePointers.delete(event.pointerId); swipe = null; });
   atlas.addEventListener('keydown', event => {
     if (event.target === atlasSite || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.key === 'ArrowLeft' || event.key === 'ArrowRight') {
@@ -498,12 +695,13 @@
   nameButton.addEventListener('click', () => showPlate(plateMode === 'name' ? 'whole' : 'name'));
   document.getElementById('atlas-close').addEventListener('click', () => atlas.close());
   locateButton.addEventListener('click', () => { atlas.close(); flyTo(atlasView(atlasSite.value), plateMode); });
-  document.getElementById('atlas-walk').addEventListener('click',()=>{
+  document.getElementById('atlas-walk').addEventListener('click', event => {
     atlas.close();
     visitWalk('hy-in');
-    walkSelect.focus({preventScroll:true});
+    focusWalkSelect(event.detail > 0);
   });
   atlas.addEventListener('close', () => {
+    activePointers.clear(); swipe = null;
     if (!atlas.open && walkSelect.hidden && app.state === 'ready') atlasTrigger.focus({ preventScroll: true });
   });
   atlas.addEventListener('click', event => { if (event.target === atlas) {
@@ -511,12 +709,24 @@
     if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) atlas.close();
   } });
   app.cleanups.push(() => { if (atlas.open) atlas.close(); });
+  let gestureStartCam = null;
   controls.addEventListener('start', () => {
     gestureActive = true; noteInput();
+    gestureStartCam = camera.position.clone();
+    clearTip();
+    hideWalkHint();
     stopFlight(); cameraMode = 'manual';
-    if (bridgeCloseView === 'name') bridgeCloseView = 'whole';
+    if (bridgeCloseView === 'name') applyBridgeClose(activeView, 'whole');
+    syncViewState();
   });
-  const endGesture = () => { gestureActive = false; noteInput(); };
+  const endGesture = () => {
+    if (gestureStartCam && camera.position.distanceToSquared(gestureStartCam) > 1 && !hintEl.hasAttribute('data-used')) {
+      hintEl.toggleAttribute('data-used', true);
+      try { localStorage.setItem('shuimo-hint-used', '1'); } catch (_) {}
+    }
+    gestureStartCam = null;
+    gestureActive = false; noteInput();
+  };
   controls.addEventListener('end', endGesture);
   renderer.domElement.addEventListener('pointercancel', endGesture);
   renderer.domElement.addEventListener('touchcancel', endGesture);
@@ -524,13 +734,28 @@
     reduce = event.matches;
     sceneDirty = true;
     overlays.invalidate();
-    const wasFlying = !!flight;
-    stopFlight();
+    const activeFlight = flight;
     controls.enableDamping = !reduce;
-    if (reduce && wasFlying) moveCamera(viewFor(activeView), false);
+    if (reduce && activeFlight) {
+      activeFlight.progress(1);
+      stopFlight();
+    } else {
+      stopFlight();
+    }
   });
   function enterScene() {
     if (restoreWalkFromHash()) return;
+    const shared = sharedView();
+    if (shared) {
+      selectView(shared);
+      layoutSignature = ''; refreshLayout(false);
+      if (layout.compact) {
+        const btn = buttons.find(b => b.getAttribute('aria-pressed') === 'true');
+        const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
+        (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
+    }
+    syncViewState();
     const view = viewFor(activeView);
     moveCamera(view, false);
     if (reduce) return;
@@ -543,6 +768,11 @@
   /* ═════════ 十四、点选 ═════════ */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById('tip');
   const sitePickables = [...pickables, ...towerPark.assets];
+  function clearTip() {
+    hoverEv = null;
+    tip.style.opacity = 0;
+    stage.classList.remove('hot');
+  }
   function pick(ev) {
     const r = renderer.domElement.getBoundingClientRect();
     ndc.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
@@ -558,24 +788,36 @@
     if (!down) return;
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
     if (moved > 5) return;
-    const o = pick(e); if (o) flyTo(o.userData.parkAsset ? 'tower' : o.userData.focus);
+    const o = pick(e);
+    if (o) { clearTip(); flyTo(o.userData.parkAsset ? 'tower' : o.userData.focus); }
   });
-  // 悬停的 raycast 按帧节流：指针事件可能比渲染帧率密得多，没必要逐次都算一遍拾取
+  const paintingToggle = document.getElementById('painting-toggle');
+  const canHover = () => app.state === 'ready' && !flight && !atlas.open && walkSelect.hidden && !paintingToggle.hasAttribute('data-painting');
+  // 悬停的 raycast 按帧节流：仅在静止常态浏览时响应鼠标，且四边留 8px 自动翻转，免得靠近屏边被切掉。
   let hoverEv = null, hoverQueued = false;
   function applyHover() {
     hoverQueued = false;
-    const e = hoverEv; if (!e) return;
+    const e = hoverEv;
+    if (!e || !canHover()) { clearTip(); return; }
     const o = pick(e);
     stage.classList.toggle('hot', !!o);
-    if (o) { tip.textContent = o.userData.name; tip.style.left = e.clientX + 'px'; tip.style.top = e.clientY + 'px'; tip.style.opacity = 1; }
-    else tip.style.opacity = 0;
+    if (o) {
+      tip.textContent = o.userData.name;
+      const tw = tip.offsetWidth, th = tip.offsetHeight;
+      let tx = e.clientX + 14, ty = e.clientY - 30;
+      if (tx + tw > W - 8) tx = Math.max(8, e.clientX - tw - 12);
+      if (ty < 8) ty = Math.min(H - th - 8, e.clientY + 18);
+      tx = THREE.MathUtils.clamp(tx, 8, Math.max(8, W - tw - 8));
+      ty = THREE.MathUtils.clamp(ty, 8, Math.max(8, H - th - 8));
+      tip.style.left = tx + 'px'; tip.style.top = ty + 'px'; tip.style.opacity = 1;
+    } else tip.style.opacity = 0;
   }
   renderer.domElement.addEventListener('pointermove', e => {
-    if (e.buttons) { hoverEv = null; tip.style.opacity = 0; return; }
+    if (e.pointerType !== 'mouse' || e.buttons || !canHover()) { clearTip(); return; }
     hoverEv = e;
     if (!hoverQueued) { hoverQueued = true; requestAnimationFrame(applyHover); }
   });
-  renderer.domElement.addEventListener('pointerleave', () => { hoverEv = null; tip.style.opacity = 0; noteInput(); });
+  renderer.domElement.addEventListener('pointerleave', () => { clearTip(); noteInput(); });
 
   /* ═════════ 十五、循环 ═════════ */
   let W = 1, H = 1;
@@ -590,18 +832,18 @@
     const size = sunDiameter * scale, radius = size / 2;
     const restingTop = (sunExtent - sunDiameter) * scale;
     const columns = [preferredX, radius, W - radius];
-    for (const b of uiBlocks) columns.push(b.left - radius - 3, b.right + radius + 3);
+    for (const b of uiBlocks) columns.push(b.left - radius - 8, b.right + radius + 8);
     let best = null, distance = Infinity;
     for (const column of columns) {
       const x = THREE.MathUtils.clamp(column, radius, W - radius);
       // 每次横移都重新采样该处山脊，日盘下缘最多入山 15%。
       const ceiling = Math.min(horizonY - size, farHills.ridgeTopAt(x) - .85 * size) - 1;
       if (ceiling < 0) continue;
-      const blocks = uiBlocks.filter(b => x + radius + 1 > b.left && x - radius - 1 < b.right);
+      const blocks = uiBlocks.filter(b => x + radius + 6 > b.left && x - radius - 6 < b.right);
       const tops = [Math.min(ceiling, restingTop), 0];
-      for (const b of blocks) tops.push(b.top - size - 3, b.bottom + 3);
+      for (const b of blocks) tops.push(b.top - size - 8, b.bottom + 8);
       for (const top of tops) {
-        if (top < 0 || top > ceiling || blocks.some(b => top + size + 1 > b.top && top - 1 < b.bottom)) continue;
+        if (top < 0 || top > ceiling || blocks.some(b => top + size + 6 > b.top && top - 6 < b.bottom)) continue;
         const delta = (x - preferredX) ** 2 + (top - restingTop) ** 2;
         if (delta < distance) { best = { x, top }; distance = delta; }
         if (delta === 0) return best;
@@ -1423,9 +1665,7 @@
     const poemNear = dist < (document.body.hasAttribute('data-poem-near') ? 175 : 160);
     if (poemNear !== document.body.hasAttribute('data-poem-near')) document.body.toggleAttribute('data-poem-near', poemNear);
     if (bridgeCloseView === 'craft' && cameraMode === 'manual' && dist > 50) {
-      bridgeCloseView = 'whole';
-      layout.setBridgeDetail(false);
-      cardText.textContent = COPY[activeView][1];
+      applyBridgeClose(activeView, 'whole');
     }
     // A high aerial view needs enough depth precision to separate the water and low banks.
     // Limit the near plane by both height and viewing distance when descending or zooming in.
@@ -1484,6 +1724,7 @@
     const firstPaint=!reduce && app.state==='loading';
     const translation = camera.position.distanceTo(previousCameraPosition) / Math.max(1, focusDistance);
     const rotation = camera.quaternion.angleTo(previousCameraOrientation);
+    if ((translation > 1e-5 || rotation > 1e-5) && (hoverEv || tip.style.opacity !== '0')) clearTip();
     previousCameraPosition.copy(camera.position);
     previousCameraOrientation.copy(camera.quaternion);
     // H / (2 * tan(fov / 2)) converts radians to CSS pixels near the view center.
@@ -1520,7 +1761,7 @@
       sceneDirty = false;
     }
     const focusMarks = layout.compact && !['home','core','lake','bridge','yingwuzhou'].includes(activeView) ? .38 : markFarScale;
-    overlays.draw(W, H, activeView, uiBlocks, focusMarks);
+    overlays.draw(W, H, activeView, uiBlocks, focusMarks, fogU.uFar.value);
   }
   const inputEvents = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'focusin', 'click', 'scroll'];
   for (const type of inputEvents) document.addEventListener(type, noteInput, { capture: true, passive: true });
