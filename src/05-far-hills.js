@@ -18,12 +18,24 @@
         return THREE.MathUtils.lerp(sample(cell), sample(cell + 1), f * f * (3 - 2 * f));
       }
       for (let x = 0; x < width; x++) {
-        crest[x] = 79 + (19 + 8 * layer) * noise(x, 7, 1) + 15 * noise(x, 19, 2)
-          + 7 * noise(x, 39, 3) + 3 * noise(x, 89, 4) + 1.4 * noise(x, 361, 5);
-        const edge = Math.floor(crest[x]), dry = .5 + .5 * noise(x, 811, 6);
+        // 长卷主次峰包络：三段错落的主山脉之间留出低平山口，破除等高锯齿感。
+        const macro = .5 + .5 * noise(x, 3, 9 + layer * 2);
+        const env = .38 + .92 * Math.pow(macro, 1.35);
+        const raw = 86 - 14 * (env - .5) + env * ((22 + 9 * layer) * noise(x, 6, 1) + 15 * noise(x, 17, 2))
+          + (5 + 2 * env) * noise(x, 39, 3) + 2.8 * noise(x, 89, 4) + 1.3 * noise(x, 361, 5);
+        crest[x] = THREE.MathUtils.clamp(raw, 34, 138);
+        const edge = Math.floor(crest[x]), dry = .45 + .55 * noise(x, 811, 6);
+        const cloudY = crest[x] + 26 + 18 * noise(x, 5, 13);
+        const cloudMask = layer > 0 ? Math.max(0, noise(x, 4, 17) + .25) : 0;
         for (let y = edge; y < height; y++) {
           const depth = THREE.MathUtils.clamp((y - crest[x]) / (height * .6 - crest[x]), 0, 1);
-          const wash = ink * (1 - THREE.MathUtils.smoothstep(depth, 0, 1));
+          let wash = ink * (1 - THREE.MathUtils.smoothstep(depth, 0, 1));
+          // 山脊飞白重墨，山腰断续横云（云断）。
+          if (y <= edge + 1) wash = Math.min(.42, wash * (1.32 + .28 * dry));
+          if (cloudMask > 0) {
+            const band = Math.exp(-(((y - cloudY) / 13) ** 2)) * Math.min(1, cloudMask);
+            wash *= 1 - .56 * band;
+          }
           const i = (y * width + x) * 4;
           pixels.data[i] = 242 - 211 * wash;
           pixels.data[i + 1] = 239 - 209 * wash;

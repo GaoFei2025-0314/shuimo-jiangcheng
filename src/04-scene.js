@@ -4113,3 +4113,104 @@
   mist(8,   900, 360,  780,   40, -.5, .24);   // 东湖
   mist(46, 2600, 900,  200, -900,  .4, .34);   // 远岸
   mist(42, 2600, 900,  200, 1060, -.35, .34);
+
+  /* ═════════ 十三、湖岸栈桥与泊舟点景 ═════════ */
+  // 顺东湖、沙湖与月湖岸线自动判别水陆法向，择湾口浅水立木栈桥、系乌篷扁舟（共约 700 面，不占航道）。
+  (function buildWatersideStaffage() {
+    let seed = 0x20261207;
+    const sRng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const timberAcc = new Acc(), hullAcc = new Acc(), canopyAcc = new Acc();
+    const timberMat = inkMat(.22, false, ['#494238', '#a39882']);
+    const hullMat = inkMat(.14, true, ['#34322d', '#8c8575']);
+    const canopyMat = inkMat(.28, true, ['#524c41', '#bdb5a1']);
+
+    // 在 (wx, wz) 沿 yaw 方向摆一叶两头尖收的乌篷小舟（长约 4.6，宽约 1.15）。
+    function addSampan(wx, wz, yaw, scale, covered) {
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const putBox = (acc, lx, ly, lz, w, h, d, pitch = 0) => {
+        const g = new THREE.BoxGeometry(w * scale, h * scale, d * scale);
+        if (pitch) g.rotateZ(pitch);
+        acc.place(g, wx + (c * lx + s * lz) * scale, ly * scale, wz + (-s * lx + c * lz) * scale, 1, 1, 1, yaw);
+      };
+      putBox(hullAcc, 0, .14, 0, 2.75, .24, 1.12);
+      putBox(hullAcc, 1.72, .22, 0, 1.05, .20, .68, .12);
+      putBox(hullAcc, -1.72, .21, 0, 1.05, .20, .68, -.10);
+      if (covered) {
+        putBox(canopyAcc, -.10, .48, 0, 1.56, .34, 1.02);
+        putBox(canopyAcc, -.10, .66, 0, 1.48, .14, .74);
+      }
+    }
+
+    // 锚点候选：省博湖湾、行吟阁侧湾、磨山西麓、东湖北岸渔村、古琴台月湖岸、沙湖南湾
+    const anchors = [
+      AT.museum && [AT.museum.x + 56, AT.museum.z + 18, true],
+      AT.xingyin && [AT.xingyin.x - 28, AT.xingyin.z + 32, false],
+      AT.chutian && [AT.chutian.x - 62, AT.chutian.z + 38, true],
+      [685, -285, true], [855, -175, true], [815, 35, false],
+      AT.qintai && [AT.qintai.x - 14, AT.qintai.z - 16, true],
+      [195, -135, true]
+    ].filter(Boolean);
+
+    const clearOfRoutes = (wx, wz) => {
+      // 避开东湖两艘动态游船的椭圆航线（半径比 .62 与 .92）
+      const nr = Math.hypot((wx - lakeC.x) / Math.max(1, LRX), (wz - lakeC.z) / Math.max(1, LRZ));
+      return Math.abs(nr - .62) > .08 && Math.abs(nr - .92) > .08;
+    };
+
+    for (const [ax, az, withJetty] of anchors) {
+      // 在所有湖泊岸线顶点中找离锚点最近且水深开阔的一点
+      let best = null, bestD = 95;
+      for (const ring of LAKES) {
+        for (let i = 2; i < ring.length - 2; i++) {
+          const [sx, sz] = ring[i];
+          const d = Math.hypot(sx - ax, sz - az);
+          if (d >= bestD) continue;
+          const tx = ring[i + 1][0] - ring[i - 1][0], tz = ring[i + 1][1] - ring[i - 1][1];
+          const tl = Math.hypot(tx, tz);
+          if (tl < .1) continue;
+          let nx = -tz / tl, nz = tx / tl;
+          if (onLand(sx + nx * 3.5, sz + nz * 3.5)) { nx = -nx; nz = -nz; }
+          if (onLand(sx + nx * 3.0, sz + nz * 3.0) || onLand(sx + nx * 6.5, sz + nz * 6.5)) continue;
+          if (!onLand(sx - nx * 2.5, sz - nz * 2.5)) continue;
+          if (!clearOfRoutes(sx + nx * 7, sz + nz * 7)) continue;
+          bestD = d;
+          best = { sx, sz, nx, nz, tx: tx / tl, tz: tz / tl };
+        }
+      }
+      if (!best) continue;
+      const { sx, sz, nx, nz, tx, tz } = best;
+      const outYaw = Math.atan2(nz, nx);
+      if (withJetty) {
+        const len = 6.2, cx = sx + nx * (len * .38), cz = sz + nz * (len * .38);
+        timberAcc.box(len, .14, 1.32, cx, .38, cz, -outYaw);
+        for (const u of [.15, .48, .82]) for (const side of [-.52, .52]) {
+          const px = sx + nx * (len * u - .6) + tx * side;
+          const pz = sz + nz * (len * u - .6) + tz * side;
+          timberAcc.cyl(.08, .72, px, .14, pz);
+        }
+      }
+      const boatsHere = 1 + (sRng() < .65 ? 1 : 0);
+      for (let b = 0; b < boatsHere; b++) {
+      const reach = (withJetty ? 5.6 : 4.2) + b * 2.8 + sRng() * 1.4;
+        const drift = (b === 0 ? 2.1 : -2.4) + (sRng() - .5) * 1.4;
+        const bx = sx + nx * reach + tx * drift, bz = sz + nz * reach + tz * drift;
+        if (onLand(bx, bz) || !clearOfRoutes(bx, bz)) continue;
+        const boatYaw = Math.atan2(tz, tx) + (sRng() - .5) * .55;
+        addSampan(bx, bz, boatYaw, 1.05 + sRng() * .20, b === 0 || sRng() < .65);
+      }
+    }
+
+    for (const [label, acc, mat] of [
+      ['湖畔木栈桥', timberAcc, timberMat],
+      ['湖畔泊舟船身', hullAcc, hullMat],
+      ['湖畔泊舟乌篷', canopyAcc, canopyMat]
+    ]) {
+      if (!acc.l.length) continue;
+      const m = acc.mesh(mat, true, 24);
+      m.name = label;
+      m.userData.landscapeSurface = { group: '湖畔舟楫栈桥', name: label, material: 'BoatDeck' };
+      m.traverse(n => { n.raycast = function () {}; });
+      scene.add(m);
+    }
+    app.cleanups.push(() => { timberMat.dispose(); hullMat.dispose(); canopyMat.dispose(); });
+  })();

@@ -627,6 +627,12 @@
             // The main channel runs deeper than its margins, in long uneven washes.
             float channel = smoothstep(.18,.85,band)*(.62+.38*vnoise(stream*vec2(.006,.03)));
             base = mix(base,vec3(.33,.44,.42),.38*channel*(1.-lake));
+            // 江心流光留白与马远勾水纹：中泓让出断续纸光，水势以细劲成组波线顺流勾出。
+            float shimmer = smoothstep(.38,.86,band)*smoothstep(.47,.79,fbm(current*vec2(.007,.029)));
+            paperLight = max(paperLight,.26*shimmer*(1.-lake));
+            float maWave = smoothstep(.88,.992,sin(aw*.46+3.2*vnoise(current*vec2(.016,.048))))
+                         * smoothstep(.42,.76,vnoise(current*vec2(.038,.09)));
+            ink += maWave*.14*away*drift.a*(1.-lake)*(1.-smoothstep(420.,1100.,vD));
             // The fine damp line and its reflected light give way to the wider wash.
             if(uShoreView<1.){
               float detail = (1.-lake)*(1.-uShoreView);
@@ -666,8 +672,9 @@
               float shoreRipples = smoothstep(.86,.99,sin(p.y*2.2+warp+ambientDriftTime*.25));
               lakeInk += .12*littoral*shoreRipples*smoothstep(.32,.70,fbm(p*.075))*lakeDetail;
             }
-            float lakeWash = lake*wet*(.153+.032*vnoise(p*.009))+.27*littoral*(.75+.5*vnoise(p*.02));
+            float lakeWash = lake*wet*(.145+.032*vnoise(p*.009))+.27*littoral*(.75+.5*vnoise(p*.02));
             base = mix(base,vec3(.43,.57,.57),lakeWash);
+            paperLight = max(paperLight,.24*smoothstep(.24,.66,band)*smoothstep(.45,.77,vnoise(wind*vec2(.011,.016)))*lake);
             ink += lakeInk*lake;
           }
           vec3 col = mix(base,uInk,wet*ink);

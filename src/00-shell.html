@@ -32,7 +32,7 @@
     --sun-inset: 4vh;
     position: fixed; z-index: 0; left: 64%; top: var(--sun-inset);
     width: clamp(64px, 8vw, 104px); aspect-ratio: 1; border-radius: 50%;
-    background: radial-gradient(ellipse at 47% 43%, #cd9784 0%, #d7a48e 47%, rgba(211,147,126,.74) 57%, rgba(216,161,142,.30) 63%, transparent 70%);
+    background: radial-gradient(ellipse at 47% 43%, rgba(215,152,132,.62) 0%, rgba(210,140,118,.68) 44%, rgba(186,98,76,.82) 56%, rgba(206,134,112,.32) 63%, transparent 70%);
     filter: url(#sun-bleed);
     transform-origin: 50% calc(0px - var(--sun-inset));
     transform: translateY(var(--sun-shift, 0px)) scale(var(--sky-fit, 0)) scale(var(--sun-disc, 1));
@@ -193,10 +193,6 @@
   }
 
   #title { left: max(16px, 3vw); top: max(16px, 4vh); }
-  #title::before {
-    content: ""; position: absolute; z-index: -1; pointer-events: none; inset: -12px -18px;
-    background: radial-gradient(ellipse at 42% 52%, rgba(242,239,230,.89) 24%, rgba(242,239,230,.65) 55%, transparent 77%);
-  }
   #title h1 {
     margin: 0; font: 400 clamp(38px, 6vw, 72px)/1 var(--brush); letter-spacing: .08em;
     text-shadow: 0 0 18px var(--paper), 0 0 6px var(--paper);
@@ -603,9 +599,9 @@
     <feColorMatrix in="dry" type="matrix" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  0 0 0 -2.4 2.15" result="dryMask"/>
     <feComposite in="bled" in2="dryMask" operator="in"/>
   </filter>
-  <filter id="sun-bleed" x="-8%" y="-8%" width="116%" height="116%">
-    <feTurbulence baseFrequency=".047 .08" numOctaves="3" seed="7" type="fractalNoise" result="grain"/>
-    <feDisplacementMap in="SourceGraphic" in2="grain" scale="5" xChannelSelector="R" yChannelSelector="G"/>
+  <filter id="sun-bleed" x="-10%" y="-10%" width="120%" height="120%">
+    <feTurbulence baseFrequency=".045 .078" numOctaves="3" seed="7" type="fractalNoise" result="grain"/>
+    <feDisplacementMap in="SourceGraphic" in2="grain" scale="6.2" xChannelSelector="R" yChannelSelector="G"/>
   </filter>
 </defs></svg>
 <div id="river-sky" aria-hidden="true"></div>
