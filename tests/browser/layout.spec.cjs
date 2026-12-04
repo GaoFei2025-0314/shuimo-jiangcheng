@@ -391,15 +391,21 @@ test('re-entering from painting mode restores UI without entry lag, aligns top b
   await page.locator('#painting-toggle').click();
   const paintingRight = await page.locator('#map-actions').evaluate(el => el.getBoundingClientRect().right);
   expect(Math.abs(soundRight - paintingRight)).toBeLessThanOrEqual(4);
-  await page.keyboard.press('Escape');
-  // Old re-entry replayed #dock (1.25s+1.1s) and #sound (1.6s+1.1s); all must settle well under 1s.
-  for (const selector of ['#dock', '#sound', '#title', '#poem']) {
-    await expect(page.locator(selector)).toBeVisible();
-    await expect.poll(
-      () => page.locator(selector).evaluate(el => Number(getComputedStyle(el).opacity)),
-      { timeout: 950 }
-    ).toBeGreaterThan(.95);
-  }
+  // Old re-entry replayed #dock (1.25s+1.1s) and #sound (1.6s+1.1s); all four must settle well under 500ms.
+  const elapsed = await page.evaluate(async () => {
+    const t0 = performance.now();
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    while (performance.now() - t0 < 900) {
+      const settled = ['#dock', '#sound', '#title', '#poem'].every(s => {
+        const el = document.querySelector(s);
+        return el && !el.hidden && Number(getComputedStyle(el).opacity) > .95;
+      });
+      if (settled) return performance.now() - t0;
+      await new Promise(r => requestAnimationFrame(r));
+    }
+    return Infinity;
+  });
+  expect(elapsed).toBeLessThan(500);
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 1180, height: 760 });
   const row = await page.evaluate(() => ({

@@ -79,6 +79,8 @@
       setMenu(false);
       paintingButton.textContent = enabled ? exitLabel : '观画';
       paintingButton.toggleAttribute('data-painting', enabled);
+      document.getElementById('tip').style.opacity = '0';
+      document.getElementById('stage').classList.remove('hot');
       paintingExtras.forEach(el => { el.hidden = enabled; });
       if (!enabled) document.getElementById('walk-hint').hidden = true;
       // 手机端退出后按钮回到收起的菜单里，焦点交给「⋯」；桌面退出街巷交还「游街巷」。
