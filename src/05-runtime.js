@@ -159,12 +159,11 @@
   const bridgeBounds = [...bridgeSlices.values()];
   viewBounds.core = [viewBounds.tower, viewBounds.qc, viewBounds.tv, ...bridgeBounds];
   const isFramed = key => layout.compact || (W < H && key === 'home') || (key !== 'home' && key !== 'lake');
-  // 以较低的俯角纳入江天地平线；建筑景点用窄视角，接近界画平行透视。
-  const WIDE_VIEWS = new Set(['home', 'core']);
+  // 两江和黄鹤楼共用镜头（从江面手动回到西园时同一机位仍指向同一座建筑）；其余建筑景点用窄视角接近界画平行透视。
+  const WIDE_VIEWS = new Set(['home', 'core', 'tower']);
   function mapFov(key) {
     if (!walkSelect.hidden) return W / H < .9 ? 52 : 38;
     if (WIDE_VIEWS.has(key)) return W < H ? 60 : 50;
-    if (key === 'tower') return W < H ? 50 : 40;
     if (key === 'lake' || (activeView === key && bridgeCloseView !== 'whole')) return W / H < .9 ? 52 : 38;
     return W / H < .9 ? 36 : 26;
   }
@@ -986,7 +985,7 @@
     const { detailSize, detailDepth } = node.userData;
     if (detailSize || detailDepth) registerProjectedDetail(node);
     if (!node.isInstancedMesh) continue;
-    const key = node.userData.vegetation?.variant || node.userData.cityVariant;
+    const key = node.userData.vegetation?.variant || node.userData.cityVariant || node.userData.massingVariant;
     if (!key) continue;
     if (!instanceGroups.has(key)) instanceGroups.set(key, { meshes: [], bounds: new THREE.Box3() });
     const group = instanceGroups.get(key);
@@ -1053,7 +1052,7 @@
     const clip = clipMatrix.elements;
     const pixelsPerUnit = rasterHeight * camera.projectionMatrix.elements[5];
     // Drop leaf and branch subdivisions before switching to the distant silhouette.
-    const fullTreeScale = pixelsPerUnit / 68, midTreeScale = pixelsPerUnit / 20;
+    const fullTreeScale = pixelsPerUnit / 68, midTreeScale = pixelsPerUnit / 24;
     const viewDepth = p => clip[3]*p.x + clip[7]*p.y + clip[11]*p.z + clip[15];
     for (const { node, sphere, detailSize, detailDepth } of projectedDetails) {
       const depth = viewDepth(sphere.center) - sphere.radius;

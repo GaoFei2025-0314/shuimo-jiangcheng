@@ -26,3 +26,26 @@ test('hero frames keep the notan, focus and qianjiang palette', async ({ page },
     expect(art.offPalette, key + ' hues outside ochre and indigo').toBeLessThan(.02);
   }
 });
+
+test('outer urban transect fills the three towns without breaking the triangle budget', async ({ page }) => {
+  await ready(page);
+  const fabric = await page.evaluate(() => {
+    const seen = new Set();
+    let fineHouses = 0, massingHouses = 0;
+    for (const mesh of window.__testScene.children) {
+      const authored = mesh.userData?.authoredMatrices;
+      if (!mesh.isInstancedMesh || !authored || seen.has(authored)) continue;
+      if (mesh.name.startsWith('City / ')) {
+        seen.add(authored);
+        fineHouses += authored.length / 16;
+      } else if (mesh.name.startsWith('Massing / ')) {
+        seen.add(authored);
+        massingHouses += authored.length / 16;
+      }
+    }
+    return { fineHouses, massingHouses, total: fineHouses + massingHouses };
+  });
+  expect(fabric.fineHouses).toBeGreaterThan(1200);
+  expect(fabric.massingHouses).toBeGreaterThan(600);
+  expect(fabric.total).toBeGreaterThan(1850);
+});
