@@ -642,6 +642,78 @@
     }
     plantCultivatedCourts();
 
+    // 外围湖山洲滩与省博园林植栽：用独立随机种子补齐东湖全岸、磨山北半岛、沙湖/月湖与省博周边林带，
+    // 不改动既有街道与核心区任何一棵树的排布。
+    function plantOuterGroves() {
+      const rng = seeded(0x20261206);
+      const clearCore = (x, z) => Math.hypot(x, z) > 375 && !inGuard(cityGround.coreGuards, x, z, 14);
+      // 1. 省博与听涛园林：绕开前庭正门视线，在两侧与湖岸成丛植松、樟与垂柳。
+      if (AT.museum) {
+        for (let i = 0; i < 120; i++) {
+          const angle = rng() * Math.PI * 2, radius = 34 + rng() * 98;
+          const x = AT.museum.x + Math.cos(angle) * radius, z = AT.museum.z + Math.sin(angle) * radius;
+          // 留出东南正门前庭与行吟阁步道视线
+          if (x > AT.museum.x - 12 && x < AT.museum.x + 48 && z > AT.museum.z - 18 && z < AT.museum.z + 36) continue;
+          if (!clearCore(x, z)) continue;
+          const cluster = .5 + .5 * Math.sin(x * .07 + z * .05);
+          if (rng() > .35 + .55 * cluster) continue;
+          const species = rng() < .32 ? 'willow' : (rng() < .58 ? 'pine' : 'broadleaf');
+          const s = .58 + rng() * .42;
+          plant(species, x, z, s, s * (.85 + rng() * .35), rng);
+        }
+      }
+      // 2. 群湖断续柳岸（东湖外圈、沙湖、月湖等）：成组聚散，留出大片观水留白。
+      for (const [li, ring] of LAKES.entries()) {
+        let prev = null;
+        for (let i = 1; i < ring.length - 1; i += 3) {
+          const [x, z] = ring[i];
+          if (prev && Math.hypot(x - prev.x, z - prev.z) < 15) continue;
+          // 聚散节律：每隔一段留出开阔水岸
+          const rhythm = Math.sin(x * .031 + z * .027 + li * 1.7) + .5 * Math.cos(z * .063 - x * .019);
+          if (rhythm < .15 || rng() < .38) continue;
+          prev = { x, z };
+          const dx = ring[i + 1][0] - ring[i - 1][0], dz = ring[i + 1][1] - ring[i - 1][1];
+          const len = Math.hypot(dx, dz);
+          if (len < .01) continue;
+          for (const side of [-1, 1]) {
+            const off = side * (5.2 + rng() * 3.4);
+            const px = x + dz / len * off, pz = z - dx / len * off;
+            if (!clearCore(px, pz)) continue;
+            const species = rng() < .68 ? 'willow' : 'broadleaf';
+            const s = .64 + rng() * .34;
+            if (plant(species, px, pz, s, s * (.88 + rng() * .32), rng)) {
+              if (rng() < .45) {
+                const s2 = .48 + rng() * .26;
+                plant('broadleaf', px + dz / len * side * 3.8 + (rng() - .5) * 3, pz - dx / len * side * 3.8 + (rng() - .5) * 3, s2, s2 * .85, rng);
+              }
+              break;
+            }
+          }
+        }
+      }
+      // 3. 东湖落雁/吹笛半岛、省博至武大湖滨林廊与沙湖林斑：攒三聚五的疏林松樟群。
+      const woodlandZones = [
+        [488, -52, 52, 68, .36], [645, -365, 135, 105, .44], [855, -265, 145, 115, .48],
+        [935, -95, 135, 115, .48], [885, 65, 120, 95, .46], [565, 175, 95, 80, .34],
+        [240, -95, 75, 45, .28], [-395, -55, 80, 65, .28]
+      ];
+      for (const [cx, cz, rx, rz, pineShare] of woodlandZones) {
+        const count = Math.round(rx * rz * .0085);
+        for (let i = 0; i < count; i++) {
+          const u = (rng() * 2 - 1) * rx, v = (rng() * 2 - 1) * rz;
+          if ((u / rx) ** 2 + (v / rz) ** 2 > 1) continue;
+          const x = cx + u, z = cz + v;
+          if (!clearCore(x, z)) continue;
+          const grove = Math.sin(x * .052 + z * .041) + .6 * Math.cos(z * .089 - x * .033);
+          if (grove < .22 || rng() < .32) continue;
+          const species = rng() < pineShare ? 'pine' : (rng() < .12 ? 'cherry' : 'broadleaf');
+          const s = .68 + rng() * .48;
+          plant(species, x, z, s, s * (.86 + rng() * .38), rng);
+        }
+      }
+    }
+    plantOuterGroves();
+
     const paperTargets=[[-226,40],[-216.88,42.4],[-50.7,79.2],[-78.8,80.9],[-212,31]];
     const activePaperTrees=paperTargets.map(([x,z])=>V(x,z,0));
 

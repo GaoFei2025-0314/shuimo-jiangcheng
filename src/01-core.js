@@ -435,7 +435,33 @@
         #endif
       #endif
       #ifdef COURT_EARTH
-        col = mix(col, plainWash(uFog,vW.xz), surveyMargin(vW.xz));
+        float marginFade = surveyMargin(vW.xz);
+        col = mix(col, plainWash(uFog,vW.xz), marginFade);
+        // 郊野覆被：城外空地铺淡青灰陂塘与水墨田埂，消掉大块无交代的死白，近测绘边与入雾处收笔。
+        float countryVis = (1. - marginFade) * (1. - smoothstep(180., 920., vSpan));
+        if (countryVis > .001) {
+          vec2 cUv = (vW.xz - uContactRect.xy) / uContactRect.zw;
+          float inRect = step(0., cUv.x) * step(cUv.x, 1.) * step(0., cUv.y) * step(cUv.y, 1.);
+          float built = inRect * max(texture2D(uContact, cUv).r, smoothstep(.06, .34, texture2D(uTown, cUv).r));
+          float openLand = (1. - built) * countryVis;
+          if (openLand > .01) {
+            float marsh = smoothstep(.46, .74, fbm(vW.xz * .013 + vec2(2.1, 6.4)));
+            float soilPatch = smoothstep(.48, .76, fbm(vW.xz * .019 + vec2(8.3, 1.9)));
+            col = mix(col, mix(uFog, vec3(.63, .69, .67), .36), openLand * marsh * .26);
+            col = mix(col, mix(uFog, vec3(.74, .71, .62), .34), openLand * soilPatch * (1. - marsh) * .22);
+            float fields = smoothstep(.46, .70, fbm(vW.xz * .011 + vec2(4.7, 9.2))) * smoothstep(340., 560., length(vW.xz));
+            if (fields > .01 && vSpan < 540.) {
+              vec2 warp = vec2(fbm(vW.xz * .012), fbm(vW.xz * .012 + vec2(5.3, 2.9))) * 2.3;
+              vec2 pGrid = vec2(dot(vW.xz, vec2(.036, .015)), dot(vW.xz, vec2(-.013, .046))) + warp;
+              vec2 aa = clamp(fwidth(pGrid), .008, .25);
+              float bundX = 1. - smoothstep(.010, .024 + aa.x, abs(fract(pGrid.x) - .5));
+              float bundY = 1. - smoothstep(.010, .024 + aa.y, abs(fract(pGrid.y) - .5));
+              float dry = smoothstep(.38, .76, vnoise(vW.xz * .22));
+              float bund = max(bundX, bundY * .65) * dry * fields * smoothstep(90., 180., vSpan) * (1. - smoothstep(260., 540., vSpan));
+              col = mix(col, vec3(.46, .50, .48), openLand * bund * .12);
+            }
+          }
+        }
         float toLane=min(length(vW.xz-vec2(-215.,39.)),length(vW.xz-vec2(-65.,81.)));
         float earthMix=(1.-smoothstep(39.,68.,toLane))*(1.-smoothstep(100.,170.,vD));
         if(earthMix>.001){

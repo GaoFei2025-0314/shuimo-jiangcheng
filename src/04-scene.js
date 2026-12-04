@@ -3676,6 +3676,250 @@
     buildHanyangBridgeCourts(lots);
     buildHanyangTeaStreetApartments(lots);
     buildWuchangStreetEaves(lots);
+
+    // 三镇外围图底补齐：在不扰动既有街区与步行保护圈随机序列的前提下，
+    // 沿高可见空洞铺开次级街廊、双侧带状坊巷与 14 三角形极简坡顶体块。
+    function buildOuterFabric() {
+      let seed = 0x20261205;
+      const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+      const keepClear = [
+        [AT.museum, 46], [AT.xingyin, 36], [AT.chutian, 42], [AT.wuda, 36], [AT.hongshan, 32],
+        [AT.tower, 50], [AT.honglou, 36], [AT.qc, 32], [AT.tv, 34], [AT.customs, 30],
+        [AT.watertower, 28], [AT.guiyuan, 38], [AT.qintai, 34]
+      ];
+      const clearOfSites = (x, z, extra = 0) =>
+        coreAreaAt(x, z) === null &&
+        !inGuard(cityGround.coreGuards, x, z, 14) &&
+        keepClear.every(([at, r]) => !at || Math.hypot(x - at.x, z - at.z) > r + extra);
+
+      // 1. 外围骨架街廊：串联武昌南片、沙湖—水果湖—省博走廊、青山北岸、汉口两翼与汉阳南岸。
+      const rawCorridors = [
+        ['水果湖至八一路', 2.6, [[156,-258],[215,-222],[278,-186],[342,-154],[396,-126],[428,-88],[436,-36],[438,24]]],
+        ['东湖西岸南路', 2.2, [[444,-196],[446,-152],[448,-106],[452,-60],[454,-12],[454,36]]],
+        ['沙湖南岸支街', 2.0, [[92,-132],[146,-116],[208,-108],[268,-112],[322,-132]]],
+        ['中山路南延至白沙洲', 3.0, [[2,138],[18,186],[36,240],[54,298],[72,358],[88,418]]],
+        ['雄楚大道走廊', 3.1, [[26,196],[94,212],[168,228],[246,242],[326,256],[406,268],[482,278]]],
+        ['丁字桥纵街', 2.2, [[148,82],[154,148],[164,224],[174,302],[182,374]]],
+        ['晒湖至南湖纵街', 2.2, [[288,154],[296,216],[304,284],[312,352]]],
+        ['珞狮南延支路', 2.1, [[402,190],[412,248],[422,308],[432,362]]],
+        ['武昌临江北延', 2.5, [[84,-162],[128,-226],[176,-292],[226,-358]]],
+        ['汉口解放大道西延', 2.8, [[-258,-296],[-324,-254],[-392,-210],[-458,-168]]],
+        ['汉口二七沿江北延', 2.5, [[22,-344],[72,-402],[124,-460],[174,-512]]],
+        ['汉阳鹦鹉大道南延', 2.7, [[-244,116],[-268,176],[-294,240],[-320,302]]],
+        ['汉阳琴台西延', 2.3, [[-364,-20],[-422,-10],[-482,6],[-536,24]]]
+      ];
+
+      lotSource = 'corridor';
+      const corridorLines = [];
+      for (const [name, width, pts] of rawCorridors) {
+        // 按陆地与平坡裁成合法连续段，避免跨湖或爬山。
+        const dense = [];
+        for (let i = 1; i < pts.length; i++) {
+          const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
+          const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 18));
+          for (let k = i === 1 ? 0 : 1; k <= steps; k++) {
+            dense.push({ x: ax + (bx - ax) * k / steps, z: az + (bz - az) * k / steps });
+          }
+        }
+        let run = [];
+        const flush = () => {
+          if (run.length >= 4) {
+            districtRoute({ group: '三镇外围街廊', name, points: run, width, plain: true, planted: true });
+            corridorLines.push({ points: run, width });
+          }
+          run = [];
+        };
+        for (const p of dense) {
+          if (onLand(p.x, p.z) && offBridge(p.x, p.z, true) && terrainTop(p.x, p.z) <= LAND_Y + .45 && clearOfSites(p.x, p.z, -8)) {
+            run.push(p);
+          } else flush();
+        }
+        flush();
+      }
+
+      const nearLandmark = (x, z) =>
+        [AT.museum, AT.wuda, AT.hongshan].some(at => at && Math.hypot(x - at.x, z - at.z) < 95);
+
+      const massingMatrices = [];
+      function placeMassing(x, z, yaw, scale, hScale) {
+        if (!clearOfSites(x, z) || !lotClear(x, z, yaw, scale)) return false;
+        dummy.position.set(x, LAND_Y - .10, z);
+        dummy.rotation.set(0, yaw, 0);
+        dummy.scale.set(scale, hScale, scale);
+        dummy.updateMatrix();
+        const matrix = dummy.matrix.clone();
+        massingMatrices.push(matrix);
+        const cx = Math.floor(x / cellSize), cz = Math.floor(z / cellSize), key = cx + ',' + cz;
+        if (!cells.has(key)) cells.set(key, []);
+        cells.get(key).push({ x, z, c: Math.cos(yaw), s: Math.sin(yaw), scale, matrix, kind: 'massing', variant: 0, source: 'massing' });
+        groundContacts.push({ x, z, rx: 4.85 * scale, rz: 3.55 * scale, c: Math.cos(yaw), s: Math.sin(yaw), tree: false });
+        return true;
+      }
+
+      // 沿新走廊与既有稀疏内陆干道做双侧带状生长：近地标处放精细街屋，其余放 14 面极简坡顶体块以守住面数预算。
+      const existingRibbons = ['north', 'northEdge', 'south', 'campus'].map(k => ({
+        points: INLAND_ROADS[k].map(([x, z]) => ({ x, z })), width: 3.1
+      }));
+      for (const { points: line, width } of [...corridorLines, ...existingRibbons]) {
+        let passed = 0, next = 9 + rng() * 6, station = 0;
+        for (let j = 1; j < line.length; j++) {
+          const a = line[j - 1], b = line[j], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
+          if (len < .01) continue;
+          while (next < passed + len - 2) {
+            const t = Math.max(0, (next - passed) / len), nx = -dz / len, nz = dx / len;
+            const x = a.x + t * dx, z = a.z + t * dz;
+            for (const side of [-1, 1]) {
+              if (rng() < .26) continue;
+              const setback = side * (width * .5 + 5.6 + rng() * 2.4);
+              const px = x + nx * setback, pz = z + nz * setback;
+              if (!clearOfSites(px, pz)) continue;
+              const fineHere = nearLandmark(px, pz) && rng() < .55;
+              const kind = rng() < .72 ? 'lane' : 'arcade';
+              const scale = .64 + rng() * .22;
+              const hScale = .58 + rng() * .24;
+              const yaw = Math.atan2(-nx * side, -nz * side);
+              const built = fineHere
+                ? buildLot(kind, { x: px, z: pz }, yaw, scale, hScale)
+                : placeMassing(px, pz, yaw, scale, hScale);
+              if (built && rng() < .40) {
+                const rx = px + nx * side * (8.4 + rng() * 2.2) + (dx / len) * (rng() - .5) * 3.5;
+                const rz = pz + nz * side * (8.4 + rng() * 2.2) + (dz / len) * (rng() - .5) * 3.5;
+                if (clearOfSites(rx, rz)) placeMassing(rx, rz, yaw, scale * .92, .54 + rng() * .20);
+              }
+            }
+            if (station % 4 === 0) {
+              const ts = (station % 8 === 0 ? 1 : -1) * (width * .5 + 2.8 + rng() * .9);
+              const tx = x + nx * ts, tz = z + nz * ts;
+              if (Math.hypot(tx, tz) > 350 && clearOfSites(tx, tz, -6)) cityGround.verges.push({ x: tx, z: tz });
+            }
+            station++;
+            next += 12 + rng() * 6.5 + (station % 5 === 0 ? 9 : 0);
+          }
+          passed += len;
+        }
+      }
+
+      // 2. 极简坡顶连排体块（Massing：8 三角形墙体 + 6 三角形悬山坡顶 = 14 三角形/栋）。
+      // 共享 cityWall / cityRoof 材质，自动走 ARCHITECTURE_WASH 团块淡墨与地面接触烘焙。
+      function makeMassingGeometries() {
+        const hw = 4.85, hd = 3.55, eaveY = 3.05, ridgeY = 4.38, ow = 5.32, od = 3.98;
+        const addQuad = (pos, nor, sky, a, b, c, d, sA, sB, sC, sD) => {
+          const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2];
+          const vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+          let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+          const nl = Math.hypot(nx, ny, nz) || 1; nx /= nl; ny /= nl; nz /= nl;
+          for (const [p, sv] of [[a, sA], [b, sB], [c, sC], [a, sA], [c, sC], [d, sD]]) {
+            pos.push(p[0], p[1], p[2]); nor.push(nx, ny, nz); sky.push(sv);
+          }
+        };
+        const wPos = [], wNor = [], wSky = [];
+        // 前后纵墙与山墙（山墙尖顶收进屋脊）
+        addQuad(wPos, wNor, wSky, [-hw, 0, hd], [hw, 0, hd], [hw, eaveY, hd], [-hw, eaveY, hd], .74, .74, .92, .92);
+        addQuad(wPos, wNor, wSky, [hw, 0, -hd], [-hw, 0, -hd], [-hw, eaveY, -hd], [hw, eaveY, -hd], .74, .74, .92, .92);
+        addQuad(wPos, wNor, wSky, [hw, 0, hd], [hw, 0, -hd], [hw, eaveY, -hd], [hw, eaveY, hd], .76, .76, .92, .92);
+        addQuad(wPos, wNor, wSky, [-hw, 0, -hd], [-hw, 0, hd], [-hw, eaveY, hd], [-hw, eaveY, -hd], .76, .76, .92, .92);
+        const rPos = [], rNor = [], rSky = [];
+        addQuad(rPos, rNor, rSky, [-ow, eaveY - .08, od], [ow, eaveY - .08, od], [ow, ridgeY, 0], [-ow, ridgeY, 0], .95, .95, 1, 1);
+        addQuad(rPos, rNor, rSky, [ow, eaveY - .08, -od], [-ow, eaveY - .08, -od], [-ow, ridgeY, 0], [ow, ridgeY, 0], .95, .95, 1, 1);
+
+        const build = (pos, nor, sky) => {
+          const g = new THREE.BufferGeometry();
+          g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+          g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+          g.setAttribute('skyVisibility', new THREE.Float32BufferAttribute(sky, 1));
+          return g;
+        };
+        return { wallGeo: build(wPos, wNor, wSky), roofGeo: build(rPos, rNor, rSky), hw, hd };
+      }
+
+      // 按城乡断面补齐各空洞片区（内圈混入精细里分屋，外圈与村落用极简坡顶体块）。
+      const patches = [
+        // 武昌南片（鹦鹉洲南江岸—白沙洲—丁字桥—晒湖—南湖北岸）
+        { x: -12, z: 245, rx: 68,  rz: 95,  deg: 22,  step: 24, fine: .28 },
+        { x: 62,  z: 215, rx: 95,  rz: 85,  deg: -12, step: 24, fine: .28 },
+        { x: 185, z: 225, rx: 115, rz: 95,  deg: -8,  step: 25, fine: .22 },
+        { x: 315, z: 245, rx: 115, rz: 95,  deg: -6,  step: 26, fine: .18 },
+        { x: 435, z: 265, rx: 95,  rz: 80,  deg: 8,   step: 27, fine: .14 },
+        { x: 120, z: 345, rx: 110, rz: 75,  deg: -10, step: 28, fine: .08 },
+        { x: 275, z: 355, rx: 110, rz: 70,  deg: -4,  step: 29, fine: .06 },
+        // 沙湖周边、水果湖与省博西侧衬景
+        { x: 185, z: -155, rx: 95, rz: 75,  deg: 18,  step: 25, fine: .26 },
+        { x: 315, z: -165, rx: 95, rz: 80,  deg: 14,  step: 25, fine: .28 },
+        { x: 412, z: -135, rx: 72, rz: 78,  deg: 6,   step: 24, fine: .34 },
+        { x: 385, z: -35,  rx: 82, rz: 72,  deg: -10, step: 26, fine: .22 },
+        { x: 265, z: -45,  rx: 85, rz: 68,  deg: -14, step: 26, fine: .20 },
+        // 武昌北岸（徐家棚—青山过渡带）
+        { x: 155, z: -265, rx: 95, rz: 85,  deg: 32,  step: 26, fine: .20 },
+        { x: 245, z: -355, rx: 95, rz: 80,  deg: 28,  step: 28, fine: .12 },
+        { x: 435, z: -385, rx: 105, rz: 85, deg: 22,  step: 32, fine: .08, village: true },
+        // 东湖北岸、落雁/吹笛半岛与磨山外侧散居村舍（疏朗水乡聚落）
+        { x: 645, z: -365, rx: 120, rz: 95, deg: 18,  step: 38, fine: .06, village: true },
+        { x: 855, z: -265, rx: 135, rz: 105, deg: -14, step: 38, fine: .06, village: true },
+        { x: 935, z: -95,  rx: 125, rz: 105, deg: 12,  step: 38, fine: .06, village: true },
+        { x: 885, z: 65,   rx: 110, rz: 85,  deg: -10, step: 40, fine: 0,   village: true },
+        { x: 585, z: 185,  rx: 80,  rz: 65,  deg: 16,  step: 36, fine: .10, village: true },
+        // 汉口西翼（硚口—汉西）与二七北翼
+        { x: -355, z: -235, rx: 110, rz: 90, deg: 28, step: 26, fine: .22 },
+        { x: -455, z: -165, rx: 90,  rz: 75, deg: 20, step: 28, fine: .12 },
+        { x: 85,   z: -415, rx: 95,  rz: 85, deg: 34, step: 27, fine: .18 },
+        // 汉阳南岸（洲头—四新）、琴台东北与月湖西侧（十里铺）
+        { x: -175, z: -55, rx: 48,  rz: 32, deg: -8,  step: 22, fine: .35 },
+        { x: -295, z: 205, rx: 95,  rz: 95, deg: 12,  step: 26, fine: .22 },
+        { x: -355, z: 305, rx: 90,  rz: 75, deg: 16,  step: 29, fine: .10 },
+        { x: -435, z: 15,  rx: 95,  rz: 90, deg: 6,   step: 27, fine: .18 }
+      ];
+
+      lotSource = 'transect';
+      for (const { x: cx, z: cz, rx, rz, deg, step, fine, village } of patches) {
+        const baseYaw = deg * Math.PI / 180, cb = Math.cos(baseYaw), sb = Math.sin(baseYaw);
+        const cols = Math.ceil(2 * rx / step), rows = Math.ceil(2 * rz / (step * .84));
+        for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
+          const u = (col + .5 - cols / 2) * step, v = (r + .5 - rows / 2) * step * .84;
+          const norm = (u / rx) ** 2 + (v / rz) ** 2;
+          // 正弦呼吸带留出街坊间的疏林与空白，避免死板棋盘
+          const wave = .58 + .26 * Math.sin(u * .043 + v * .031) + .20 * Math.cos(v * .057 - u * .027);
+          if (norm > wave || rng() < (village ? .52 : .18) + norm * .32) continue;
+          const bx = cx + cb * (u + Math.sin(v * .11) * 4.5) + sb * (v + Math.cos(u * .09) * 3.8);
+          const bz = cz - sb * (u + Math.sin(v * .11) * 4.5) + cb * (v + Math.cos(u * .09) * 3.8);
+          if (!clearOfSites(bx, bz)) continue;
+          const yaw = baseYaw + (village ? (rng() - .5) * .45 : 0);
+          const c = Math.cos(yaw), s = Math.sin(yaw);
+          const pairs = village ? [[-1, 0], [1, 0]] : [[-1, -1], [1, -1], [-1, 1], [1, 1]];
+          let builtBlock = 0;
+          for (const [li, si] of pairs) {
+            if (rng() < (village ? .28 : .16)) continue;
+            const lx = bx + c * (li * 6.2) + s * (si * 5.2 + (village ? (rng() - .5) * 3 : 0));
+            const lz = bz - s * (li * 6.2) + c * (si * 5.2 + (village ? (rng() - .5) * 3 : 0));
+            const scale = (village ? .56 : .68) + rng() * .22;
+            const hScale = (village ? .52 : .66 + rng() * .26) * (1 - norm * .18);
+            const lotYaw = yaw + (si > 0 ? Math.PI : 0);
+            const useFine = nearLandmark(lx, lz) && rng() < fine * (1 - norm * .5);
+            const ok = useFine
+              ? buildLot(rng() < .75 ? 'lane' : 'arcade', { x: lx, z: lz }, lotYaw, scale, hScale)
+              : placeMassing(lx, lz, lotYaw, scale, hScale);
+            if (ok) builtBlock++;
+          }
+          if (builtBlock >= 1 && rng() < (village ? .45 : .10)) {
+            const tx = bx + (rng() - .5) * 9, tz = bz + (rng() - .5) * 9;
+            if (Math.hypot(tx, tz) > 350 && clearOfSites(tx, tz, -6)) cityGround.verges.push({ x: tx, z: tz });
+          }
+        }
+      }
+
+      if (massingMatrices.length) {
+        const { wallGeo, roofGeo } = makeMassingGeometries();
+        const wallMesh = new THREE.InstancedMesh(wallGeo, architectureMaterials.cityWall, massingMatrices.length);
+        const roofMesh = new THREE.InstancedMesh(roofGeo, architectureMaterials.cityRoof, massingMatrices.length);
+        wallMesh.name = 'Massing / wall';
+        roofMesh.name = 'Massing / roof';
+        wallMesh.userData.massingVariant = roofMesh.userData.massingVariant = 'massing_0';
+        massingMatrices.forEach((m, i) => { wallMesh.setMatrixAt(i, m); roofMesh.setMatrixAt(i, m); });
+        wallMesh.instanceMatrix.needsUpdate = roofMesh.instanceMatrix.needsUpdate = true;
+        scene.add(wallMesh, roofMesh);
+        app.cleanups.push(() => { wallGeo.dispose(); roofGeo.dispose(); });
+      }
+    }
+    buildOuterFabric();
     const streets = streetsMesh.mesh(inkMat(.42, false, ['#b3a895', '#dfd8c7']), false);
     streets.name = 'City streets';
     scene.add(streets);
