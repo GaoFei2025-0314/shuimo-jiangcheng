@@ -130,7 +130,7 @@
   })();
   const groundContacts = [];
   const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null }, uMassing: { value: 1 } };
-  const camU = { uCam: { value: new THREE.Vector3() } };        // 逐帧同步镜头位置
+  const camU = { uCam: { value: new THREE.Vector3() }, uFovRatio: { value: 1 } }; // 逐帧同步镜头位置与视角比
   const streetLight = { value: 0 };
   const sharedInk = { uStreetLight: streetLight, uInk: { value: new THREE.Color('#29332f') }, uPaper: { value: PAPER }, uLight: { value: new THREE.Vector3(-.45, .85, .5) } };
 
@@ -320,7 +320,7 @@
       }
     #endif
     uniform vec3 uFog, uInk, uPaper, uLight, uCam;
-    uniform float uStreetLight;
+    uniform float uStreetLight, uFovRatio;
     uniform float uNear, uFar, uTone, uRim, uCun, uFoot; uniform vec2 uFade;
     #ifdef CITY_DETAIL
       varying vec3 vCityPosition;
@@ -336,6 +336,7 @@
     varying vec3 vN; varying vec3 vW; varying float vD; varying vec3 vC;
     void main(){
       float near = 1.0;
+      float vSpan = vD * uFovRatio;
       if(uFade.y > .5){                                   // 镜头穿过时，屋舍化入宣纸
         near = smoothstep(uFade.x, uFade.y, distance(vW, uCam));
         // A one-pixel screen door keeps close roof tiles from dissolving in large blocks.
@@ -360,7 +361,7 @@
         vec2 downhill = n.xz / max(grade, .02);
         float steep = smoothstep(.12,.72,grade);
         float rise = smoothstep(3.,13.,vW.y);
-        float nearHill = 1.-smoothstep(145.,540.,vD);
+        float nearHill = 1.-smoothstep(145.,540.,vSpan);
         float wash = fbm(p*.053);
         float body = smoothstep(.27,.69,wash);
         tone -= steep*(.055+.15*body)*(.48+.52*rise);
@@ -381,7 +382,7 @@
         }
         // From the overview heights a hill reads by its mass: the body above the foot takes a
         // broad wash, deeper on the steep flanks, so 龟蛇二山 hold against the pale city.
-        float farHill = smoothstep(120.,480.,vD);
+        float farHill = smoothstep(120.,480.,vSpan);
         float mass = smoothstep(3.5,15.,vW.y);
         tone -= farHill*mass*(.15+.17*steep+.07*body);
         tone = clamp(tone+(fbm(p*.027)-.5)*.15,0.,1.);
@@ -453,13 +454,13 @@
       #ifdef GROUND_CONTACT
         vec2 uv = (vW.xz-uContactRect.xy)/uContactRect.zw;
         float field = texture2D(uContact,uv).r;
-        float nearContact = 1.-smoothstep(220.,720.,vD);
+        float nearContact = 1.-smoothstep(220.,720.,vSpan);
         float foot = field * nearContact * smoothstep(.08,.32,n.y) * (1.-.6*uMassing);
         col = mix(col,mix(vec3(.46,.43,.36),vec3(.26,.34,.275),uCun),foot);
         #ifdef COURT_EARTH
           // From the overview the built-up towns lie as one pale ink wash over the paper.
           // A deep mip of the same footprint field blurs each house into its town.
-          float townView = smoothstep(260.,720.,vD);
+          float townView = smoothstep(260.,720.,vSpan);
           if (townView > .001) {
             // Outside the surveyed rectangle the clamped edge texels would smear into long bands.
             float inField = step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
@@ -475,7 +476,7 @@
           float grade = length(n.xz);
           float steep = smoothstep(.08, .58, grade);
           float rise = smoothstep(2.0, 10., vW.y);
-          float cunVis = 1. - smoothstep(380., 980., vD);
+          float cunVis = 1. - smoothstep(380., 980., vSpan);
           if (cunVis > .001) {
             vec2 warp = vec2(fbm(vW.xz * .045), fbm(vW.xz * .045 + vec2(9.3, 4.1))) - .5;
             float wx = abs(n.x), wz = abs(n.z);
@@ -707,7 +708,7 @@
           // Middle distance: houses are washed, not modelled. Ink pools at the wall foot with a
           // ragged tide line, dry strokes run down walls and roof slopes, sunlit walls keep
           // flecks of bare paper, and each small quarter carries its own depth of ink.
-          float cityMid = (1. - smoothstep(240., 430., vD)) * (1. - focusWash);
+          float cityMid = (1. - smoothstep(240., 430., vSpan)) * (1. - focusWash);
           if (cityMid > .001) {
             vec3 midNormal = normalize(vCityNormal);
             float midUp = 1. - smoothstep(.18, .65, abs(midNormal.y));
@@ -737,7 +738,7 @@
           float brightness = dot(col, luminance);
           vec3 neutralPaper = mix(uFog, vec3(dot(uFog, luminance)), .72);
           vec3 wash = mix(vec3(brightness), neutralPaper, .55);
-          float distanceWash = uCityWash * smoothstep(86., 425., vD);
+          float distanceWash = uCityWash * smoothstep(86., 425., vSpan);
           #ifdef CITY_TILE
             float backdropWash = focusWash * .74;
           #else
@@ -749,7 +750,7 @@
           // Far quarters are painted rather than modelled: a dab of roof ink over walls
           // that sink into the paper, feet lost in mist, and drifting cloud bands that
           // leave whole blocks unpainted so the three towns read as clusters, not a grid.
-          float farCity = smoothstep(260., 680., vD);
+          float farCity = smoothstep(260., 680., vSpan);
           if (farCity > .001) {
             float blot = fbm(vW.xz * .05 + vec2(vW.y * .2));
             float roofFace = smoothstep(.35, .75, n.y);

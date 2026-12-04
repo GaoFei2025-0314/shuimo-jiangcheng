@@ -159,13 +159,14 @@
   const bridgeBounds = [...bridgeSlices.values()];
   viewBounds.core = [viewBounds.tower, viewBounds.qc, viewBounds.tv, ...bridgeBounds];
   const isFramed = key => layout.compact || (W < H && key === 'home') || (key !== 'home' && key !== 'lake');
-  // 以较低的俯角纳入江天地平线，控制近桥的透视变形。
+  // 以较低的俯角纳入江天地平线；建筑景点用窄视角，接近界画平行透视。
+  const WIDE_VIEWS = new Set(['home', 'core']);
   function mapFov(key) {
-    // 两江和黄鹤楼共用镜头，从江面手动回到西园时，同一机位仍指向同一座建筑。
-    if (walkSelect.hidden && (key === 'home' || key === 'core' || key === 'tower')) {
-      return W < H ? 60 : 50;
-    }
-    return W / H < .9 ? 52 : 38;
+    if (!walkSelect.hidden) return W / H < .9 ? 52 : 38;
+    if (WIDE_VIEWS.has(key)) return W < H ? 60 : 50;
+    if (key === 'tower') return W < H ? 50 : 40;
+    if (key === 'lake' || (activeView === key && bridgeCloseView !== 'whole')) return W / H < .9 ? 52 : 38;
+    return W / H < .9 ? 36 : 26;
   }
   function viewFor(key) {
     const close = activeView === key && (bridgeCloseView === 'name' ? bridgeInscriptions[key]
@@ -1145,7 +1146,7 @@
       defines:depthReady ? {CONTOUR:1} : {},
       uniforms:{drawing:{value:null},depthMap:{value:null},pixel:{value:new THREE.Vector2()},
         leafMask:{value:null},leafLineRange:{value:leafLineRange},
-        strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},spread:{value:.001},clip:{value:new THREE.Vector2(1,9000)},
+        strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},spread:{value:.001},fovRatio:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
         uProjectionInverse:{value:camera.projectionMatrixInverse},uCameraWorld:{value:camera.matrixWorld},
         ...cityFocus},
@@ -1163,7 +1164,7 @@
             worldRay=(uCameraWorld*vec4(ray/-ray.z,0.)).xyz;
           #endif
         }`,
-      fragmentShader:`uniform sampler2D drawing,depthMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth,spread;
+      fragmentShader:`uniform sampler2D drawing,depthMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth,spread,fovRatio;
         uniform vec3 paper,ink;varying vec2 where;
         float lightness(vec3 color){return dot(color,vec3(.26,.59,.15));}
         float paperValue(vec2 uv){
@@ -1332,13 +1333,14 @@
           #endif
           #ifdef CONTOUR
             float here=nearness(where);
-            if(here>1./min(mist.y*.86,720.)){
+            float contourLimit=min(mist.y*.86,720./max(fovRatio,.35));
+            if(here>1./contourLimit){
               float depth=1./here;
               float focusWash=0.;
               if(uFocusStrength>0.) focusWash=focusWashAt(uCameraWorld[3].xz+worldRay.xz*depth);
               // Past a few hundred units a house is only a few pixels wide; outlining it there
               // turns the far shore to grit, so the contour gives way to the wash.
-              float fade=(1.-smoothstep(mist.x,mist.y*.86,depth))*(1.-smoothstep(300.,720.,depth));
+              float fade=(1.-smoothstep(mist.x,mist.y*.86,depth))*(1.-smoothstep(300.,720.,depth*fovRatio));
               float w=lineWidth*(.85+.85*paperGrain(28.,vec2(7.)))*mix(1.,.78,focusWash);
               vec2 dx=x*w, dy=y*w;
               float bendX=here*2.-nearness(where+dx)-nearness(where-dx);
@@ -1507,6 +1509,7 @@
       u.pixel.value.set(1/target.width,1/target.height);
       // World size of one print pixel per unit of view depth, for the surface-anchored grain.
       u.spread.value=2*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)/target.height;
+      u.fovRatio.value=camU.uFovRatio.value;
       u.strength.value=street;
       u.aerial.value=aerial;
       // About 1.35 CSS pixels of line regardless of device pixel ratio or render scale.
@@ -1763,9 +1766,15 @@
     camU.uCam.value.copy(camera.position);
 
     const dist = camera.position.distanceTo(controls.target);
-    updateShoreView(dist);
+    const streetFov=THREE.MathUtils.lerp(lens.fov,camera.aspect<.9?66:51,streetView*(1.-THREE.MathUtils.smoothstep(dist,32,67)));
+    // 等效取景跨度：窄视角镜头离景更远，但画面覆盖的地块大小不变，雾带、画心和细部都按此解耦。
+    const refFov = W / H < .9 ? 52 : 38;
+    const fovRatio = Math.min(1, Math.tan(THREE.MathUtils.degToRad(streetFov / 2)) / Math.tan(THREE.MathUtils.degToRad(refFov / 2)));
+    camU.uFovRatio.value = fovRatio;
+    const eqDist = dist * fovRatio;
+    updateShoreView(eqDist);
     // Close views give the poem column back to the painting; hover still brings it forward.
-    const poemNear = dist < (document.body.hasAttribute('data-poem-near') ? 175 : 160);
+    const poemNear = eqDist < (document.body.hasAttribute('data-poem-near') ? 175 : 160);
     if (poemNear !== document.body.hasAttribute('data-poem-near')) document.body.toggleAttribute('data-poem-near', poemNear);
     if (bridgeCloseView === 'craft' && cameraMode === 'manual' && dist > 50) {
       applyBridgeClose(activeView, 'whole');
@@ -1773,19 +1782,19 @@
     // A high aerial view needs enough depth precision to separate the water and low banks.
     // Limit the near plane by both height and viewing distance when descending or zooming in.
     const clipNear = THREE.MathUtils.clamp(.01 * Math.min(camera.position.y - floorY, dist), .5, 12);
-    const streetFov=THREE.MathUtils.lerp(lens.fov,camera.aspect<.9?66:51,streetView*(1.-THREE.MathUtils.smoothstep(dist,32,67)));
     // The ridge is close behind the Red Chamber. Keep the brick facade clear and wash the farther slope.
     const atRedChamber = 1 - THREE.MathUtils.smoothstep(Math.hypot(
       controls.target.x-honglou.position.x, controls.target.z-honglou.position.z), 10, 32);
-    const courtyard = atRedChamber * (1-THREE.MathUtils.smoothstep(dist, 120, 220));
-    // 全城总览把雾推后一程：对岸汉口和远处的江面仍有墨色，三镇才分得出前后。
-    const cityNear = Math.max(55, dist * (activeView === 'home' && cameraMode === 'preset' ? .8 : .45));
-    const near = THREE.MathUtils.lerp(cityNear, dist * .88, courtyard);
+    const courtyard = atRedChamber * (1-THREE.MathUtils.smoothstep(eqDist, 120, 220));
+    // 全城总览把雾推后一程；窄视角景点以画心平面为锚，雾带厚度按等效跨度给足。
+    const fogLead = activeView === 'home' && cameraMode === 'preset' ? .2 : .55;
+    const cityNear = Math.max(55, dist - eqDist * fogLead);
+    const near = THREE.MathUtils.lerp(cityNear, Math.max(55, dist - eqDist * .12), courtyard);
     fogU.uNear.value = THREE.MathUtils.lerp(near,22,streetView);
-    fogU.uFar.value = THREE.MathUtils.lerp(cityNear + Math.max(420, dist * 2.3), dist + 77, courtyard);
+    fogU.uFar.value = THREE.MathUtils.lerp(cityNear + Math.max(420, eqDist * 2.3), dist + 77, courtyard);
     fogU.uFar.value = THREE.MathUtils.lerp(fogU.uFar.value,293,streetView);
-    // 近岭比城区更远，保留其山腹墨色；进入街巷时仍随江岸一起入雾。
-    ridgeFogFar.value = THREE.MathUtils.lerp(Math.max(fogU.uFar.value, 3400), fogU.uFar.value, streetView);
+    // 近岭比城区更远，保留其山腹墨色；窄视角拉远机位时同步外推远雾端。
+    ridgeFogFar.value = THREE.MathUtils.lerp(Math.max(fogU.uFar.value, 3400 + dist * (1 - fovRatio)), fogU.uFar.value, streetView);
     scene.fog.near = fogU.uNear.value; scene.fog.far = fogU.uFar.value;
 
     // 平原随镜头铺至完整雾带。把测绘地块包在不透明区，最外圈才与纸色山脚渐融。
@@ -1806,12 +1815,13 @@
     controls.update();
     // Follow the target after OrbitControls has applied any damped pan.
     const focusDistance = camera.position.distanceTo(controls.target);
+    const eqFocus = focusDistance * fovRatio;
     // 只有全城是总览。两江与各景点都有画心：画心之外的街坊聚成团块、退向纸色，
     // 手动拉到很远时才恢复整城均匀的墨色。
     const broadPreset = activeView === 'home';
-    const overview = THREE.MathUtils.smoothstep(focusDistance, broadPreset ? 150 : 600, broadPreset ? 300 : 1000);
-    const focusInner = Math.max(18, focusDistance * .2) + overview * 600;
-    const focusOuter = focusInner + Math.max(50, focusDistance * .45);
+    const overview = THREE.MathUtils.smoothstep(eqFocus, broadPreset ? 150 : 600, broadPreset ? 300 : 1000);
+    const focusInner = Math.max(18, eqFocus * .2) + overview * 600;
+    const focusOuter = focusInner + Math.max(50, eqFocus * .45);
     cityFocus.uFocus.value.copy(controls.target);
     cityFocus.uFocusRange.value.set(focusInner, focusOuter);
     cityFocus.uFocusStrength.value = (walkSelect.hidden ? 1 - streetView : 0) * (1 - overview);
