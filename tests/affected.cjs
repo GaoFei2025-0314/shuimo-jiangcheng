@@ -5,15 +5,16 @@ const { execFileSync, spawnSync } = require('node:child_process');
 const path = require('node:path');
 
 const ALL = 'all';
-const SPECS = ['far-hills', 'interaction', 'landmark-grounds', 'layout', 'loading', 'model-budget',
+const SPECS = ['art-direction', 'far-hills', 'interaction', 'landmark-grounds', 'layout', 'loading', 'model-budget',
   'overlays', 'recovery', 'street-blocks', 'variety', 'visual-study'];
-const MODELS = ['visual-study', 'model-budget', 'landmark-grounds'];
+const MODELS = ['visual-study', 'model-budget', 'landmark-grounds', 'art-direction'];
 const STREETS = ['street-blocks', 'visual-study', 'model-budget'];
 const UI = ['interaction', 'layout', 'overlays', 'recovery'];
 
 // 自上而下匹配，命中第一条即止。
 const RULES = [
   [/^tests\/browser\/([a-z-]+)\.spec\.cjs$/, m => [m[1]]],
+  [/^tests\/browser\/art-metrics\.cjs$/, ['art-direction']],
   [/^(tests\/browser\/fixtures\.cjs|tests\/server\.cjs|playwright\.config\.cjs|build\.sh|package(-lock)?\.json)$/, ALL],
   [/^src\/(01-core\.js|03-terrain\.js|geodata\.gen\.js)$/, ALL],
   [/^tools\/geodata\//, ALL],
@@ -30,11 +31,11 @@ const RULES = [
   [/^src\/(04-streets\.js|streets\.gen\.js)$/, STREETS],
   [/^src\/(04-bridge-roads\.js|04-districts\.js)$/, ['visual-study', 'street-blocks', 'model-budget', 'variety']],
   [/^src\/(04-landmark-grounds\.js|04-tower-park\.js)$/, ['landmark-grounds', 'visual-study']],
-  [/^src\/04-scene\.js$/, ['visual-study', 'landmark-grounds', 'street-blocks', 'overlays']],
+  [/^src\/04-scene\.js$/, ['visual-study', 'landmark-grounds', 'street-blocks', 'overlays', 'art-direction']],
   [/^src\/05-far-hills\.js$/, ['far-hills']],
   [/^src\/05-layout\.js$/, ['layout', 'overlays', 'far-hills', 'visual-study']],
   [/^src\/05-overlays\.js$/, ['overlays', 'layout']],
-  [/^src\/05-runtime\.js$/, [...UI, 'visual-study']],
+  [/^src\/05-runtime\.js$/, [...UI, 'visual-study', 'art-direction']],
   [/^src\/06-audio\.js$/, ['interaction', 'recovery']],
   [/^assets\/fonts\//, ['recovery', 'loading']],
   [/^assets\//, ['visual-study', 'variety']],

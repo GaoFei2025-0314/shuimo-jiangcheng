@@ -511,7 +511,7 @@ test('the city lens changes with the flight to a landmark', async ({ page }) => 
   });
   expect(start.first).toBeCloseTo(start.from, 2);
   await expect.poll(() => page.evaluate(() => window.__dbg.camera.fov)).toBeLessThan(start.from - 5);
-  await expect.poll(() => page.evaluate(() => window.__dbg.camera.fov)).toBeCloseTo(38, 1);
+  await expect.poll(() => page.evaluate(() => window.__dbg.camera.fov)).toBeCloseTo(26, 1);
 });
 
 test('the map blooms in from the centre and leaves no mask behind', async ({ page }) => {

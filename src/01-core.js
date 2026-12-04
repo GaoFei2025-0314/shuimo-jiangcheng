@@ -65,9 +65,72 @@
     atlas.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());
     app.cleanups.push(()=>atlas.dispose());
   }
+  // 山体皴法色调笔触贴图（Tonal Art Map）：R 淡披麻皴、G 重披麻皴、B 攒三聚五苔点，四方连续。
+  const hillTam = (() => {
+    const N = 256, canvas = document.createElement('canvas');
+    canvas.width = canvas.height = N;
+    const ctx = canvas.getContext('2d');
+    const makeLayer = draw => {
+      const c = document.createElement('canvas'); c.width = c.height = N;
+      const g = c.getContext('2d'); g.fillStyle = '#000'; g.fillRect(0, 0, N, N);
+      draw(g); return g.getImageData(0, 0, N, N).data;
+    };
+    let s = 20261204;
+    const rnd = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+    const wrap = (g, fn) => { for (const ox of [-N, 0, N]) for (const oy of [-N, 0, N]) { g.save(); g.translate(ox, oy); fn(); g.restore(); } };
+    const strokeHemp = (g, count, wMin, wMax, alpha) => {
+      g.lineCap = 'round';
+      for (let i = 0; i < count; i++) {
+        const x = rnd() * N, y = rnd() * N, len = 42 + rnd() * 78;
+        const sway = (rnd() - .5) * 14, lean = (rnd() - .5) * 9, w = wMin + rnd() * (wMax - wMin);
+        const a = alpha * (.55 + .45 * rnd());
+        wrap(g, () => {
+          g.strokeStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+          g.lineWidth = w;
+          g.beginPath();
+          g.moveTo(x, y);
+          g.bezierCurveTo(x + sway, y + len * .33, x - sway * .6 + lean * .5, y + len * .68, x + lean, y + len);
+          g.stroke();
+        });
+      }
+    };
+    const rData = makeLayer(g => strokeHemp(g, 72, 1.5, 2.8, .86));
+    const gData = makeLayer(g => {
+      const tmp = document.createElement('canvas'); tmp.width = tmp.height = N;
+      tmp.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(rData), N, N), 0, 0);
+      g.drawImage(tmp, 0, 0);
+      strokeHemp(g, 110, 1.9, 3.6, .82);
+    });
+    const bData = makeLayer(g => {
+      for (let c = 0; c < 22; c++) {
+        const cx = rnd() * N, cy = rnd() * N, dots = 3 + Math.floor(rnd() * 4);
+        for (let k = 0; k < dots; k++) {
+          const dx = cx + (rnd() - .5) * 28, dy = cy + (rnd() - .5) * 20;
+          const rx = 3.0 + rnd() * 2.8, ry = 1.5 + rnd() * 1.5, rot = (rnd() - .5) * .65;
+          const a = .74 + .26 * rnd();
+          wrap(g, () => {
+            g.fillStyle = `rgba(255,255,255,${a.toFixed(3)})`;
+            g.beginPath();
+            g.ellipse(dx, dy, rx, ry, rot, 0, Math.PI * 2);
+            g.fill();
+          });
+        }
+      }
+    });
+    const out = ctx.createImageData(N, N), d = out.data;
+    for (let i = 0; i < d.length; i += 4) { d[i] = rData[i]; d[i + 1] = gData[i]; d[i + 2] = bData[i]; d[i + 3] = 255; }
+    ctx.putImageData(out, 0, 0);
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = tex.wrapT = THREE.RepeatWrapping;
+    tex.minFilter = THREE.LinearMipmapLinearFilter;
+    tex.magFilter = THREE.LinearFilter;
+    tex.anisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    app.cleanups.push(() => tex.dispose());
+    return tex;
+  })();
   const groundContacts = [];
-  const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null } };
-  const camU = { uCam: { value: new THREE.Vector3() } };        // 逐帧同步镜头位置
+  const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null }, uMassing: { value: 1 } };
+  const camU = { uCam: { value: new THREE.Vector3() }, uFovRatio: { value: 1 } }; // 逐帧同步镜头位置与视角比
   const streetLight = { value: 0 };
   const sharedInk = { uStreetLight: streetLight, uInk: { value: new THREE.Color('#29332f') }, uPaper: { value: PAPER }, uLight: { value: new THREE.Vector3(-.45, .85, .5) } };
 
@@ -89,6 +152,7 @@
     #ifdef ARCHITECTURE_WASH
       uniform vec3 uFocus;
       varying vec2 vFocusOffset;
+      varying vec2 vHouse;
     #endif
     #ifdef CITY_DETAIL
       varying vec3 vCityPosition;
@@ -133,9 +197,11 @@
       #ifdef ARCHITECTURE_WASH
         #ifdef USE_INSTANCING
           vFocusOffset = w.xz - uFocus.xz;
+          vHouse = (modelMatrix * vec4(instanceMatrix[3].xyz, 1.)).xz;
         #else
           // Landmarks can share city materials. Keep their focus distance inside the solid band.
           vFocusOffset = vec2(0.);
+          vHouse = vec2(-1e4);
         #endif
       #endif
       mat3 worldBasis = mat3(modelMatrix);
@@ -202,12 +268,14 @@
       #endif
       #ifdef ARCHITECTURE_WASH
         varying vec2 vFocusOffset;
+        varying vec2 vHouse;
         uniform vec2 uFocusRange;
-        uniform float uCityWash, uFocusStrength;
+        uniform float uCityWash, uFocusStrength, uMassing;
       #endif
     #endif
     #ifdef GROUND_CONTACT
       uniform sampler2D uContact, uTown;
+      uniform float uMassing;
       uniform vec4 uContactRect;
     #endif
     #if defined(CITY_DETAIL) || defined(COURT_TIMBER)
@@ -224,6 +292,9 @@
     #endif
     #ifdef COURT_EARTH
       uniform sampler2D uLaneEarth;
+    #endif
+    #ifdef HILL_CUN
+      uniform sampler2D uHillTam;
     #endif
     #ifdef LANE_SHADOW
       uniform sampler2D uLaneShadow;
@@ -249,7 +320,7 @@
       }
     #endif
     uniform vec3 uFog, uInk, uPaper, uLight, uCam;
-    uniform float uStreetLight;
+    uniform float uStreetLight, uFovRatio;
     uniform float uNear, uFar, uTone, uRim, uCun, uFoot; uniform vec2 uFade;
     #ifdef CITY_DETAIL
       varying vec3 vCityPosition;
@@ -265,6 +336,7 @@
     varying vec3 vN; varying vec3 vW; varying float vD; varying vec3 vC;
     void main(){
       float near = 1.0;
+      float vSpan = vD * uFovRatio;
       if(uFade.y > .5){                                   // 镜头穿过时，屋舍化入宣纸
         near = smoothstep(uFade.x, uFade.y, distance(vW, uCam));
         // A one-pixel screen door keeps close roof tiles from dissolving in large blocks.
@@ -289,7 +361,7 @@
         vec2 downhill = n.xz / max(grade, .02);
         float steep = smoothstep(.12,.72,grade);
         float rise = smoothstep(3.,13.,vW.y);
-        float nearHill = 1.-smoothstep(145.,540.,vD);
+        float nearHill = 1.-smoothstep(145.,540.,vSpan);
         float wash = fbm(p*.053);
         float body = smoothstep(.27,.69,wash);
         tone -= steep*(.055+.15*body)*(.48+.52*rise);
@@ -310,7 +382,7 @@
         }
         // From the overview heights a hill reads by its mass: the body above the foot takes a
         // broad wash, deeper on the steep flanks, so 龟蛇二山 hold against the pale city.
-        float farHill = smoothstep(120.,480.,vD);
+        float farHill = smoothstep(120.,480.,vSpan);
         float mass = smoothstep(3.5,15.,vW.y);
         tone -= farHill*mass*(.15+.17*steep+.07*body);
         tone = clamp(tone+(fbm(p*.027)-.5)*.15,0.,1.);
@@ -382,21 +454,52 @@
       #ifdef GROUND_CONTACT
         vec2 uv = (vW.xz-uContactRect.xy)/uContactRect.zw;
         float field = texture2D(uContact,uv).r;
-        float nearContact = 1.-smoothstep(220.,720.,vD);
-        float foot = field * nearContact * smoothstep(.08,.32,n.y);
+        float nearContact = 1.-smoothstep(220.,720.,vSpan);
+        float foot = field * nearContact * smoothstep(.08,.32,n.y) * (1.-.6*uMassing);
         col = mix(col,mix(vec3(.46,.43,.36),vec3(.26,.34,.275),uCun),foot);
         #ifdef COURT_EARTH
           // From the overview the built-up towns lie as one pale ink wash over the paper.
           // A deep mip of the same footprint field blurs each house into its town.
-          float townView = smoothstep(260.,720.,vD);
+          float townView = smoothstep(260.,720.,vSpan);
           if (townView > .001) {
             // Outside the surveyed rectangle the clamped edge texels would smear into long bands.
             float inField = step(0.,uv.x)*step(uv.x,1.)*step(0.,uv.y)*step(uv.y,1.);
             float town = inField*smoothstep(.07,.42,texture2D(uTown,uv).r);
             float grain = .82+.36*fbm(vW.xz*.011);
-            col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain);
+            col = mix(col,vec3(.56,.57,.52),townView*town*.62*grain*(1.-.6*uMassing));
           }
         #endif
+      #endif
+      #ifdef HILL_CUN
+        // 披麻皴 + 苔点 + 山脊焦墨：从色调笔触贴图按坡度与明暗取笔，远景自然退成山势淡墨。
+        {
+          float grade = length(n.xz);
+          float steep = smoothstep(.08, .58, grade);
+          float rise = smoothstep(2.0, 10., vW.y);
+          float cunVis = 1. - smoothstep(380., 980., vSpan);
+          if (cunVis > .001) {
+            vec2 warp = vec2(fbm(vW.xz * .045), fbm(vW.xz * .045 + vec2(9.3, 4.1))) - .5;
+            float wx = abs(n.x), wz = abs(n.z);
+            float wsum = wx + wz + 1e-4;
+            vec2 uvX = vec2(vW.z * .050, vW.y * .105) + warp * vec2(.45, .35);
+            vec2 uvZ = vec2(vW.x * .050, vW.y * .105) + warp * vec2(.45, .35);
+            vec3 tam = (texture2D(uHillTam, uvX).rgb * wx + texture2D(uHillTam, uvZ).rgb * wz) / wsum;
+            float shade = clamp((1. - d) * .85 + steep * .38, 0., 1.);
+            float bundle = smoothstep(.24, .66, fbm(vW.xz * .065 + vec2(4.2, 1.7)));
+            float lightCun = tam.r * smoothstep(.06, .42, shade) * (.50 + .50 * bundle);
+            float heavyCun = tam.g * smoothstep(.34, .74, shade) * (.40 + .60 * bundle);
+            float cunStroke = max(lightCun * .68, heavyCun * .95) * steep * (.40 + .60 * rise);
+            float mossBand = smoothstep(.26, .70, fbm(vW.xz * .085 + vec2(12.3, 5.8)));
+            float mossDot = tam.b * smoothstep(.28, .68, rise) * (.28 + .72 * mossBand) * (.15 + .85 * steep);
+            float rim = pow(1. - abs(dot(n, normalize(uCam - vW))), 2.1);
+            float dryRim = smoothstep(.22, .68, vnoise(vW.xz * .18));
+            float ridgeInk = rim * dryRim * smoothstep(.12, .50, rise);
+            float sunLift = smoothstep(.62, .90, d) * (1. - cunStroke) * rise * .22;
+            col = mix(col, uFog, sunLift);
+            float inkLoad = clamp(cunStroke * .82 + mossDot * .92 + ridgeInk * .65, 0., .92) * cunVis * smoothstep(.5, 2.6, vW.y);
+            col = mix(col, vec3(.11, .14, .14), inkLoad);
+          }
+        }
       #endif
       if(uCun > .5) col = mix(uFog * .948, col, smoothstep(.74, 4.3, vW.y));
       #ifdef ARCHITECTURE_AO
@@ -605,7 +708,7 @@
           // Middle distance: houses are washed, not modelled. Ink pools at the wall foot with a
           // ragged tide line, dry strokes run down walls and roof slopes, sunlit walls keep
           // flecks of bare paper, and each small quarter carries its own depth of ink.
-          float cityMid = (1. - smoothstep(240., 430., vD)) * (1. - focusWash);
+          float cityMid = (1. - smoothstep(240., 430., vSpan)) * (1. - focusWash);
           if (cityMid > .001) {
             vec3 midNormal = normalize(vCityNormal);
             float midUp = 1. - smoothstep(.18, .65, abs(midNormal.y));
@@ -635,7 +738,7 @@
           float brightness = dot(col, luminance);
           vec3 neutralPaper = mix(uFog, vec3(dot(uFog, luminance)), .72);
           vec3 wash = mix(vec3(brightness), neutralPaper, .55);
-          float distanceWash = uCityWash * smoothstep(86., 425., vD);
+          float distanceWash = uCityWash * smoothstep(86., 425., vSpan);
           #ifdef CITY_TILE
             float backdropWash = focusWash * .74;
           #else
@@ -647,7 +750,7 @@
           // Far quarters are painted rather than modelled: a dab of roof ink over walls
           // that sink into the paper, feet lost in mist, and drifting cloud bands that
           // leave whole blocks unpainted so the three towns read as clusters, not a grid.
-          float farCity = smoothstep(260., 680., vD);
+          float farCity = smoothstep(260., 680., vSpan);
           if (farCity > .001) {
             float blot = fbm(vW.xz * .05 + vec2(vW.y * .2));
             float roofFace = smoothstep(.35, .75, n.y);
@@ -663,6 +766,20 @@
             float cloud = smoothstep(.54, .68, fbm(vW.xz * .011 + vec2(3.7, 1.3)));
             painted = mix(painted, townGround, cloud * .7);
             col = mix(col, painted, farCity);
+          }
+          // 制图综合：画心之外不再逐栋着墨。按屋址取低频噪声，相邻的人家落入同一团块，
+          // 团块只留一层屋面墨与淡墨墙，团块之间的房舍沉入纸色，留出白。
+          float massing = uMassing * max(focusWash, farCity * step(-9e3, vHouse.x));
+          if (massing > .001) {
+            float cluster = fbm(vHouse * .021 + vec2(5.1, 2.7));
+            float inMass = smoothstep(.40, .47, cluster);
+            float roofFace = smoothstep(.35, .75, n.y);
+            vec3 massInk = vec3(.22, .24, .235);
+            // 团块之间的房舍沉到地面的淡墨，不比地面更白，免得浮成一团团白絮。
+            vec3 gap = mix(uFog, vec3(.56, .57, .52), .24);
+            vec3 mass = mix(mix(gap, massInk, .30), mix(gap, massInk, .84), roofFace);
+            mass = mix(mass, gap, (1. - smoothstep(.2, 1.8, vCityPosition.y)) * .55);
+            col = mix(col, mix(gap, mass, inMass), massing);
           }
         #endif
       #endif
@@ -726,7 +843,7 @@
   const M = {
     std:  inkMat(0),     land: inkMat(.60),   roof: inkMat(.06, true, ['#29332f', '#9ba49a']), pale: inkMat(.46),
     wall: inkMat(.32),   dbl:  inkMat(.08, true),
-    hill: inkMat(.13, false, ['#53605a', '#c7c9ba'], null, { cun: 1 }),
+    hill: inkMat(.16, false, ['#63726c', '#dedbd0'], null, { cun: 1 }),
     bankStone: inkMat(.22, false, ['#72786e', '#c2c1aa']),
     bankGrass: inkMat(.18, false, ['#687967', '#bfc4a8']),
     bankPath: inkMat(.36, false, ['#827d70', '#d6cfb8']),
@@ -739,6 +856,8 @@
   }
   M.land.defines.COURT_EARTH=1;
   M.land.uniforms.uLaneEarth={value:laneEarth};
+  M.hill.defines.HILL_CUN=1;
+  M.hill.uniforms.uHillTam={value:hillTam};
   const lineMat  = new THREE.LineBasicMaterial({ color: 0x343d36, fog: true, transparent: true, opacity: .72 });
   const lineMat2 = new THREE.LineBasicMaterial({ color: 0x5a5851, fog: true, transparent: true, opacity: .18 });
   const lineSoft = new THREE.LineBasicMaterial({ color: 0x6b6960, fog: true, transparent: true, opacity: .6 });
