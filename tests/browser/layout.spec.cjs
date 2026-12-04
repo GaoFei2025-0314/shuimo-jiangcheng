@@ -382,3 +382,76 @@ test('river ink fades across both upstream water atlas boundaries', async ({ pag
       river + ' intermediate wash between plain and river').toBe(true);
   }
 });
+
+test('re-entering from painting mode restores UI without entry lag, aligns top bar and keeps compass dial centered', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await ready(page);
+  const soundRight = await page.locator('#sound').evaluate(el => el.getBoundingClientRect().right);
+  await page.locator('#painting-toggle').click();
+  const paintingRight = await page.locator('#map-actions').evaluate(el => el.getBoundingClientRect().right);
+  expect(Math.abs(soundRight - paintingRight)).toBeLessThanOrEqual(4);
+  await page.keyboard.press('Escape');
+  // Old re-entry replayed #dock (1.25s+1.1s) and #sound (1.6s+1.1s); all must settle well under 1s.
+  for (const selector of ['#dock', '#sound', '#title', '#poem']) {
+    await expect(page.locator(selector)).toBeVisible();
+    await expect.poll(
+      () => page.locator(selector).evaluate(el => Number(getComputedStyle(el).opacity)),
+      { timeout: 950 }
+    ).toBeGreaterThan(.95);
+  }
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 1180, height: 760 });
+  const row = await page.evaluate(() => ({
+    hintTop: document.getElementById('hint').getBoundingClientRect().top,
+    creditTop: document.getElementById('credit').getBoundingClientRect().top
+  }));
+  expect(Math.abs(row.hintTop - row.creditTop)).toBeLessThan(10);
+  for (const key of ['tower', 'bridge']) {
+    await page.locator(`#b-${key}`).click();
+    const delta = await page.evaluate(() => {
+      const rose = document.getElementById('rose').getBoundingClientRect();
+      const dial = document.querySelector('#rose .dial').getBoundingClientRect();
+      return Math.hypot((dial.left + dial.right - rose.left - rose.right) / 2,
+        (dial.top + dial.bottom - rose.top - rose.bottom) / 2);
+    });
+    expect(delta).toBeLessThan(3);
+  }
+});
+
+test('compact atlas caption, landscape dock and open action menu avoid crowding and collisions', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await ready(page);
+  await page.locator('#atlas-open').click();
+  await expect(page.locator('#atlas-count')).toHaveText(/^\d+ \/ 15$/);
+  const metrics = await page.evaluate(() => {
+    const dialog = document.getElementById('atlas').getBoundingClientRect();
+    const caption = document.getElementById('atlas-caption-text').getBoundingClientRect();
+    const prev = document.getElementById('atlas-prev').getBoundingClientRect();
+    return { ratio: caption.width / dialog.width, prevW: prev.width, prevH: prev.height };
+  });
+  expect(metrics.ratio).toBeGreaterThan(.75);
+  expect(metrics.prevW).toBeGreaterThanOrEqual(44);
+  expect(metrics.prevH).toBeGreaterThanOrEqual(44);
+  await page.keyboard.press('Escape');
+
+  await page.setViewportSize({ width: 844, height: 390 });
+  const landDock = await page.evaluate(() => ({
+    navWidth: document.getElementById('nav').getBoundingClientRect().width,
+    occupied: innerHeight - document.getElementById('dock').getBoundingClientRect().top
+  }));
+  expect(landDock.navWidth).toBeGreaterThanOrEqual(360);
+  expect(landDock.occupied).toBeLessThanOrEqual(97);
+  await page.locator('#more-toggle').click();
+  const menuOverlap = await page.evaluate(() => {
+    const m = document.getElementById('action-menu').getBoundingClientRect();
+    return Array.from(document.querySelectorAll('.mark'))
+      .filter(el => getComputedStyle(el).visibility === 'visible')
+      .some(el => {
+        const r = el.getBoundingClientRect();
+        return r.left < m.right + 4 && r.right + 4 > m.left && r.top < m.bottom + 4 && r.bottom + 4 > m.top;
+      });
+  });
+  expect(menuOverlap).toBe(false);
+});

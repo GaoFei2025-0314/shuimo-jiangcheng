@@ -1,4 +1,4 @@
-const { test, expect, ready } = require('./fixtures.cjs');
+const { test, expect, ready, STARTUP } = require('./fixtures.cjs');
 
 async function motion(page) {
   return page.evaluate(() => {
@@ -204,4 +204,47 @@ test('a shared walk opens at street height and an unknown hash leaves the map us
   await page.evaluate(() => { location.hash = 'walk=unknown'; });
   await expect(selector).toBeHidden();
   await expect(page.locator('#nav')).toBeVisible();
+});
+
+test('shareable #view URLs, compass north reset, bridge close-up return and top-bar street walk controls work end-to-end', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#view=museum');
+  await expect.poll(() => page.evaluate(() => window.__ready === true), STARTUP).toBe(true);
+  await expect(page.locator('#cardTitle')).toHaveText('湖北省博物馆');
+  await expect(page.locator('#b-museum')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('#b-hongshan')).toHaveText('洪山');
+
+  await page.locator('#b-home').click();
+  await expect(page.locator('#reset-view')).toHaveAttribute('aria-disabled', 'true');
+  await expect(page.locator('#reset-view')).toHaveAttribute('title', '已在全城视角');
+
+  await page.locator('#b-bridge').click();
+  await expect(page).toHaveURL(/#view=bridge$/);
+  await expect(page.locator('#compass')).toHaveAttribute('aria-disabled', 'false');
+  await page.locator('#compass').click();
+  const northAz = await page.evaluate(() => {
+    const c = window.__testCamera.position, t = window.__testControls.target;
+    return Math.abs(Math.atan2(c.x - t.x, c.z - t.z) * 180 / Math.PI);
+  });
+  expect(northAz).toBeLessThan(.5);
+  await expect(page.locator('#compass')).toHaveAttribute('aria-disabled', 'true');
+
+  await page.locator('#atlas-open').click();
+  await page.locator('#atlas-craft').click();
+  await page.locator('#atlas-locate').click();
+  await expect(page.locator('#bridge-whole')).toBeVisible();
+  await expect(page.locator('#title')).toBeHidden();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#bridge-whole')).toBeHidden();
+  await expect(page.locator('#title')).toBeVisible();
+
+  await page.locator('#walk-open').click();
+  await expect(page.locator('#painting-toggle')).toHaveText('退出街巷');
+  await expect(page.locator('#walk-hint')).toBeVisible();
+  await expect(page.locator('#walk-view')).toBeFocused();
+  expect(await page.locator('#walk-view').evaluate(el => getComputedStyle(el).outlineStyle)).toBe('none');
+  await page.locator('#walk-next').click();
+  await expect(page).toHaveURL(/#walk=hy-door$/);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/#view=bridge$/);
 });

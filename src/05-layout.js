@@ -1,20 +1,28 @@
   /* 导览与观画共用画幅计算。 */
-  function createMapLayout(invalidate, onLeavePainting) {
+  function createMapLayout(invalidate, onLeavePainting, onExitBridgeDetail) {
     const media = window.matchMedia('(max-width: 640px), (max-height: 500px)');
     const poem = document.getElementById('poem'), text = document.getElementById('cardText');
     const poemButton = document.getElementById('poem-toggle'), detailsButton = document.getElementById('details-toggle');
     const elements = ['title', 'poem', 'sound', 'map-actions', 'dock'].map(id => document.getElementById(id));
-    const paintingButton = document.getElementById('painting-toggle');
+    const paintingButton = document.getElementById('painting-toggle'), walkOpen = document.getElementById('walk-open');
     const actions = document.getElementById('map-actions'), moreButton = document.getElementById('more-toggle');
     const paintingExtras = ['title', 'sound', 'poem-toggle', 'more-toggle', 'dock', 'marks', 'labels', 'tip']
       .map(id => document.getElementById(id));
     const sceneryOverlays = ['title', 'labels', 'marks'].map(id => document.getElementById(id));
     let panel = null, painting = false, bridgeDetail = false, menu = false;
-    // 手机端右上角只留「⋯」与「乐」：题跋、回全城、观画收在纸色竖条里。
+    // 入场动画只演一次：最后一件（「乐」）落定、3 秒兜底或用户先一步操作面板时，标记为已入场。
+    const markEntered = () => document.body.toggleAttribute('data-entered', true);
+    document.getElementById('sound').addEventListener('animationend', markEntered, { once: true });
+    const enterTimer = setTimeout(markEntered, 3000);
+    app.cleanups.push(() => clearTimeout(enterTimer));
+    // 手机端右上角只留「⋯」与「乐」：题跋、回全城、游街巷、观画收在纸色竖条里。
     function setMenu(open) {
-      menu = open && media.matches && !painting;
+      const next = Boolean(open && media.matches && !painting);
+      if (menu === next) return;
+      menu = next;
       actions.toggleAttribute('data-open', menu);
       moreButton.setAttribute('aria-expanded', String(menu));
+      invalidate();
     }
     moreButton.addEventListener('click', () => setMenu(!menu));
     const actionMenu = document.getElementById('action-menu');
@@ -25,7 +33,13 @@
       // 收起后菜单项已隐藏，焦点交还「⋯」；观画模式下按钮仍在原处，焦点不动。
       if (actionMenu.contains(focused) && !focused.getClientRects().length) moreButton.focus({ preventScroll: true });
     });
-    function closeOutside(event) { if (menu && !actions.contains(event.target)) setMenu(false); }
+    function closeOutside(event) {
+      if (menu && !actions.contains(event.target)) setMenu(false);
+      if (media.matches && panel === 'poem' && !poem.contains(event.target) && !actions.contains(event.target)) {
+        panel = null;
+        updatePanels();
+      }
+    }
     // 键盘 Tab 出菜单时一并收起；relatedTarget 为空（如 Safari 点击按钮不取焦点）时不动。
     actions.addEventListener('focusout', event => {
       if (menu && event.relatedTarget && !actions.contains(event.relatedTarget)) setMenu(false);
@@ -52,21 +66,32 @@
       invalidate();
     }
     function toggle(name) {
+      markEntered();
       panel = panel === name ? null : name;
       updatePanels();
     }
-    function setPainting(enabled,focusButton=true) {
+    function setPainting(enabled, focusButton = true, exitLabel = '退出观画') {
+      markEntered();
+      const wasWalk = painting && !enabled && !document.getElementById('walk-view').hidden;
       if (painting && !enabled) onLeavePainting();
       painting = enabled;
       panel = null;
       setMenu(false);
-      paintingButton.textContent = enabled ? '退出观画' : '观画';
+      paintingButton.textContent = enabled ? exitLabel : '观画';
       paintingButton.toggleAttribute('data-painting', enabled);
       paintingExtras.forEach(el => { el.hidden = enabled; });
-      // 手机端退出观画后「观画」回到收起的菜单里，焦点交给「⋯」。
-      if (focusButton) (media.matches && !enabled ? moreButton : paintingButton).focus({ preventScroll: true });
+      if (!enabled) document.getElementById('walk-hint').hidden = true;
+      // 手机端退出后按钮回到收起的菜单里，焦点交给「⋯」；桌面退出街巷交还「游街巷」。
+      if (focusButton) {
+        const target = !enabled ? (media.matches ? moreButton : wasWalk ? walkOpen : paintingButton) : paintingButton;
+        target.focus({ preventScroll: true });
+      }
       updatePanels();
-      if (!enabled) nav.querySelector('[aria-pressed="true"]')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      if (!enabled) {
+        const activeBtn = nav.querySelector('[aria-pressed="true"]');
+        const firstInGroup = activeBtn?.parentElement?.querySelector('button') === activeBtn;
+        (firstInGroup ? activeBtn.parentElement : activeBtn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+      }
     }
     paintingButton.addEventListener('click', () => setPainting(!painting));
     poemButton.addEventListener('click', () => toggle('poem'));
@@ -74,10 +99,13 @@
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || document.getElementById('atlas').open) return;
       if (menu) { setMenu(false); moreButton.focus({ preventScroll: true }); return; }
+      if (media.matches && panel) {
+        const button = panel === 'poem' ? moreButton : detailsButton;
+        panel = null; updatePanels(); button.focus({ preventScroll: true });
+        return;
+      }
       if (painting) { setPainting(false); return; }
-      if (!media.matches || !panel) return;
-      const button = panel === 'poem' ? moreButton : detailsButton;
-      panel = null; updatePanels(); button.focus({ preventScroll: true });
+      if (onExitBridgeDetail) onExitBridgeDetail();
     });
     media.addEventListener('change', () => {
       panel = null;
@@ -101,8 +129,10 @@
     updatePanels();
     return {
       setPainting,
+      markEntered,
       setBridgeDetail(enabled) {
         if (bridgeDetail === enabled) return;
+        markEntered();
         bridgeDetail = enabled;
         panel = null;
         updatePanels();
@@ -121,6 +151,15 @@
             }
             return { id: el.id, rect: { left: r.left, right: r.right, top, bottom, width: r.width } };
           }).filter(b => b.rect.width > 0);
+        const extraBlocks = [];
+        if (menu) {
+          const mr = actionMenu.getBoundingClientRect();
+          if (mr.width > 0) extraBlocks.push({ left: mr.left, right: mr.right, top: mr.top, bottom: mr.bottom, width: mr.width });
+        }
+        if (!text.hidden && getComputedStyle(text).position === 'absolute') {
+          const tr = text.getBoundingClientRect();
+          if (tr.width > 0) extraBlocks.push({ left: tr.left, right: tr.right, top: tr.top, bottom: tr.bottom, width: tr.width });
+        }
         let top = 0, bottom = height;
         if (media.matches) {
           blocks.forEach(({ id, rect }) => {
@@ -133,7 +172,7 @@
             if (id === 'dock') bottom = Math.min(bottom, rect.top - 24);
           });
         }
-        return { blocks: blocks.map(b => b.rect), rect: { left: 16, top, right: width - 16, bottom: Math.max(top + 40, bottom) } };
+        return { blocks: [...blocks.map(b => b.rect), ...extraBlocks], rect: { left: 16, top, right: width - 16, bottom: Math.max(top + 40, bottom) } };
       }
     };
   }
