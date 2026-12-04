@@ -1340,12 +1340,18 @@
               // Past a few hundred units a house is only a few pixels wide; outlining it there
               // turns the far shore to grit, so the contour gives way to the wash.
               float fade=(1.-smoothstep(mist.x,mist.y*.86,depth))*(1.-smoothstep(300.,720.,depth*fovRatio));
-              float w=lineWidth*(.85+.85*paperGrain(28.,vec2(7.)))*mix(1.,.78,focusWash);
+              float rhythm=paperGrain(28.,vec2(7.));
+              float w=lineWidth*(.72+.92*rhythm)*mix(1.,.78,focusWash);
               vec2 dx=x*w, dy=y*w;
               float bendX=here*2.-nearness(where+dx)-nearness(where-dx);
               float bendY=here*2.-nearness(where+dy)-nearness(where-dy);
               float jump=max(bendX,bendY)/here;
-              float contour=smoothstep(.004,.024,jump);
+              // 笔锋提按：大落差的外廓与飞檐加宽重按，细微内折轻提飞白、尖收断笔。
+              vec2 dxW=dx*1.42, dyW=dy*1.42;
+              float jumpWide=max(here*2.-nearness(where+dxW)-nearness(where-dxW),
+                here*2.-nearness(where+dyW)-nearness(where-dyW))/here;
+              float press=smoothstep(.016,.095,max(jump,jumpWide*.82));
+              float contour=max(smoothstep(.004,.022,jump),smoothstep(.026,.085,jumpWide)*.78*rhythm);
               if(contour>0.){
                 #ifdef LEAF_CONTOUR
                   if(depth<leafLineRange.y && texture2D(leafMask,where).r>.5){
@@ -1354,11 +1360,12 @@
                     contour*=mix(leafLine,1.,smoothstep(leafLineRange.x,leafLineRange.y,depth));
                   }
                 #endif
-                // Sample the dry brush only where the depth difference has made a contour.
-                float dry=smoothstep(.18,.52,paperGrain(19.,vec2(2.3,6.1)));
-                contour*=fade*(.55+.45*dry)*mix(1.,.24,focusWash);
-                float load=mix(.80,.94,1.-smoothstep(.35,.85,l));
-                color=mix(color,ink*.82,contour*load);
+                float dry=smoothstep(.16,.54,paperGrain(19.,vec2(2.3,6.1)));
+                float bristle=mix(.38+.62*dry,.78+.22*dry,press);
+                contour*=fade*bristle*mix(1.,.24,focusWash);
+                float shade=1.-smoothstep(.32,.84,l);
+                float load=mix(.70,.96,clamp(press*.65+shade*.45,0.,1.));
+                color=mix(color,ink*mix(.88,.72,press),contour*load);
               }
             }
           #endif
