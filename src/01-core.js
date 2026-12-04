@@ -344,6 +344,8 @@
       }
       vec3 n = normalize(vN); if(!gl_FrontFacing) n = -n;
       float d = dot(n, normalize(uLight)) * .5 + .5;
+      // 山体受天光漫射，背阴陡坡不压成死黑块面。
+      d = mix(d, .58 + .30 * clamp(n.y, 0., 1.), .46 * uCun);
       float blot = fbm(vW.xz * .32 + vW.y * .45) * .28 + fbm(vW.xy * 1.8 + vW.z) * .1;
       float hatch = sin((vW.x + vW.z) * 2.6 + vW.y * 3.5 + fbm(vW.xz * .7) * 7.0) * .5 + .5;
       float t = d + (blot - .17) - smoothstep(.72, 1., hatch) * .1 * (1. - d);
@@ -355,21 +357,22 @@
       tone = clamp(mix(clamp(tone, 0., 1.), 1., uTone), 0., 1.);
       tone = mix(1., tone, .18 + .82 * near);
 
-      if(uCun > .5){                                      // 短皴顺坡分组，远处只余山势
+      if(uCun > .5){                                      // 短皴顺坡分组，近景退让主楼，远处只余山势
         vec2 p = vW.xz;
+        float closeCalm = smoothstep(65., 165., vSpan);
         float grade = length(n.xz);
         vec2 downhill = n.xz / max(grade, .02);
         float steep = smoothstep(.12,.72,grade);
         float rise = smoothstep(3.,13.,vW.y);
-        float nearHill = 1.-smoothstep(145.,540.,vSpan);
+        float nearHill = (1.-smoothstep(145.,540.,vSpan)) * (.28 + .72 * closeCalm);
         float wash = fbm(p*.053);
         float body = smoothstep(.27,.69,wash);
-        tone -= steep*(.055+.15*body)*(.48+.52*rise);
+        tone -= steep*(.032+.085*body)*(.48+.52*rise)*(.30+.70*closeCalm);
         // Slopes turned from the light take a darker wash, so each spur and gully reads as 山势.
         float turned = 1.-smoothstep(.34,.70,d);
         // Dry-brush gaps break the shaded flank into separate strokes instead of one long band.
         turned *= .38+.62*smoothstep(.30,.62,vnoise(p*.09+downhill*1.7));
-        tone -= steep*turned*(.09+.07*body)*(.55+.45*rise);
+        tone -= steep*turned*(.048+.042*body)*(.55+.45*rise)*(.28+.72*closeCalm);
         if(nearHill > .001){
           // Sample ahead and behind each point instead of drawing unbroken periodic lines.
           vec2 q = p*.19+vec2(vW.y*.025);
@@ -378,13 +381,15 @@
           float group = smoothstep(.31,.65,fbm(p*.082+vec2(14.,7.)));
           float brush = group*smoothstep(.42,.74,trail);
           float lift = smoothstep(.58,.88,d)*(1.-body);
-          tone += nearHill*steep*rise*(.13*lift-.40*brush-.11*body);
+          tone += nearHill*steep*rise*(.16*lift-.14*brush-.04*body);
         }
+        // 近景窄视角下背山让出纸气，避免满幅陡坡压暗主建筑。
+        tone = mix(tone, max(tone, .68 + .14 * body), (1. - closeCalm) * .62);
         // From the overview heights a hill reads by its mass: the body above the foot takes a
         // broad wash, deeper on the steep flanks, so 龟蛇二山 hold against the pale city.
-        float farHill = smoothstep(120.,480.,vSpan);
+        float farHill = smoothstep(135.,480.,vSpan);
         float mass = smoothstep(3.5,15.,vW.y);
-        tone -= farHill*mass*(.15+.17*steep+.07*body);
+        tone -= farHill*mass*(.16+.18*steep+.07*body);
         tone = clamp(tone+(fbm(p*.027)-.5)*.15,0.,1.);
       }
       #ifdef TIDAL_STONE
@@ -497,33 +502,34 @@
         #endif
       #endif
       #ifdef HILL_CUN
-        // 披麻皴 + 苔点 + 山脊焦墨：从色调笔触贴图按坡度与明暗取笔，远景自然退成山势淡墨。
+        // 披麻皴 + 苔点 + 山脊焦墨：从色调笔触贴图按坡度与明暗取笔，成组留飞白，近景退让主建筑。
         {
           float grade = length(n.xz);
-          float steep = smoothstep(.08, .58, grade);
-          float rise = smoothstep(2.0, 10., vW.y);
+          float steep = smoothstep(.10, .60, grade);
+          float rise = smoothstep(2.2, 10.5, vW.y);
           float cunVis = 1. - smoothstep(380., 980., vSpan);
           if (cunVis > .001) {
+            float closeSoft = .26 + .74 * smoothstep(65., 170., vSpan);
             vec2 warp = vec2(fbm(vW.xz * .045), fbm(vW.xz * .045 + vec2(9.3, 4.1))) - .5;
             float wx = abs(n.x), wz = abs(n.z);
             float wsum = wx + wz + 1e-4;
             vec2 uvX = vec2(vW.z * .050, vW.y * .105) + warp * vec2(.45, .35);
             vec2 uvZ = vec2(vW.x * .050, vW.y * .105) + warp * vec2(.45, .35);
             vec3 tam = (texture2D(uHillTam, uvX).rgb * wx + texture2D(uHillTam, uvZ).rgb * wz) / wsum;
-            float shade = clamp((1. - d) * .85 + steep * .38, 0., 1.);
-            float bundle = smoothstep(.24, .66, fbm(vW.xz * .065 + vec2(4.2, 1.7)));
-            float lightCun = tam.r * smoothstep(.06, .42, shade) * (.50 + .50 * bundle);
-            float heavyCun = tam.g * smoothstep(.34, .74, shade) * (.40 + .60 * bundle);
-            float cunStroke = max(lightCun * .68, heavyCun * .95) * steep * (.40 + .60 * rise);
-            float mossBand = smoothstep(.26, .70, fbm(vW.xz * .085 + vec2(12.3, 5.8)));
-            float mossDot = tam.b * smoothstep(.28, .68, rise) * (.28 + .72 * mossBand) * (.15 + .85 * steep);
+            float shade = clamp((1. - d) * .80 + steep * .30, 0., 1.);
+            float bundle = smoothstep(.38, .76, fbm(vW.xz * .062 + vec2(4.2, 1.7)));
+            float lightCun = tam.r * smoothstep(.14, .52, shade) * (.08 + .92 * bundle);
+            float heavyCun = tam.g * smoothstep(.48, .86, shade) * bundle;
+            float cunStroke = max(lightCun * .56, heavyCun * .82) * steep * (.36 + .64 * rise);
+            float mossBand = smoothstep(.36, .75, fbm(vW.xz * .085 + vec2(12.3, 5.8)));
+            float mossDot = tam.b * smoothstep(.34, .74, rise) * (.15 + .85 * mossBand) * (.15 + .85 * steep);
             float rim = pow(1. - abs(dot(n, normalize(uCam - vW))), 2.1);
-            float dryRim = smoothstep(.22, .68, vnoise(vW.xz * .18));
-            float ridgeInk = rim * dryRim * smoothstep(.12, .50, rise);
-            float sunLift = smoothstep(.62, .90, d) * (1. - cunStroke) * rise * .22;
+            float dryRim = smoothstep(.26, .70, vnoise(vW.xz * .18));
+            float ridgeInk = rim * dryRim * smoothstep(.14, .52, rise);
+            float sunLift = smoothstep(.54, .86, d) * (1. - cunStroke) * rise * .30;
             col = mix(col, uFog, sunLift);
-            float inkLoad = clamp(cunStroke * .82 + mossDot * .92 + ridgeInk * .65, 0., .92) * cunVis * smoothstep(.5, 2.6, vW.y);
-            col = mix(col, vec3(.11, .14, .14), inkLoad);
+            float inkLoad = clamp(cunStroke * .70 + mossDot * .72 + ridgeInk * .52, 0., .68) * closeSoft * cunVis * smoothstep(.6, 2.8, vW.y);
+            col = mix(col, vec3(.25, .28, .27), inkLoad);
           }
         }
       #endif
@@ -869,7 +875,7 @@
   const M = {
     std:  inkMat(0),     land: inkMat(.60),   roof: inkMat(.06, true, ['#29332f', '#9ba49a']), pale: inkMat(.46),
     wall: inkMat(.32),   dbl:  inkMat(.08, true),
-    hill: inkMat(.16, false, ['#63726c', '#dedbd0'], null, { cun: 1 }),
+    hill: inkMat(.30, false, ['#7c8781', '#e7e2d6'], null, { cun: 1 }),
     bankStone: inkMat(.22, false, ['#72786e', '#c2c1aa']),
     bankGrass: inkMat(.18, false, ['#687967', '#bfc4a8']),
     bankPath: inkMat(.36, false, ['#827d70', '#d6cfb8']),
