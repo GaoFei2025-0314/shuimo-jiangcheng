@@ -108,6 +108,29 @@ test('URL season state normalizes invalid keys and persists across view and scen
     expect(maxGap, `${name} maxGap`).toBeLessThanOrEqual(0.18);
   }
 
+  // Verify Baotong steps stay strictly within hongshan local z=10..34 and join seamlessly onto 宝通禅寺山门铺地.
+  const baotongJoin = await page.evaluate(() => {
+    const { scene, cityGround } = window.__dbg;
+    const hongshan = scene.children.find(o => o.userData?.focus === 'hongshan');
+    const trail = cityGround.streets.filter(s => s.name === '宝通禅寺 · 山门石阶');
+    const forecourt = cityGround.streets.filter(s => s.name === '宝通禅寺山门铺地');
+    const localZs = trail.flatMap(s => [
+      hongshan.worldToLocal(s.a.clone()).z,
+      hongshan.worldToLocal(s.b.clone()).z
+    ]);
+    const end = trail.at(-1).b;
+    let seamDist = Infinity;
+    for (const seg of forecourt) {
+      const dx = seg.b.x - seg.a.x, dz = seg.b.z - seg.a.z, lenSq = dx * dx + dz * dz || 1;
+      const t = Math.max(0, Math.min(1, ((end.x - seg.a.x) * dx + (end.z - seg.a.z) * dz) / lenSq));
+      seamDist = Math.min(seamDist, Math.hypot(end.x - seg.a.x - dx * t, end.z - seg.a.z - dz * t));
+    }
+    return { minZ: Math.min(...localZs), maxZ: Math.max(...localZs), seamDist };
+  });
+  expect(baotongJoin.minZ).toBeGreaterThanOrEqual(10);
+  expect(baotongJoin.maxZ).toBeLessThanOrEqual(34);
+  expect(baotongJoin.seamDist).toBeLessThan(0.25);
+
   // Step through all 5 scenic walks and verify camera pitch (12°–22°), distance (35–68), and ground clearance.
   for (const key of ['wuda-arch', 'lake-dyke', 'moshan-steps', 'qintai-lake', 'baotong-steps']) {
     await walk.selectOption(key);

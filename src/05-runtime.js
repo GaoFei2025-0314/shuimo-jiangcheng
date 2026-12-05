@@ -1890,8 +1890,34 @@
     laneShadowIdleId = hasIdleCallback ? window.requestIdleCallback(prebakeLaneShadowBatch) : setTimeout(prebakeLaneShadowBatch, 16);
   }
   let laneShadowTimer = 0;
-  app.cleanups.push(() => {
+  function cancelNearLaneShadowTimer() {
     if (laneShadowTimer) { clearTimeout(laneShadowTimer); laneShadowTimer = 0; }
+  }
+  function nearLaneCamera() {
+    return !streetContours && streetLight.value > .01 &&
+      Math.min(Math.hypot(camera.position.x + 218, camera.position.z - 36), Math.hypot(camera.position.x + 62, camera.position.z - 80)) < 100;
+  }
+  function stepNearLaneShadowBake() {
+    laneShadowTimer = 0;
+    if (app.state === 'failed' || document.hidden || !nearLaneCamera()) return;
+    try {
+      advanceLaneShadowBake(performance.now() + 12);
+      if (bakedLaneShadows) {
+        sceneDirty = true;
+        if (frameId === null && !document.hidden) frameId = requestAnimationFrame(frame);
+      } else {
+        laneShadowTimer = setTimeout(stepNearLaneShadowBake, 16);
+      }
+    } catch (error) {
+      laneShadowSteps = undefined;
+      laneShadowPreparation?.contours.geometry.dispose();
+      laneShadowPreparation = bakedLaneShadows = undefined;
+      console.error('Map rendering failed:', error);
+      app.fail('三维画面已中断，请重新加载。');
+    }
+  }
+  app.cleanups.push(() => {
+    cancelNearLaneShadowTimer();
     cancelLaneShadowPrebake();
     laneShadowSteps = undefined;
     laneShadowPreparation?.contours.geometry.dispose();
@@ -1908,6 +1934,7 @@
       stopFrame();
       cancelShaderWarmup();
       cancelLaneShadowPrebake();
+      cancelNearLaneShadowTimer();
       gestureActive = false;
       samplePaint = false; // 隐藏的时间不参与光栅化耗时采样。
       return;
@@ -1973,24 +2000,19 @@
     // At walking height, keep the opposite facade solid while a wall touching the camera still dissolves.
     const streetView = laneCloseness * (1 - THREE.MathUtils.smoothstep(camera.position.y-ground, 3.8, 7));
     streetLight.value=1.-THREE.MathUtils.smoothstep(camera.position.y-ground,24,95);
-    if (!streetContours && streetLight.value>.01 &&
-        Math.min(Math.hypot(camera.position.x+218,camera.position.z-36),Math.hypot(camera.position.x+62,camera.position.z-80))<100) {
-      // Paint the first street frame immediately and yield to DOM/input before baking and compiling lane shadows.
+    if (nearLaneCamera()) {
+      // Paint the first street frame immediately, then advance shadow prep/bake in budgeted slices with error recovery.
       cancelLaneShadowPrebake();
-      if (!bakedLaneShadows && !laneShadowTimer) {
-        laneShadowTimer = setTimeout(() => {
-          laneShadowTimer = 0;
-          if (streetContours || app.state === 'failed') return;
-          while (!bakedLaneShadows) advanceLaneShadowBake(Infinity);
-          sceneDirty = true;
-          if (frameId === null && !document.hidden) frameId = requestAnimationFrame(frame);
-        }, 80);
-      } else if (bakedLaneShadows) {
+      if (!bakedLaneShadows) {
+        if (!laneShadowTimer) laneShadowTimer = setTimeout(stepNearLaneShadowBake, 60);
+      } else {
         streetContours=activateLaneShadows(bakedLaneShadows);
         bakedLaneShadows=undefined;
         registerProjectedDetail(streetContours,streetContours.geometry.boundingSphere);
         previousHeight=0;
       }
+    } else if (laneShadowTimer) {
+      cancelNearLaneShadowTimer();
     }
     controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(.47,.55,streetView);
     cityCloseFade.value.set(6 - 5.4*streetView, 14 - 11.5*streetView);
