@@ -396,3 +396,61 @@ test('summit podiums stand on ground all the way round instead of overhanging th
     expect(worst, key + ' widest gap under the podium edge').toBeLessThan(.25);
   }
 });
+
+test('both Yangtze bridges seat their abutments, anchorages, underpasses and rail portals into the shores within budget', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const report = await page.evaluate(() => {
+    const { scene, plantingSurface, onLand, LAND_Y } = window.__dbg;
+    const meshes = scene.children.filter(n => n.userData?.bridgeShoreArticulation);
+    const names = new Set(meshes.map(m => m.name));
+    const required = [
+      '武汉长江大桥 · 武昌 · 条石驳岸',
+      '武汉长江大桥 · 汉阳 · 条石驳岸',
+      '武汉长江大桥 · 台基与翼墙',
+      '武汉长江大桥 · 台阶与洞门砌体',
+      '武汉长江大桥 · 铁路涵洞暗膛',
+      '武汉长江大桥 · 京广线碎石道床',
+      '武汉长江大桥 · 京广线双轨',
+      '武汉长江大桥 · 联拱廊下与穿券铺地',
+      '武汉长江大桥 · 引道坡脚收分挡墙',
+      '鹦鹉洲长江大桥 · 汉阳 · 条石驳岸',
+      '鹦鹉洲长江大桥 · 武昌 · 条石驳岸',
+      '鹦鹉洲长江大桥 · 锚碇台院与翼墙',
+      '鹦鹉洲长江大桥 · 踏步与穿桥门框',
+      '鹦鹉洲长江大桥 · 穿桥通道暗膛',
+      '鹦鹉洲长江大桥 · 边塔防冲抛石',
+      '鹦鹉洲长江大桥 · 沿江穿桥横路',
+      '两桥岸际构造接地墨'
+    ];
+    const missing = required.filter(r => !names.has(r));
+    let totalTris = 0;
+    for (const m of meshes) {
+      totalTris += (m.geometry.index ? m.geometry.index.count : m.geometry.attributes.position.count) / 3;
+    }
+    // Verify undercroft & cross-underpass ribbons sit strictly on land and flush (+0.02..+0.12) above plantingSurface.
+    const underpassChecks = {};
+    for (const roadName of ['武汉长江大桥 · 联拱廊下与穿券铺地', '鹦鹉洲长江大桥 · 沿江穿桥横路']) {
+      const m = scene.getObjectByName(roadName);
+      const pos = m.geometry.attributes.position, edge = m.geometry.attributes.walkEdge;
+      let minGap = Infinity, maxGap = -Infinity, offLand = 0;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        if (!onLand(x, z)) { offLand++; continue; }
+        const gap = y - (plantingSurface(x, z) ?? LAND_Y);
+        minGap = Math.min(minGap, gap);
+        maxGap = Math.max(maxGap, gap);
+      }
+      underpassChecks[roadName] = { hasWalkEdge: Boolean(edge && edge.count === pos.count), offLand, minGap, maxGap };
+    }
+    return { missing, totalTris, underpassChecks };
+  });
+  expect(report.missing).toEqual([]);
+  expect(report.totalTris).toBeLessThanOrEqual(12000);
+  for (const [name, info] of Object.entries(report.underpassChecks)) {
+    expect(info.hasWalkEdge, name + ' walkEdge').toBe(true);
+    expect(info.offLand, name + ' offLand').toBe(0);
+    expect(info.minGap, name + ' minGap').toBeGreaterThanOrEqual(0.02);
+    expect(info.maxGap, name + ' maxGap').toBeLessThanOrEqual(0.12);
+  }
+});

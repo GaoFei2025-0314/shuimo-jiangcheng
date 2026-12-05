@@ -159,26 +159,26 @@
           const bare = toGround(fringe+(.55+.33*Math.sin(i*.24+side*direction))*taper,.017);
           return { inner,hump,verge,bare };
         };
-        if (side>0) {
-          // Bed the riverward end of the Wuchang ramp in short, staggered granite courses.
-          for (let course=0;course<4;course++) {
-            const stop=34-course*6+(direction>0?2:0);
-            for (let first=1+(course%2)*2;first+3<=stop;first+=5) {
-              const sections=[first,Math.min(stop,first+5)].map((i,end)=>{
-                const row=rows[i], edge=point(row,direction*row.half,row.y);
-                const ground=terrainTop(edge[0],edge[2]);
-                const bottom=ground+.055+course*.43;
-                const top=Math.min(bottom+.40+.035*Math.sin(first*1.7+course),row.y-.30);
-                if (top<bottom+.20) return null;
-                const section=(height,projection)=>point(row,direction*(row.half+(row.y-height)*.36+projection),height);
-                const ledge=.30+.055*Math.sin(i*.74+course)+.095*(3-course);
-                const corners=[section(bottom,-.06),section(bottom,ledge+.05),section(top,ledge),section(top,-.06)];
-                const shift=end?-.035:.035;
-                for (const q of corners) { q[0]-=row.nz*shift;q[2]+=row.nx*shift; }
-                return direction>0?corners:corners.reverse();
-              });
-              if (sections.every(Boolean)) solid(sections,courses,courseTris);
-            }
+        // Bed the riverward end of both banks' ramps in short, staggered granite courses, leaving i=14..24 open for the riverside underpass portal.
+        for (let course=0;course<4;course++) {
+          const stop=34-course*6+(direction>0?2:0);
+          for (let first=1+(course%2)*2;first+3<=stop;first+=5) {
+            const endIdx = Math.min(stop, first + 5);
+            if (first < 24 && endIdx > 14) continue;
+            const sections=[first,endIdx].map((i,end)=>{
+              const row=rows[i], edge=point(row,direction*row.half,row.y);
+              const ground=terrainTop(edge[0],edge[2]);
+              const bottom=ground+.055+course*.43;
+              const top=Math.min(bottom+.40+.035*Math.sin(first*1.7+course),row.y-.30);
+              if (top<bottom+.20) return null;
+              const section=(height,projection)=>point(row,direction*(row.half+(row.y-height)*.36+projection),height);
+              const ledge=.30+.055*Math.sin(i*.74+course)+.095*(3-course);
+              const corners=[section(bottom,-.06),section(bottom,ledge+.05),section(top,ledge),section(top,-.06)];
+              const shift=end?-.035:.035;
+              for (const q of corners) { q[0]-=row.nz*shift;q[2]+=row.nx*shift; }
+              return direction>0?corners:corners.reverse();
+            });
+            if (sections.every(Boolean)) solid(sections,courses,courseTris);
           }
         }
         const heels = rows.map(profile);
@@ -431,5 +431,812 @@
         [-27,160],[-27,175],[-20,192]]) cityGround.verges.push(street(x,z));
       for (const [x,z] of [[-12,117],[-12,123],[12.1,130],[10,143],[11,146],[10.6,153],
         [-9.6,168],[11.3,180],[11.6,183]]) cityGround.bridgeGardens.push(street(x,z));
+    }
+  }
+
+  /* 两座跨江大桥 · 桥岸土木交界构造（台基踏道、八字翼墙、廊下穿券、京广铁路路堑洞门、锚碇台院、条石驳岸、抛石护坦与接地暗墨）。 */
+  function buildBridgeShoreArticulation() {
+    bridge.updateMatrixWorld(true);
+    yingwuzhou.updateMatrixWorld(true);
+
+    const graniteMat = inkMat(.24, false, ['#787262', '#cbc0aa']);
+    const copingMat = inkMat(.41, false, ['#867d68', '#e1d5bd']);
+    const portalDarkMat = inkMat(.04, false, ['#352f27', '#52493d']);
+    const ballastMat = inkMat(.17, false, ['#666155', '#a19886']);
+    const railSteelMat = inkMat(.08, false, ['#494742', '#757067']);
+    const undercroftMat = inkMat(.25, false, ['#746f61', '#c6bda6']);
+    undercroftMat.defines = { ...undercroftMat.defines, WALK_WEAR: 1 };
+    const riprapMat = inkMat(.15, false, ['#636b60', '#a5a796']);
+    riprapMat.defines = { ...riprapMat.defines, TIDAL_STONE: 1 };
+    const approachGrassWash = vergeWash(.23, ['#798571', '#c1c6a8']);
+    const contactWashMat = vergeWash(.15, ['#4a4539', '#736958']);
+    app.cleanups.push(() => {
+      graniteMat.dispose(); copingMat.dispose(); portalDarkMat.dispose();
+      ballastMat.dispose(); railSteelMat.dispose(); undercroftMat.dispose();
+      riprapMat.dispose(); approachGrassWash.dispose(); contactWashMat.dispose();
+    });
+
+    const groundAt = (x, z) => onLand(x, z) ? (plantingSurface(x, z) ?? terrainTop(x, z)) : -.28;
+    const contactPos = [], contactCov = [], contactIdx = [];
+
+    function emitMesh(name, group, materialKey, mat, geometry) {
+      if (!geometry) return null;
+      const count = geometry.index ? geometry.index.count : (geometry.attributes.position?.count ?? 0);
+      if (!count) { geometry.dispose(); return null; }
+      const mesh = new THREE.Mesh(geometry, mat);
+      mesh.name = name;
+      mesh.userData.landscapeSurface = { group, name, material: materialKey };
+      mesh.userData.bridgeShoreArticulation = true;
+      scene.add(mesh);
+      return mesh;
+    }
+
+    function emitAcc(name, group, materialKey, mat, acc) {
+      if (!acc.l.length) return null;
+      return emitMesh(name, group, materialKey, mat, acc.mesh(mat, false).geometry);
+    }
+
+    function pushUpTri(indices, pts, a, b, c) {
+      const p = pts[a], q = pts[b], r = pts[c];
+      if ((q.x - p.x) * (r.z - p.z) - (q.z - p.z) * (r.x - p.x) < 0) indices.push(a, b, c);
+      else indices.push(a, c, b);
+    }
+
+    function pushOutQuad(indices, pts, b0, b1, t1, t0, cx, cz) {
+      const p0 = pts[b0], p1 = pts[b1], q0 = pts[t0];
+      const e1x = p1.x - p0.x, e1y = p1.y - p0.y, e1z = p1.z - p0.z;
+      const e2x = q0.x - p0.x, e2y = q0.y - p0.y, e2z = q0.z - p0.z;
+      const nx = e1y * e2z - e1z * e2y, nz = e1z * e2x - e1x * e2z;
+      const mx = (p0.x + p1.x) * .5 - cx, mz = (p0.z + p1.z) * .5 - cz;
+      if (nx * mx + nz * mz >= 0) indices.push(b0, b1, t1, b0, t1, t0);
+      else indices.push(b0, t1, b1, b0, t0, t1);
+    }
+
+    // Loft a convex/star-shaped 2D footprint [x, z][] from skirted bottom into ground up to topY(x, z).
+    function addSkirtedPlinth(ptsArr, idxArr, footprint, topAt, bottomDrop = .20) {
+      const n = footprint.length;
+      if (n < 3) return;
+      let cx = 0, cz = 0, topSum = 0;
+      for (const [x, z] of footprint) { cx += x / n; cz += z / n; }
+      const base = ptsArr.length;
+      for (const [x, z] of footprint) {
+        const ty = typeof topAt === 'function' ? topAt(x, z) : topAt;
+        const by = Math.min(ty - .16, groundAt(x, z) - bottomDrop);
+        topSum += ty / n;
+        ptsArr.push(V(x, by, z));
+      }
+      const topBase = ptsArr.length;
+      for (const [x, z] of footprint) {
+        const ty = typeof topAt === 'function' ? topAt(x, z) : topAt;
+        ptsArr.push(V(x, ty, z));
+      }
+      const centerIdx = ptsArr.length;
+      ptsArr.push(V(cx, topSum, cz));
+      for (let i = 0; i < n; i++) {
+        const next = (i + 1) % n;
+        pushOutQuad(idxArr, ptsArr, base + i, base + next, topBase + next, topBase + i, cx, cz);
+        pushUpTri(idxArr, ptsArr, centerIdx, topBase + i, topBase + next);
+      }
+    }
+
+    function addContactSkirt(footprint, spread = .95, alpha = .74) {
+      const n = footprint.length;
+      if (n < 3) return;
+      let cx = 0, cz = 0;
+      for (const [x, z] of footprint) { cx += x / n; cz += z / n; }
+      const first = contactPos.length / 3;
+      for (const [x, z] of footprint) {
+        const dx = x - cx, dz = z - cz, len = Math.hypot(dx, dz) || 1;
+        const ox = x + dx / len * spread, oz = z + dz / len * spread;
+        const iy = groundAt(x, z) + .026, oy = groundAt(ox, oz) + .022;
+        contactPos.push(x, iy, z, ox, oy, oz);
+        contactCov.push(alpha, 0);
+      }
+      for (let i = 0; i < n; i++) {
+        const next = (i + 1) % n;
+        const i0 = first + i * 2, o0 = i0 + 1, i1 = first + next * 2, o1 = i1 + 1;
+        for (const [a, b, c] of [[i0, o0, o1], [i0, o1, i1]]) {
+          const pa = contactPos.slice(a * 3, a * 3 + 3);
+          const pb = contactPos.slice(b * 3, b * 3 + 3);
+          const pc = contactPos.slice(c * 3, c * 3 + 3);
+          if (!triangleOnLand(pa, pb, pc)) continue;
+          if ((pb[0] - pa[0]) * (pc[2] - pa[2]) - (pb[2] - pa[2]) * (pc[0] - pa[0]) < 0) contactIdx.push(a, b, c);
+          else contactIdx.push(a, c, b);
+        }
+      }
+    }
+
+    function flushGeo(pts, idx, withWalkEdge = false, edges = null) {
+      if (!idx.length) return null;
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(p => p.toArray()), 3));
+      if (withWalkEdge && edges) g.setAttribute('walkEdge', new THREE.Float32BufferAttribute(edges, 1));
+      g.setIndex(idx);
+      g.computeVertexNormals();
+      return g;
+    }
+
+    // Loft a straight, non-self-intersecting battered wing/retaining wall + overhanging stone coping cap.
+    function addSlopedWingWall(wallPts, wallIdx, copPts, copIdx, pA, topA, pB, topB, halfThick = .46) {
+      const dx = pB.x - pA.x, dz = pB.z - pA.z, len = Math.hypot(dx, dz);
+      if (len < .1) return;
+      const nx = -dz / len, nz = dx / len;
+      const cx = (pA.x + pB.x) * .5, cz = (pA.z + pB.z) * .5;
+      const quad = [
+        [pA.x - nx * halfThick, pA.z - nz * halfThick, topA],
+        [pA.x + nx * halfThick, pA.z + nz * halfThick, topA],
+        [pB.x + nx * halfThick, pB.z + nz * halfThick, topB],
+        [pB.x - nx * halfThick, pB.z - nz * halfThick, topB]
+      ];
+      const base = wallPts.length;
+      for (const [x, z, ty] of quad) {
+        const batter = Math.max(0, ty - groundAt(x, z)) * .16;
+        const bx = x + (x - cx) / (halfThick + .5) * batter * .25;
+        const bz = z + (z - cz) / (halfThick + .5) * batter * .25;
+        wallPts.push(V(bx, Math.min(ty - .20, groundAt(bx, bz) - .28), bz));
+      }
+      const topStart = wallPts.length;
+      for (const [x, z, ty] of quad) wallPts.push(V(x, ty, z));
+      for (let i = 0; i < 4; i++) {
+        const next = (i + 1) % 4;
+        pushOutQuad(wallIdx, wallPts, base + i, base + next, topStart + next, topStart + i, cx, cz);
+      }
+      pushUpTri(wallIdx, wallPts, topStart, topStart + 1, topStart + 2);
+      pushUpTri(wallIdx, wallPts, topStart, topStart + 2, topStart + 3);
+      addContactSkirt(quad.map(([x, z]) => [x, z]), .85, .68);
+
+      // Overhanging dressed-stone coping slab on top of the wing wall
+      const ch = halfThick + .11, ext = .12;
+      const ux = dx / len * ext, uz = dz / len * ext;
+      const cQuad = [
+        [pA.x - ux - nx * ch, pA.z - uz - nz * ch, topA],
+        [pA.x - ux + nx * ch, pA.z - uz + nz * ch, topA],
+        [pB.x + ux + nx * ch, pB.z + uz + nz * ch, topB],
+        [pB.x + ux - nx * ch, pB.z + uz - nz * ch, topB]
+      ];
+      const cBot = copPts.length;
+      for (const [x, z, ty] of cQuad) copPts.push(V(x, ty - .01, z));
+      const cTop = copPts.length;
+      for (const [x, z, ty] of cQuad) copPts.push(V(x, ty + .14, z));
+      for (let i = 0; i < 4; i++) {
+        const next = (i + 1) % 4;
+        pushOutQuad(copIdx, copPts, cBot + i, cBot + next, cTop + next, cTop + i, cx, cz);
+      }
+      pushUpTri(copIdx, copPts, cTop, cTop + 1, cTop + 2);
+      pushUpTri(copIdx, copPts, cTop, cTop + 2, cTop + 3);
+    }
+    // Terrain-hugging 3-rail stone path ribbon (walkEdge = -1, 0, +1) strictly on land.
+    function buildGroundRibbon(ptsOut, idxOut, edgesOut, centerline, width, lift = .048, withContact = false) {
+      const rows = [];
+      for (let i = 0; i < centerline.length; i++) {
+        const cur = centerline[i];
+        const prev = centerline[Math.max(0, i - 1)], next = centerline[Math.min(centerline.length - 1, i + 1)];
+        const tx = next.x - prev.x, tz = next.z - prev.z, len = Math.hypot(tx, tz) || 1;
+        const nx = -tz / len, nz = tx / len;
+        const w = typeof width === 'function' ? width(i / Math.max(1, centerline.length - 1)) : width;
+        const rails = [-1, 0, 1].map(u => {
+          const rx = cur.x + nx * u * w * .5, rz = cur.z + nz * u * w * .5;
+          if (!onLand(rx, rz)) return null;
+          return V(rx, groundAt(rx, rz) + lift, rz);
+        });
+        if (rails.every(Boolean)) rows.push({ rails, nx, nz, w });
+      }
+      if (rows.length < 2) return;
+      const startIdx = ptsOut.length;
+      for (const r of rows) {
+        ptsOut.push(...r.rails);
+        edgesOut.push(-1, 0, 1);
+      }
+      for (let i = 1; i < rows.length; i++) {
+        for (let c = 0; c < 2; c++) {
+          const a = startIdx + (i - 1) * 3 + c, b = a + 1, d = startIdx + i * 3 + c, e = d + 1;
+          for (const [i0, i1, i2] of [[a, d, e], [a, e, b]]) {
+            if (triangleOnLand(ptsOut[i0].toArray(), ptsOut[i1].toArray(), ptsOut[i2].toArray())) {
+              pushUpTri(idxOut, ptsOut, i0, i1, i2);
+            }
+          }
+        }
+      }
+      if (withContact) {
+        for (const side of [-1, 1]) {
+          const base = contactPos.length / 3;
+          for (const r of rows) {
+            const edgePt = side < 0 ? r.rails[0] : r.rails[2];
+            const ox = edgePt.x + r.nx * side * .55, oz = edgePt.z + r.nz * side * .55;
+            contactPos.push(edgePt.x, groundAt(edgePt.x, edgePt.z) + .024, edgePt.z, ox, groundAt(ox, oz) + .02, oz);
+            contactCov.push(.48, 0);
+          }
+          for (let i = 1; i < rows.length; i++) {
+            const i0 = base + (i - 1) * 2, o0 = i0 + 1, i1 = base + i * 2, o1 = i1 + 1;
+            for (const [a, b, c] of [[i0, o0, o1], [i0, o1, i1]]) {
+              const pa = contactPos.slice(a * 3, a * 3 + 3), pb = contactPos.slice(b * 3, b * 3 + 3), pc = contactPos.slice(c * 3, c * 3 + 3);
+              if (!triangleOnLand(pa, pb, pc)) continue;
+              if ((pb[0] - pa[0]) * (pc[2] - pa[2]) - (pb[2] - pa[2]) * (pc[0] - pa[0]) < 0) contactIdx.push(a, b, c);
+              else contactIdx.push(a, c, b);
+            }
+          }
+        }
+      }
+    }
+
+    // Low-poly faceted riprap mound seated partly into shallow water / bank toe.
+    function addRiprapMound(ptsOut, idxOut, cx, cz, rx, rz, crestY, yaw, phase) {
+      const sides = 7;
+      const c = Math.cos(yaw), s = Math.sin(yaw);
+      const baseIdx = ptsOut.length;
+      const botY = Math.min(-.36, groundAt(cx, cz) - .24);
+      for (let k = 0; k < sides; k++) {
+        const a = k / sides * Math.PI * 2;
+        const jitter = .82 + .22 * Math.sin(a * 2 + phase) + .12 * Math.cos(a * 3 - phase);
+        const lx = Math.cos(a) * rx * jitter, lz = Math.sin(a) * rz * jitter;
+        const wx = cx + c * lx - s * lz, wz = cz + s * lx + c * lz;
+        ptsOut.push(V(wx, botY, wz));
+      }
+      const midIdx = ptsOut.length;
+      for (let k = 0; k < sides; k++) {
+        const a = k / sides * Math.PI * 2 + .18;
+        const jitter = .66 + .18 * Math.cos(a * 2 - phase);
+        const lx = Math.cos(a) * rx * jitter, lz = Math.sin(a) * rz * jitter;
+        const wx = cx + c * lx - s * lz, wz = cz + s * lx + c * lz;
+        ptsOut.push(V(wx, crestY * .72, wz));
+      }
+      const topIdx = ptsOut.length;
+      ptsOut.push(V(cx + c * rx * .08, crestY, cz + s * rx * .08));
+      for (let k = 0; k < sides; k++) {
+        const next = (k + 1) % sides;
+        pushOutQuad(idxOut, ptsOut, baseIdx + k, baseIdx + next, midIdx + next, midIdx + k, cx, cz);
+        pushUpTri(idxOut, ptsOut, topIdx, midIdx + k, midIdx + next);
+      }
+    }
+
+    // Sample shoreline crossing point along local ray (u -> shore s) using binary search on onLand.
+    function traceShoreline(localToWorldFn, uValues, landS, waterS) {
+      return uValues.map(u => {
+        let lo = waterS, hi = landS;
+        for (let iter = 0; iter < 16; iter++) {
+          const mid = (lo + hi) * .5;
+          const p = localToWorldFn(u, mid);
+          if (onLand(p.x, p.z)) hi = mid; else lo = mid;
+        }
+        const shore = localToWorldFn(u, (lo + hi) * .5);
+        const landPt = localToWorldFn(u, hi + Math.sign(landS - waterS) * 2.2);
+        const waterPt = localToWorldFn(u, lo - Math.sign(landS - waterS) * 1.6);
+        const inDir = V(landPt.x - waterPt.x, 0, landPt.z - waterPt.z).normalize();
+        return { u, shore, inDir };
+      });
+    }
+
+    // Build a two-tier dressed-stone shoreline revetment + coping + riprap clusters.
+    function buildShoreRevetment(groupName, labelPrefix, localToWorldFn, uMin, uMax, landS, waterS, phaseSeed) {
+      const steps = 16;
+      const us = Array.from({ length: steps + 1 }, (_, i) => THREE.MathUtils.lerp(uMin, uMax, i / steps));
+      const trace = traceShoreline(localToWorldFn, us, landS, waterS);
+      const revPts = [], revIdx = [], copPts = [], copIdx = [], ripPts = [], ripIdx = [];
+      const rows = trace.map(({ shore, inDir }, i) => {
+        const endTaper = THREE.MathUtils.smoothstep(Math.min(i, steps - i), 0, 2.5);
+        const crestH = .42 + .26 * endTaper;
+        const bermH = .18 + .12 * endTaper;
+        const pToe = shore.clone().addScaledVector(inDir, -1.15).setY(-.38);
+        const pWater = shore.clone().addScaledVector(inDir, -.28).setY(bermH);
+        const pBerm = shore.clone().addScaledVector(inDir, .62).setY(bermH + .04);
+        const gIn = Math.max(LAND_Y, groundAt(shore.x + inDir.x * 1.65, shore.z + inDir.z * 1.65));
+        const topY = Math.max(gIn + .08 * endTaper, LAND_Y + .06 * endTaper, crestH);
+        const pCrest = shore.clone().addScaledVector(inDir, 1.35).setY(topY);
+        const pBack = shore.clone().addScaledVector(inDir, 2.35);
+        const backGround = onLand(pBack.x, pBack.z) ? groundAt(pBack.x, pBack.z) : LAND_Y;
+        pBack.y = Math.min(topY - .04, backGround + .035);
+        const pSkirt = pBack.clone().setY(Math.min(pBack.y - .18, backGround - .22));
+        return { shore, inDir, pToe, pWater, pBerm, pCrest, pBack, pSkirt, topY, endTaper };
+      });
+      const cols = 6;
+      for (const r of rows) revPts.push(r.pToe, r.pWater, r.pBerm, r.pCrest, r.pBack, r.pSkirt);
+      for (let i = 1; i < rows.length; i++) {
+        for (let c = 0; c < cols - 1; c++) {
+          const a = (i - 1) * cols + c, b = a + 1, d = i * cols + c, e = d + 1;
+          pushUpTri(revIdx, revPts, a, d, e);
+          pushUpTri(revIdx, revPts, a, e, b);
+        }
+      }
+      // Projecting coping stones along the upper crest
+      const copAcc = new Acc();
+      for (let i = 1; i < rows.length - 1; i++) {
+        const a = rows[i - 1].pCrest, b = rows[i].pCrest;
+        const len = Math.hypot(b.x - a.x, b.z - a.z);
+        if (len < .05) continue;
+        const midX = (a.x + b.x) * .5, midZ = (a.z + b.z) * .5;
+        const yaw = Math.atan2(b.x - a.x, b.z - a.z);
+        copAcc.box(.48, .11, len * .94, midX, (a.y + b.y) * .5 + .045, midZ, yaw);
+      }
+      // Clustered riprap boulders at the waterline toe, heaviest near the bridge axis (center of trace)
+      for (const idx of [2, 4, 6, 7, 8, 9, 10, 12, 14]) {
+        const r = rows[idx];
+        if (!r) continue;
+        const nearAxis = 1 - Math.abs(idx - steps * .5) / (steps * .5);
+        const out = r.shore.clone().addScaledVector(r.inDir, -.35 - .55 * (idx % 2));
+        const yaw = Math.atan2(r.inDir.x, r.inDir.z) + idx * .7;
+        addRiprapMound(ripPts, ripIdx, out.x, out.z, .95 + .75 * nearAxis, .72 + .52 * nearAxis, .22 + .24 * nearAxis, yaw, phaseSeed + idx);
+      }
+      emitMesh(labelPrefix + ' · 条石驳岸', groupName, 'BankStone', graniteMat, flushGeo(revPts, revIdx));
+      emitAcc(labelPrefix + ' · 驳岸压顶石', groupName, 'ShoreStone', copingMat, copAcc);
+      emitMesh(labelPrefix + ' · 岸脚抛石护坦', groupName, 'ShoreStone', riprapMat, flushGeo(ripPts, ripIdx));
+    }
+
+    /* ── 一、武汉长江大桥（bridge）桥岸构造 ── */
+    const wGroup = '武汉长江大桥';
+    // Exact mapping matching tools/blender/bridge.py (including bend_hanyang for s > 83).
+    function wuhanBridgePt(xBl, zBl, s) {
+      let u = xBl, sBent = s;
+      if (s > 83) {
+        const d = s - 83, t = Math.min(1, d / 12);
+        const offset = 1.24 * (12 * t ** 3 * (1 - .5 * t) + Math.max(0, d - 12));
+        const slope = 1.24 * t * t * (3 - 2 * t);
+        const len = Math.hypot(bridgeLengthRatio, slope);
+        u = offset + xBl * bridgeLengthRatio / len;
+        sBent = s - xBl * slope / (bridgeLengthRatio * len);
+      }
+      return bridge.localToWorld(V(u, zBl, sBent));
+    }
+
+    const wGranitePts = [], wGraniteIdx = [], wCopingPts = [], wCopingIdx = [];
+    const wCopingAcc = new Acc(), wGraniteAcc = new Acc();
+    const wDarkAcc = new Acc(), wBallastPts = [], wBallastIdx = [], wRailPts = [], wRailIdx = [];
+    const wUndercroftPts = [], wUndercroftIdx = [], wUndercroftEdges = [];
+    const wDeckLocalZ = absS => 14.1 - Math.max(0, absS - 72) * ((14.1 - (11.9 - 82 * .127)) / 82);
+    const wDeckWorldY = s => wuhanBridgePt(0, wDeckLocalZ(Math.abs(s)), s).y;
+
+    for (const sign of [-1, 1]) {
+      const bank = sign < 0 ? '武昌' : '汉阳';
+
+      // 1. 主桥台（s = ±72）外八字条石翼墙 + 桥岸条石驳岸与抛石护坦
+      for (const sideX of [-1, 1]) {
+        const pInner = wuhanBridgePt(sideX * 5.55, 5.35, sign * 72.1);
+        const pOuter = wuhanBridgePt(sideX * 10.9, 0, sign * 76.6);
+        const outerTop = Math.min(pInner.y - 1.1, Math.max(LAND_Y + .52, groundAt(pOuter.x, pOuter.z) + .64));
+        addSlopedWingWall(wGranitePts, wGraniteIdx, wCopingPts, wCopingIdx, pInner, pInner.y, pOuter, outerTop, .48);
+      }
+
+      buildShoreRevetment(
+        wGroup,
+        wGroup + ' · ' + bank,
+        (u, s) => wuhanBridgePt(u, 0, s),
+        -18, 18,
+        sign * 78, sign * 63,
+        sign < 0 ? 1.3 : 4.7
+      );
+
+      // 2. 四座桥头堡（s = ±82, x = ±8.6）双层花岗岩须弥台基、连廊前庭与折跑登桥踏道
+      const octFoot = (cx, s, rad) => {
+        const cut = rad * .28;
+        return [
+          [rad, rad - cut], [rad - cut, rad], [-rad + cut, rad], [-rad, rad - cut],
+          [-rad, -rad + cut], [-rad + cut, -rad], [rad - cut, -rad], [rad, -rad + cut]
+        ].map(([dx, ds]) => {
+          const p = wuhanBridgePt(cx + dx, 0, s + ds);
+          return [p.x, p.z];
+        });
+      };
+      const towerBases = [-1, 1].map(sideX => {
+        const center = wuhanBridgePt(sideX * 8.6, 0, sign * 82);
+        const gBase = Math.max(LAND_Y, groundAt(center.x, center.z));
+        const lowerTop = gBase + .46, upperTop = gBase + 1.06;
+        const lowerLoop = octFoot(sideX * 8.6, sign * 82, 4.65);
+        const upperLoop = octFoot(sideX * 8.6, sign * 82, 3.62);
+        const copingLoop = octFoot(sideX * 8.6, sign * 82, 3.80);
+        addSkirtedPlinth(wGranitePts, wGraniteIdx, lowerLoop, lowerTop, .28);
+        addSkirtedPlinth(wGranitePts, wGraniteIdx, upperLoop, upperTop, .22);
+        addContactSkirt(lowerLoop, 1.05, .78);
+        // Projecting coping collar around upper plinth
+        for (let k = 0; k < copingLoop.length; k++) {
+          const [ax, az] = copingLoop[k], [bx, bz] = copingLoop[(k + 1) % copingLoop.length];
+          const len = Math.hypot(bx - ax, bz - az);
+          wCopingAcc.box(.34, .14, len + .08, (ax + bx) * .5, upperTop + .05, (az + bz) * .5, Math.atan2(bx - ax, bz - az));
+        }
+        // Stepped approach flight descending outward onto lower riverbank terraces (skip cliff-facing flanks)
+        const toeProbe = wuhanBridgePt(sideX * (8.6 + 6.8), 0, sign * 82);
+        const stairSteps = onLand(toeProbe.x, toeProbe.z) && groundAt(toeProbe.x, toeProbe.z) < upperTop - .28 ? 7 : 0;
+        for (let st = 0; st < stairSteps; st++) {
+          const frac = (st + .5) / stairSteps;
+          const localX = sideX * (8.6 + 3.55 + st * .52);
+          const p = wuhanBridgePt(localX, 0, sign * 82);
+          if (!onLand(p.x, p.z)) continue;
+          const g = groundAt(p.x, p.z);
+          const stepTop = Math.max(g + .06, THREE.MathUtils.lerp(upperTop - .06, g + .08, frac));
+          const foot = Math.min(stepTop - .18, g - .18);
+          const dirP = wuhanBridgePt(localX + sideX, 0, sign * 82);
+          const yaw = Math.atan2(dirP.x - p.x, dirP.z - p.z);
+          wGraniteAcc.box(2.15, stepTop - foot, .46, p.x, (stepTop + foot) * .5, p.z, yaw);
+          if (st === 0 || st === stairSteps - 1 || st === 3) {
+            for (const cheek of [-1, 1]) {
+              const cp = wuhanBridgePt(localX, 0, sign * (82 + cheek * 1.48));
+              const cTop = stepTop + .24;
+              wCopingAcc.box(.26, cTop - foot, .52, cp.x, (cTop + foot) * .5, cp.z, yaw);
+            }
+          }
+        }
+        return { gBase, lowerTop };
+      });
+      // Shared granite threshold linking both bridgehead pavilions under the span at s = ±82
+      const courtLoop = [
+        wuhanBridgePt(-5.8, 0, sign * 79.4),
+        wuhanBridgePt(5.8, 0, sign * 79.4),
+        wuhanBridgePt(5.8, 0, sign * 84.6),
+        wuhanBridgePt(-5.8, 0, sign * 84.6)
+      ].map(p => [p.x, p.z]);
+      const courtTop = Math.max(towerBases[0].gBase, towerBases[1].gBase) + .30;
+      addSkirtedPlinth(wGranitePts, wGraniteIdx, courtLoop, courtTop, .24);
+
+      // 3. 联拱引桥（ay = 84..144）墩座水平勒脚、拱下条石廊底铺地与近岸穿券沿江横路（|s| = 90）
+      for (const ay of [84, 96, 108, 120, 132, 144]) {
+        const pierDeckY = wDeckWorldY(sign * ay);
+        for (const px of [-4.13, 4.13]) {
+          const corners = [
+            wuhanBridgePt(px - 1.15, 0, sign * (ay - 1.22)),
+            wuhanBridgePt(px + 1.15, 0, sign * (ay - 1.22)),
+            wuhanBridgePt(px + 1.15, 0, sign * (ay + 1.22)),
+            wuhanBridgePt(px - 1.15, 0, sign * (ay + 1.22))
+          ];
+          if (!corners.every(p => onLand(p.x, p.z))) continue;
+          const maxG = Math.max(...corners.map(p => groundAt(p.x, p.z)));
+          // Skip uphill piers already embedded close to the arch soffit so collars never pierce the road deck.
+          if (maxG > pierDeckY - 1.45) continue;
+          const collarTop = Math.min(maxG + .26, pierDeckY - 1.20);
+          const loop = corners.map(p => [p.x, p.z]);
+          addSkirtedPlinth(wGranitePts, wGraniteIdx, loop, collarTop, .22);
+          addContactSkirt(loop, .65, .66);
+          const center = wuhanBridgePt(px, 0, sign * ay);
+          const ahead = wuhanBridgePt(px, 0, sign * (ay + 1));
+          wCopingAcc.box(2.42 * bridgeScale + .24, .11, 2.52 * bridgeScale * bridgeLengthRatio + .24,
+            center.x, collarTop + .045, center.z, Math.atan2(ahead.x - center.x, ahead.z - center.z));
+        }
+      }
+
+      // Undercroft stone gallery ribbon running beneath the approach arches (|s| = 83..150)
+      const underCenters = Array.from({ length: 24 }, (_, i) => wuhanBridgePt(0, 0, sign * (83 + i * 2.9)));
+      buildGroundRibbon(wUndercroftPts, wUndercroftIdx, wUndercroftEdges, underCenters, 5.2, .045, true);
+
+      // Cross-arch riverside roadway threading cleanly through the first clear coastal arch bay (|s| = 90)
+      const crossArchCenters = Array.from({ length: 19 }, (_, i) => {
+        const u = -18 + i * 2;
+        return wuhanBridgePt(u, 0, sign * 90 + Math.sin(u * .09) * .8);
+      });
+      buildGroundRibbon(wUndercroftPts, wUndercroftIdx, wUndercroftEdges, crossArchCenters, u => THREE.MathUtils.lerp(2.8, 3.2, Math.sin(u * Math.PI)), .055, true);
+
+      // 4. 下层京广铁路延伸（自 |s| = 106.6 盲端接出，双轨碎石道床 + 石砌高架/路堑挡墙 + 山麓八字洞门）
+      const railStartS = 106.6, railEndS = sign < 0 ? 129.5 : 123.5;
+      const railCount = 14;
+      const startWorld = wuhanBridgePt(0, 7.10, sign * railStartS);
+      const railStations = Array.from({ length: railCount + 1 }, (_, i) => {
+        const t = i / railCount;
+        const s = THREE.MathUtils.lerp(railStartS, railEndS, t);
+        // Stay clear of Tortoise Hill's steep -x summit shoulder while diverging gently along its south toe.
+        const lateralShift = sign > 0 ? 1.8 * THREE.MathUtils.smoothstep(t, .10, .95) : 0;
+        const center = wuhanBridgePt(lateralShift, 0, sign * s);
+        const left = wuhanBridgePt(lateralShift - 3.25, 0, sign * s);
+        const right = wuhanBridgePt(lateralShift + 3.25, 0, sign * s);
+        const gMid = groundAt(center.x, center.z);
+        const ceilingY = wDeckWorldY(sign * s) - 1.15;
+        const endBedY = Math.min(ceilingY - .85, sign < 0 ? Math.max(gMid + .42, 3.35) : Math.max(gMid + .38, 2.95));
+        const bedY = Math.min(ceilingY - .65, THREE.MathUtils.lerp(startWorld.y - .32, endBedY, THREE.MathUtils.smoothstep(t, 0, 1)));
+        return { t, s, center, left, right, bedY, gMid, ceilingY };
+      });
+      // Substructure & side parapets/retaining walls along the railway corridor
+      for (let i = 0; i < railCount; i++) {
+        const a = railStations[i], b = railStations[i + 1];
+        if (!onLand(a.center.x, a.center.z) || !onLand(b.center.x, b.center.z)) continue;
+        const quad = [
+          [a.left.x, a.left.z], [a.right.x, a.right.z],
+          [b.right.x, b.right.z], [b.left.x, b.left.z]
+        ];
+        const avgBed = (a.bedY + b.bedY) * .5;
+        const maxCeil = Math.min(a.ceilingY, b.ceilingY);
+        addSkirtedPlinth(wGranitePts, wGraniteIdx, quad, avgBed - .08, .25);
+        if (i % 2 === 0) addContactSkirt(quad, .62, .58);
+        // Twin ballast bed strip on top
+        const bIdx = wBallastPts.length;
+        const insetL_A = a.center.clone().lerp(a.left, .82).setY(a.bedY + .03);
+        const insetR_A = a.center.clone().lerp(a.right, .82).setY(a.bedY + .03);
+        const insetL_B = b.center.clone().lerp(b.left, .82).setY(b.bedY + .03);
+        const insetR_B = b.center.clone().lerp(b.right, .82).setY(b.bedY + .03);
+        wBallastPts.push(insetL_A, insetR_A, insetL_B, insetR_B);
+        pushUpTri(wBallastIdx, wBallastPts, bIdx, bIdx + 2, bIdx + 3);
+        pushUpTri(wBallastIdx, wBallastPts, bIdx, bIdx + 3, bIdx + 1);
+        // Side stone parapets strictly capped below the upper highway deck soffit
+        const segLen = Math.hypot(b.center.x - a.center.x, b.center.z - a.center.z);
+        const yaw = Math.atan2(b.center.x - a.center.x, b.center.z - a.center.z);
+        for (const sideU of [-.92, .92]) {
+          const pa = sideU < 0 ? a.left : a.right, pb = sideU < 0 ? b.left : b.right;
+          const gSide = Math.max(groundAt(pa.x, pa.z), groundAt(pb.x, pb.z));
+          const wallTop = Math.min(maxCeil, Math.max(avgBed + .44, Math.min(avgBed + 1.05, gSide + .24)));
+          const wallFoot = Math.min(avgBed - .14, gSide - .18);
+          if (wallTop > wallFoot + .12) {
+            wCopingAcc.box(.34, wallTop - wallFoot, segLen + .06, (pa.x + pb.x) * .5, (wallTop + wallFoot) * .5, (pa.z + pb.z) * .5, yaw);
+          }
+        }
+        // Lightweight ribbon rails (2 tris per rail per segment)
+        const acrossX = a.right.x - a.left.x, acrossZ = a.right.z - a.left.z;
+        const acrossLen = Math.hypot(acrossX, acrossZ) || 1;
+        const rx = acrossX / acrossLen * .055, rz = acrossZ / acrossLen * .055;
+        for (const trackOff of [-.42, -.16, .16, .42]) {
+          const ta = a.center.clone().lerp(trackOff < 0 ? a.left : a.right, Math.abs(trackOff));
+          const tb = b.center.clone().lerp(trackOff < 0 ? b.left : b.right, Math.abs(trackOff));
+          const rBase = wRailPts.length;
+          wRailPts.push(
+            V(ta.x - rx, a.bedY + .065, ta.z - rz), V(ta.x + rx, a.bedY + .065, ta.z + rz),
+            V(tb.x - rx, b.bedY + .065, tb.z - rz), V(tb.x + rx, b.bedY + .065, tb.z + rz)
+          );
+          pushUpTri(wRailIdx, wRailPts, rBase, rBase + 2, rBase + 3);
+          pushUpTri(wRailIdx, wRailPts, rBase, rBase + 3, rBase + 1);
+        }
+      }
+      // Masonry hillside railway portal (八字洞门) at railEndS, capped cleanly below highway soffit
+      const portal = railStations.at(-1), beforePortal = railStations.at(-2);
+      const portalYaw = Math.atan2(portal.center.x - beforePortal.center.x, portal.center.z - beforePortal.center.z);
+      const pGround = groundAt(portal.center.x, portal.center.z);
+      const portalTop = Math.min(portal.ceilingY - .15, Math.max(portal.bedY + 1.85, Math.min(portal.bedY + 2.25, pGround + .75)));
+      const portalFoot = Math.min(portal.bedY - .35, pGround - .28);
+      const boreH = Math.max(.95, Math.min(1.55, portalTop - portal.bedY - .34));
+      wGraniteAcc.box(6.1, portalTop - portalFoot, 1.10, portal.center.x, (portalTop + portalFoot) * .5, portal.center.z, portalYaw);
+      wCopingAcc.box(6.5, .20, 1.34, portal.center.x, portalTop + .08, portal.center.z, portalYaw);
+      const towardBridge = beforePortal.center.clone().sub(portal.center).setY(0).normalize();
+      const boreCenter = portal.center.clone().addScaledVector(towardBridge, .52);
+      wDarkAcc.box(4.1, boreH, .18, boreCenter.x, portal.bedY + boreH * .5, boreCenter.z, portalYaw);
+      wCopingAcc.box(4.6, .18, .32, boreCenter.x, portal.bedY + boreH + .08, boreCenter.z, portalYaw);
+      const pAcross = V(-towardBridge.z, 0, towardBridge.x);
+      for (const sideW of [-1, 1]) {
+        const wMid = portal.center.clone().addScaledVector(pAcross, sideW * 3.55).addScaledVector(towardBridge, 1.05);
+        const wFoot = Math.min(portalFoot, groundAt(wMid.x, wMid.z) - .22);
+        const wTop = Math.max(wFoot + .45, portalTop - .32);
+        wGraniteAcc.box(.56, wTop - wFoot, 2.25, wMid.x, (wTop + wFoot) * .5, wMid.z, portalYaw - sideW * .34);
+        wCopingAcc.box(.70, .14, 2.35, wMid.x, wTop + .06, wMid.z, portalYaw - sideW * .34);
+      }
+    }
+
+    // 5. 武汉长江大桥 station ±154 落地引道（wuhanApproachFeatures）收分挡土墙、压顶条石与草土放坡
+    const wApproachWallPts = [], wApproachWallIdx = [];
+    const wApproachGrassPts = [], wApproachGrassIdx = [], wApproachGrassCov = [];
+    for (const feature of wuhanApproachFeatures) {
+      const { stations } = feature;
+      for (const bankIdx of [0, 1]) {
+        const sgn = bankIdx === 0 ? -1 : 1;
+        const wallRows = [], grassRows = [];
+        for (let i = 0; i < stations.length; i++) {
+          const st = stations[i], outer = st.edges[bankIdx].outer;
+          if (!onLand(outer.x, outer.z)) continue;
+          const g = groundAt(outer.x, outer.z);
+          const rise = Math.max(0, outer.y - g);
+          const batter = .06 + rise * .34;
+          const toe = outer.clone().addScaledVector(st.normal, sgn * batter);
+          const toeG = onLand(toe.x, toe.z) ? groundAt(toe.x, toe.z) : g;
+          toe.y = Math.min(outer.y - .10, toeG - .18);
+          wallRows.push({ outer, toe, rise, normal: st.normal });
+          if (rise > .08 && i < stations.length - 2) {
+            const innerG = outer.clone().addScaledVector(st.normal, sgn * (batter * .75));
+            innerG.y = (onLand(innerG.x, innerG.z) ? groundAt(innerG.x, innerG.z) : g) + .04 + Math.min(.22, rise * .16);
+            const outerG = outer.clone().addScaledVector(st.normal, sgn * (batter + 1.65));
+            outerG.y = (onLand(outerG.x, outerG.z) ? groundAt(outerG.x, outerG.z) : g) + .02;
+            grassRows.push({ innerG, outerG });
+          }
+          // Continuous ribbon coping along raised approach sections (stepped every 3 stations to stay lightweight)
+          if (i > 2 && i % 3 === 0 && rise > .16) {
+            const prevOuter = stations[i - 3].edges[bankIdx].outer;
+            const segLen = Math.hypot(outer.x - prevOuter.x, outer.z - prevOuter.z);
+            if (segLen > .08) {
+              const mx = (outer.x + prevOuter.x) * .5 + st.normal.x * sgn * .08;
+              const mz = (outer.z + prevOuter.z) * .5 + st.normal.z * sgn * .08;
+              wCopingAcc.box(.28, .10, segLen + .05, mx, (outer.y + prevOuter.y) * .5 - .02, mz,
+                Math.atan2(outer.x - prevOuter.x, outer.z - prevOuter.z));
+            }
+          }
+        }
+        if (wallRows.length >= 2) {
+          const base = wApproachWallPts.length;
+          for (const r of wallRows) wApproachWallPts.push(r.outer, r.toe);
+          for (let i = 1; i < wallRows.length; i++) {
+            const a = base + (i - 1) * 2, b = a + 1, c = base + i * 2, d = c + 1;
+            const cx = stations[i].center.x, cz = stations[i].center.z;
+            pushOutQuad(wApproachWallIdx, wApproachWallPts, b, d, c, a, cx, cz);
+          }
+        }
+        if (grassRows.length >= 3) {
+          const base = wApproachGrassPts.length / 3;
+          grassRows.forEach((r, idx) => {
+            const fade = THREE.MathUtils.smoothstep(Math.min(idx, grassRows.length - 1 - idx), 0, 3);
+            wApproachGrassPts.push(r.innerG.x, r.innerG.y, r.innerG.z, r.outerG.x, r.outerG.y, r.outerG.z);
+            wApproachGrassCov.push(.86 * fade, 0);
+          });
+          for (let i = 1; i < grassRows.length; i++) {
+            const i0 = base + (i - 1) * 2, o0 = i0 + 1, i1 = base + i * 2, o1 = i1 + 1;
+            for (const [u, v, w] of [[i0, o0, o1], [i0, o1, i1]]) {
+              const pu = wApproachGrassPts.slice(u * 3, u * 3 + 3);
+              const pv = wApproachGrassPts.slice(v * 3, v * 3 + 3);
+              const pw = wApproachGrassPts.slice(w * 3, w * 3 + 3);
+              if (!triangleOnLand(pu, pv, pw)) continue;
+              if ((pv[0] - pu[0]) * (pw[2] - pu[2]) - (pv[2] - pu[2]) * (pw[0] - pu[0]) < 0) wApproachGrassIdx.push(u, v, w);
+              else wApproachGrassIdx.push(u, w, v);
+            }
+          }
+        }
+      }
+    }
+
+    if (wCopingPts.length) wCopingAcc.push(flushGeo(wCopingPts, wCopingIdx));
+    emitMesh('武汉长江大桥 · 台基与翼墙', wGroup, 'Masonry', graniteMat, flushGeo(wGranitePts, wGraniteIdx));
+    emitAcc('武汉长江大桥 · 台阶与洞门砌体', wGroup, 'Masonry', graniteMat, wGraniteAcc);
+    emitAcc('武汉长江大桥 · 压顶与线脚条石', wGroup, 'BankStone', copingMat, wCopingAcc);
+    emitAcc('武汉长江大桥 · 铁路涵洞暗膛', wGroup, 'Masonry', portalDarkMat, wDarkAcc);
+    emitMesh('武汉长江大桥 · 京广线碎石道床', wGroup, 'Path', ballastMat, flushGeo(wBallastPts, wBallastIdx));
+    emitMesh('武汉长江大桥 · 京广线双轨', wGroup, 'Masonry', railSteelMat, flushGeo(wRailPts, wRailIdx));
+    emitMesh('武汉长江大桥 · 联拱廊下与穿券铺地', wGroup, 'Path', undercroftMat, flushGeo(wUndercroftPts, wUndercroftIdx, true, wUndercroftEdges));
+    emitMesh('武汉长江大桥 · 引道坡脚收分挡墙', wGroup, 'BankStone', M.bankStone, flushGeo(wApproachWallPts, wApproachWallIdx));
+    if (wApproachGrassIdx.length) {
+      const gg = new THREE.BufferGeometry();
+      gg.setAttribute('position', new THREE.Float32BufferAttribute(wApproachGrassPts, 3));
+      gg.setAttribute('vergeCover', new THREE.Float32BufferAttribute(wApproachGrassCov, 1));
+      gg.setIndex(wApproachGrassIdx);
+      gg.computeVertexNormals();
+      emitMesh('武汉长江大桥 · 引道坡脚草土', wGroup, 'BankGrass', approachGrassWash, gg);
+    }
+
+    /* ── 二、鹦鹉洲长江大桥（yingwuzhou）桥岸构造 ── */
+    const yGroup = '鹦鹉洲长江大桥';
+    const yPt = (x, y, z) => yingwuzhou.localToWorld(V(x, y, z));
+    const yGranitePts = [], yGraniteIdx = [], yCopingPts = [], yCopingIdx = [];
+    const yCopingAcc = new Acc(), yGraniteAcc = new Acc();
+    const yDarkAcc = new Acc(), yRipPts = [], yRipIdx = [];
+    const yUndercroftPts = [], yUndercroftIdx = [], yUndercroftEdges = [];
+    const yDeckBase = yingwuzhou.position.y + (Math.round((7.70 - (100 - 71.5) * .095) * 128) / 128);
+
+    for (const side of [-1, 1]) {
+      const bank = side < 0 ? '汉阳' : '武昌';
+      const shoreLandZ = side < 0 ? -91 : 83, shoreWaterZ = side < 0 ? -74 : 71;
+
+      // 1. 两岸桥头条石驳岸 + 边塔/浅滩防冲抛石护坦
+      buildShoreRevetment(
+        yGroup,
+        yGroup + ' · ' + bank,
+        (u, z) => yPt(u, 0, z),
+        -16, 16,
+        shoreLandZ, shoreWaterZ,
+        side < 0 ? 2.4 : 5.9
+      );
+      // Scour protection riprap shelves around the river-edge side tower (z = ±71.5) and Hanyang near-shore pier (-83)
+      for (const [lx, lz, rx, rz, h] of [
+        [-9.2, side * 71.5, 2.2, 1.8, .28], [9.2, side * 71.5, 2.2, 1.8, .28],
+        ...(side < 0 ? [[-5.2, -83, 1.6, 1.3, .22], [5.2, -83, 1.6, 1.3, .22]] : [])
+      ]) {
+        const p = yPt(lx, 0, lz);
+        addRiprapMound(yRipPts, yRipIdx, p.x, p.z, rx, rz, h, yingwuzhou.rotation.y + lx * .1, lx + lz);
+      }
+
+      // 2. 四座悬索锚碇（z = ±91, x = ±7.34）双层条石台座、连台院落与陆上边跨墩勒脚
+      const anchChamfer = (cx, cz, hw, hd, cut) => [
+        [-hw + cut, -hd], [hw - cut, -hd], [hw, -hd + cut], [hw, hd - cut],
+        [hw - cut, hd], [-hw + cut, hd], [-hw, hd - cut], [-hw, -hd + cut]
+      ].map(([dx, dz]) => {
+        const p = yPt(cx + dx, 0, cz + dz);
+        return [p.x, p.z];
+      });
+      for (const sx of [-1, 1]) {
+        const center = yPt(sx * 7.34, 0, side * 91);
+        if (!onLand(center.x, center.z)) continue;
+        const g = Math.max(LAND_Y, groundAt(center.x, center.z));
+        const lowTop = g + .44, highTop = g + .96;
+        const lowLoop = anchChamfer(sx * 7.34, side * 91, 4.05, 5.45, .65);
+        const highLoop = anchChamfer(sx * 7.34, side * 91, 3.15, 4.55, .52);
+        const capLoop = anchChamfer(sx * 7.34, side * 91, 3.34, 4.74, .54);
+        if (lowLoop.every(([x, z]) => onLand(x, z))) {
+          addSkirtedPlinth(yGranitePts, yGraniteIdx, lowLoop, lowTop, .26);
+          addContactSkirt(lowLoop, 1.10, .78);
+        }
+        if (highLoop.every(([x, z]) => onLand(x, z))) {
+          addSkirtedPlinth(yGranitePts, yGraniteIdx, highLoop, highTop, .22);
+          for (let k = 0; k < capLoop.length; k++) {
+            const [ax, az] = capLoop[k], [bx, bz] = capLoop[(k + 1) % capLoop.length];
+            const len = Math.hypot(bx - ax, bz - az);
+            yCopingAcc.box(.32, .14, len + .08, (ax + bx) * .5, highTop + .05, (az + bz) * .5, Math.atan2(bx - ax, bz - az));
+          }
+        }
+        // Short inspection stair on the outer flank of each anchorage podium
+        const ahead = yPt(sx * 7.34, 0, side * 92);
+        const yaw = Math.atan2(ahead.x - center.x, ahead.z - center.z);
+        for (let st = 0; st < 4; st++) {
+          const sp = yPt(sx * (7.34 + 3.25 + st * .45), 0, side * 91);
+          if (!onLand(sp.x, sp.z)) continue;
+          const sg = groundAt(sp.x, sp.z);
+          const sTop = THREE.MathUtils.lerp(highTop - .08, sg + .08, (st + .5) / 4);
+          const sFoot = Math.min(sTop - .16, sg - .16);
+          yGraniteAcc.box(.44, sTop - sFoot, 1.95, sp.x, (sTop + sFoot) * .5, sp.z, yaw);
+        }
+      }
+      // Shared anchorage compound terrace linking the twin anchorages & under-deck walk (|z| = 87.2..99.6)
+      const compoundZ0 = side < 0 ? -87.2 : 85.2, compoundZ1 = side * 99.6;
+      const compoundLoop = [
+        yPt(-10.8, 0, compoundZ0), yPt(10.8, 0, compoundZ0),
+        yPt(10.8, 0, compoundZ1), yPt(-10.8, 0, compoundZ1)
+      ];
+      if (compoundLoop.every(p => onLand(p.x, p.z))) {
+        const cPts = compoundLoop.map(p => [p.x, p.z]);
+        const cTop = Math.max(...compoundLoop.map(p => groundAt(p.x, p.z))) + .20;
+        addSkirtedPlinth(yGranitePts, yGraniteIdx, cPts, cTop, .22);
+        addContactSkirt(cPts, .85, .64);
+      }
+      // Overland approach pier plinth collars (z = ±97.2 and Wuchang z = +83)
+      for (const [pz, pw] of [[97.2, 13.1], ...(side > 0 ? [[83, 12.8]] : [])]) {
+        const pLoop = anchChamfer(0, side * pz, pw * .5 + .55, 2.05, .42);
+        if (!pLoop.every(([x, z]) => onLand(x, z))) continue;
+        const maxG = Math.max(...pLoop.map(([x, z]) => groundAt(x, z)));
+        const pTop = maxG + .34;
+        addSkirtedPlinth(yGranitePts, yGraniteIdx, pLoop, pTop, .24);
+        addContactSkirt(pLoop, .72, .68);
+        const pc = yPt(0, 0, side * pz), pa = yPt(0, 0, side * (pz + 1));
+        yCopingAcc.box(pw + 1.28, .12, 4.28 * yingwuzhou.scale.z, pc.x, pTop + .05, pc.z,
+          Math.atan2(pa.x - pc.x, pa.z - pc.z));
+      }
+
+      // 3. z = ±100 外八字桥台翼墙、挡墙挑出压顶条石与 |z| = 112 沿江穿桥框构门洞及横街
+      for (const sx of [-1, 1]) {
+        const pIn = yPt(sx * 7.65, 0, side * 99.8);
+        const pOut = yPt(sx * 11.4, 0, side * 104.2);
+        if (!onLand(pIn.x, pIn.z) || !onLand(pOut.x, pOut.z)) continue;
+        const topIn = yDeckBase - .46, topOut = groundAt(pOut.x, pOut.z) + .68;
+        addSlopedWingWall(yGranitePts, yGraniteIdx, yCopingPts, yCopingIdx, pIn, topIn, pOut, topOut, .48);
+      }
+
+      // Framed riverside cross-underpass portal (沿江穿桥框构门洞) at z = ±112 + cross street ribbon
+      const portalZ = 112;
+      const tPortal = (portalZ - 100) / 50;
+      const portalShiftX = side < 0 ? 0 : 4.8 * THREE.MathUtils.smoothstep(tPortal, .25, .88);
+      const junction = yingwuzhouJunction(side);
+      const junctionY = terrainTop(junction.x, junction.z) + .068;
+      const rampYAtPortal = THREE.MathUtils.lerp(yDeckBase, junctionY, THREE.MathUtils.smoothstep(tPortal, 0, 1))
+        - .095 * 50 * tPortal * (1 - tPortal) ** 2;
+      const rampHalfAtPortal = THREE.MathUtils.lerp(7.735, 5.2, THREE.MathUtils.smoothstep(tPortal, .11, .91));
+      const pCenter = yPt(portalShiftX, 0, side * portalZ);
+      const pAhead = yPt(portalShiftX, 0, side * (portalZ + 2));
+      const rampYaw = Math.atan2(pAhead.x - pCenter.x, pAhead.z - pCenter.z);
+      const acrossDir = V(Math.cos(rampYaw), 0, -Math.sin(rampYaw));
+      const gPortal = groundAt(pCenter.x, pCenter.z);
+      const lintelTop = Math.min(rampYAtPortal - .36, gPortal + 2.55);
+      if (lintelTop > gPortal + 1.35) {
+        const clearH = lintelTop - gPortal;
+        for (const sx of [-1, 1]) {
+          const outDist = rampHalfAtPortal + Math.max(0, rampYAtPortal - gPortal) * .36 + .08;
+          const faceCenter = pCenter.clone().addScaledVector(acrossDir, sx * outDist);
+          const foot = gPortal - .20;
+          // Dark shadow opening recessed just proud of the sloped retaining face
+          yDarkAcc.box(.22, clearH - .22, 4.2, faceCenter.x, gPortal + (clearH - .22) * .5, faceCenter.z, rampYaw);
+          // Stone lintel beam & coping cornice over the portal mouth
+          yGraniteAcc.box(.56, .34, 5.35, faceCenter.x, lintelTop - .05, faceCenter.z, rampYaw);
+          yCopingAcc.box(.68, .13, 5.55, faceCenter.x, lintelTop + .15, faceCenter.z, rampYaw);
+          // Paired stone jamb piers framing left & right of the underpass opening
+          for (const sideAlong of [-2.35, 2.35]) {
+            const jamb = faceCenter.clone().add(V(Math.sin(rampYaw) * sideAlong, 0, Math.cos(rampYaw) * sideAlong));
+            yGraniteAcc.box(.58, lintelTop - foot, .58, jamb.x, (lintelTop + foot) * .5, jamb.z, rampYaw);
+          }
+        }
+        // Cross-underpass paved carriageway threading from riverward side to inland side
+        const crossPts = Array.from({ length: 17 }, (_, i) => {
+          const d = -14.5 + i * 1.8125;
+          return pCenter.clone().addScaledVector(acrossDir, d);
+        });
+        buildGroundRibbon(yUndercroftPts, yUndercroftIdx, yUndercroftEdges, crossPts, 3.35, .055, true);
+      }
+    }
+
+    if (yCopingPts.length) yCopingAcc.push(flushGeo(yCopingPts, yCopingIdx));
+    emitMesh('鹦鹉洲长江大桥 · 锚碇台院与翼墙', yGroup, 'Masonry', graniteMat, flushGeo(yGranitePts, yGraniteIdx));
+    emitAcc('鹦鹉洲长江大桥 · 踏步与穿桥门框', yGroup, 'Masonry', graniteMat, yGraniteAcc);
+    emitAcc('鹦鹉洲长江大桥 · 台院压顶条石', yGroup, 'BankStone', copingMat, yCopingAcc);
+    emitAcc('鹦鹉洲长江大桥 · 穿桥通道暗膛', yGroup, 'Masonry', portalDarkMat, yDarkAcc);
+    emitMesh('鹦鹉洲长江大桥 · 边塔防冲抛石', yGroup, 'ShoreStone', riprapMat, flushGeo(yRipPts, yRipIdx));
+    emitMesh('鹦鹉洲长江大桥 · 沿江穿桥横路', yGroup, 'Path', undercroftMat, flushGeo(yUndercroftPts, yUndercroftIdx, true, yUndercroftEdges));
+
+    if (contactIdx.length) {
+      const cg = new THREE.BufferGeometry();
+      cg.setAttribute('position', new THREE.Float32BufferAttribute(contactPos, 3));
+      cg.setAttribute('vergeCover', new THREE.Float32BufferAttribute(contactCov, 1));
+      cg.setIndex(contactIdx);
+      cg.computeVertexNormals();
+      emitMesh('两桥岸际构造接地墨', '两桥岸际构造', 'Path', contactWashMat, cg);
     }
   }

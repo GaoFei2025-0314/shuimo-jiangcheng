@@ -349,3 +349,5 @@
   const towerPark = buildTowerPark();
   // 核心区街具最后落位：屋舍、塔园与地标石径此时都已登记。
   buildCoreFurniture({ roadAt, approachHalfWidth, guards: cityGround.coreGuards });
+  // 两座跨江大桥的桥岸土木交界构造（台基、翼墙、穿券、京广线路堑洞门、锚碇台院、驳岸护坦与接地暗墨）。
+  buildBridgeShoreArticulation();
