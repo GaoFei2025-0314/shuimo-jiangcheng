@@ -6,10 +6,12 @@
     const elements = ['title', 'poem', 'sound', 'map-actions', 'dock'].map(id => document.getElementById(id));
     const paintingButton = document.getElementById('painting-toggle'), walkOpen = document.getElementById('walk-open');
     const actions = document.getElementById('map-actions'), moreButton = document.getElementById('more-toggle');
-    const paintingExtras = ['title', 'sound', 'poem-toggle', 'more-toggle', 'dock', 'marks', 'labels', 'tip']
+    const seasonWrap = document.getElementById('season-wrap'), seasonToggle = document.getElementById('season-toggle');
+    const seasonMenu = document.getElementById('season-menu'), walkView = document.getElementById('walk-view');
+    const paintingExtras = ['title', 'sound', 'poem-toggle', 'dock', 'marks', 'labels', 'tip']
       .map(id => document.getElementById(id));
     const sceneryOverlays = ['title', 'labels', 'marks'].map(id => document.getElementById(id));
-    let panel = null, painting = false, bridgeDetail = false, menu = false;
+    let panel = null, painting = false, bridgeDetail = false, menu = false, seasonOpen = false;
     // 入场动画只演一次：最后一件（「乐」）落定、3 秒兜底或用户先一步操作面板时，标记为已入场。
     const markEntered = () => document.body.toggleAttribute('data-entered', true);
     document.getElementById('sound').addEventListener('animationend', markEntered, { once: true });
@@ -17,30 +19,61 @@
     app.cleanups.push(() => clearTimeout(enterTimer));
     // 全端统一的「⋯」入口：桌面展开卷尾低频抽屉（快捷键与版权），手机展开完整操作竖条。
     const moreDrawer = document.getElementById('more-drawer');
+    function syncSeasonMenu() {
+      seasonMenu.hidden = !media.matches && !seasonOpen;
+      seasonToggle.setAttribute('aria-expanded', String(!media.matches && seasonOpen));
+    }
+    function setSeasonOpen(open) {
+      const allow = !media.matches && (!painting || !walkView.hidden);
+      const next = Boolean(open && allow);
+      if (seasonOpen === next) { syncSeasonMenu(); return; }
+      seasonOpen = next;
+      if (seasonOpen) setMenu(false);
+      syncSeasonMenu();
+      invalidate();
+    }
     function setMenu(open) {
-      const next = Boolean(open && !painting);
+      const walkCompact = media.matches && (!walkView.hidden || paintingButton.textContent === '退出街巷');
+      const next = Boolean(open && (!painting || walkCompact));
       if (menu === next) return;
       menu = next;
+      if (menu) seasonOpen = false;
       actions.toggleAttribute('data-open', menu);
       moreButton.setAttribute('aria-expanded', String(menu));
+      syncSeasonMenu();
       invalidate();
     }
     moreButton.addEventListener('click', () => setMenu(!menu));
+    seasonToggle.addEventListener('click', event => {
+      event.stopPropagation();
+      markEntered();
+      setSeasonOpen(!seasonOpen);
+      if (seasonOpen) seasonMenu.querySelector('[aria-checked="true"]')?.focus({ preventScroll: true });
+    });
     const actionMenu = document.getElementById('action-menu');
     actionMenu.addEventListener('click', event => {
-      if (!event.target.closest('button')) return;
+      const btn = event.target.closest('button');
+      if (!btn) return;
+      if (!media.matches && seasonWrap.contains(btn)) return;
+      setSeasonOpen(false);
       const focused = document.activeElement;
       setMenu(false);
       // 收起后菜单项已隐藏，焦点交还「⋯」；观画模式下按钮仍在原处，焦点不动。
-      if (actionMenu.contains(focused) && !focused.getClientRects().length) moreButton.focus({ preventScroll: true });
+      if ((actionMenu.contains(focused) && !focused.getClientRects().length) || (media.matches && seasonWrap.contains(btn))) {
+        moreButton.focus({ preventScroll: true });
+      }
     });
     function closeOutside(event) {
+      if (seasonOpen && !seasonWrap.contains(event.target)) setSeasonOpen(false);
       if (menu && !actions.contains(event.target)) setMenu(false);
       if (media.matches && panel === 'poem' && !poem.contains(event.target) && !actions.contains(event.target)) {
         panel = null;
         updatePanels();
       }
     }
+    seasonWrap.addEventListener('focusout', event => {
+      if (seasonOpen && event.relatedTarget && !seasonWrap.contains(event.relatedTarget)) setSeasonOpen(false);
+    });
     // 键盘 Tab 出菜单时一并收起；relatedTarget 为空（如 Safari 点击按钮不取焦点）时不动。
     actions.addEventListener('focusout', event => {
       if (menu && event.relatedTarget && !actions.contains(event.relatedTarget)) setMenu(false);
@@ -81,10 +114,12 @@
     }
     function setPainting(enabled, focusButton = true, exitLabel = '退出观画') {
       markEntered();
-      const wasWalk = painting && !enabled && !document.getElementById('walk-view').hidden;
+      const wasWalk = painting && !enabled && !walkView.hidden;
+      const enteringWalk = enabled && exitLabel !== '退出观画';
       if (painting && !enabled) onLeavePainting();
       painting = enabled;
       panel = null;
+      setSeasonOpen(false);
       setMenu(false);
       paintingButton.textContent = enabled ? exitLabel : '观画';
       paintingButton.toggleAttribute('data-painting', enabled);
@@ -94,6 +129,8 @@
         document.getElementById('stage').classList.remove('hot');
       }
       paintingExtras.forEach(el => { el.hidden = enabled; });
+      moreButton.hidden = Boolean(enabled && !enteringWalk);
+      syncSeasonMenu();
       if (!enabled) document.getElementById('walk-hint').hidden = true;
       // 手机端退出后按钮回到收起的菜单里，焦点交给「⋯」；桌面退出街巷交还「游街巷」。
       if (focusButton) {
@@ -112,7 +149,8 @@
     detailsButton.addEventListener('click', () => toggle('details'));
     document.addEventListener('keydown', event => {
       if (event.key !== 'Escape' || document.getElementById('atlas').open) return;
-      if (menu) { setMenu(false); moreButton.focus({ preventScroll: true }); return; }
+      if (seasonOpen) { event.stopPropagation(); setSeasonOpen(false); seasonToggle.focus({ preventScroll: true }); return; }
+      if (menu) { event.stopPropagation(); setMenu(false); moreButton.focus({ preventScroll: true }); return; }
       if (media.matches && panel) {
         const button = panel === 'poem' ? moreButton : detailsButton;
         panel = null; updatePanels(); button.focus({ preventScroll: true });
@@ -123,7 +161,9 @@
     });
     media.addEventListener('change', () => {
       panel = null;
+      seasonOpen = false;
       setMenu(false);
+      syncSeasonMenu();
       if (!media.matches && [poemButton, detailsButton].includes(document.activeElement)) {
         document.querySelector('#nav [aria-pressed="true"]').focus({ preventScroll: true });
       }
@@ -140,10 +180,12 @@
       document.fonts.addEventListener('loadingdone', invalidate);
     }
     app.cleanups.push(() => observer.disconnect());
+    syncSeasonMenu();
     updatePanels();
     return {
       setPainting,
       markEntered,
+      closeSeasonMenu: () => setSeasonOpen(false),
       setBridgeDetail(enabled) {
         if (bridgeDetail === enabled) return;
         markEntered();
@@ -167,8 +209,13 @@
           }).filter(b => b.rect.width > 0);
         const extraBlocks = [];
         if (menu) {
-          const mr = (media.matches ? actionMenu : moreDrawer).getBoundingClientRect();
+          const targetEl = media.matches ? (!walkView.hidden ? seasonWrap : actionMenu) : moreDrawer;
+          const mr = targetEl.getBoundingClientRect();
           if (mr.width > 0) extraBlocks.push({ left: mr.left, right: mr.right, top: mr.top, bottom: mr.bottom, width: mr.width });
+        }
+        if (seasonOpen && !media.matches) {
+          const sr = seasonMenu.getBoundingClientRect();
+          if (sr.width > 0) extraBlocks.push({ left: sr.left, right: sr.right, top: sr.top, bottom: sr.bottom, width: sr.width });
         }
         if (!text.hidden && getComputedStyle(text).position === 'absolute') {
           const tr = text.getBoundingClientRect();

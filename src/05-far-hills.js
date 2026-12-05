@@ -1,14 +1,25 @@
   // 三叠远岫共用纸色，轮廓和干笔细纹各自沿同一个周期采样。
+  let pendingFarHillsSeason = null;
   function createFarHills(element) {
     const width = 2400, height = 260, turn = 2 * Math.PI;
     element.replaceChildren();
     const footAlpha = Uint8ClampedArray.from({length: height}, (_, y) =>
       255 * (1 - THREE.MathUtils.smoothstep(y, height * .60, height - 1)));
-    function paint(layer, speed, ink) {
-      const canvas = document.createElement('canvas');
-      canvas.width = width; canvas.height = height;
-      const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(width, height);
+    function normalizeSeason(cfg) {
+      return {
+        washScale: Number.isFinite(cfg?.washScale) ? cfg.washScale : 1,
+        ochre: Number.isFinite(cfg?.ochre) ? cfg.ochre : 0,
+        ridgeBlank: Number.isFinite(cfg?.ridgeBlank) ? cfg.ridgeBlank : 0,
+        cloudGain: Number.isFinite(cfg?.cloudGain) ? cfg.cloudGain : 1
+      };
+    }
+    let disposed = false, previousAngle, angle = 0, opacity = 0, scale = 1, paintGen = 0;
+    let currentSeason = normalizeSeason(pendingFarHillsSeason);
+    function buildBand(layer, speed, ink) {
       const crest = new Float32Array(width);
+      const dryBuf = new Float32Array(width);
+      const cloudYBuf = new Float32Array(width);
+      const cloudMaskBuf = new Float32Array(width);
       function noise(x, cells, salt) {
         const p = x * cells / width, cell = Math.floor(p), f = p - cell;
         function sample(i) {
@@ -24,40 +35,59 @@
         const raw = 86 - 14 * (env - .5) + env * ((22 + 9 * layer) * noise(x, 6, 1) + 15 * noise(x, 17, 2))
           + (5 + 2 * env) * noise(x, 39, 3) + 2.8 * noise(x, 89, 4) + 1.3 * noise(x, 361, 5);
         crest[x] = THREE.MathUtils.clamp(raw, 34, 138);
-        const edge = Math.floor(crest[x]), dry = .45 + .55 * noise(x, 811, 6);
-        const cloudY = crest[x] + 26 + 18 * noise(x, 5, 13);
-        const cloudMask = layer > 0 ? Math.max(0, noise(x, 4, 17) + .25) : 0;
-        for (let y = edge; y < height; y++) {
-          const depth = THREE.MathUtils.clamp((y - crest[x]) / (height * .6 - crest[x]), 0, 1);
-          let wash = ink * (1 - THREE.MathUtils.smoothstep(depth, 0, 1));
-          // 山脊飞白重墨，山腰断续横云（云断）。
-          if (y <= edge + 1) wash = Math.min(.42, wash * (1.32 + .28 * dry));
-          if (cloudMask > 0) {
-            const band = Math.exp(-(((y - cloudY) / 13) ** 2)) * Math.min(1, cloudMask);
-            wash *= 1 - .56 * band;
-          }
-          const i = (y * width + x) * 4;
-          pixels.data[i] = 242 - 211 * wash;
-          pixels.data[i + 1] = 239 - 209 * wash;
-          pixels.data[i + 2] = 230 - 203 * wash;
-          pixels.data[i + 3] = y === edge ? (1 - (crest[x] - edge)) * 255 * dry : footAlpha[y];
-        }
+        dryBuf[x] = .45 + .55 * noise(x, 811, 6);
+        cloudYBuf[x] = crest[x] + 26 + 18 * noise(x, 5, 13);
+        cloudMaskBuf[x] = layer > 0 ? Math.max(0, noise(x, 4, 17) + .25) : 0;
       }
-      ctx.putImageData(pixels, 0, 0);
       const node = document.createElement('div');
       node.className = 'far-hill'; node.dataset.layer = layer;
       element.append(node);
-      const band = { node, crest, speed, url: null, top: 0, shift: 0, tile: width };
-      // 轮廓在首帧前可查询，PNG 编码交给浏览器；失败清理后迟到的回调不再创建 URL。
+      return { ink, node, crest, dryBuf, cloudYBuf, cloudMaskBuf, speed, url: null, top: 0, shift: 0, tile: width };
+    }
+    function paintBand(band, cfg, gen) {
+      const canvas = document.createElement('canvas');
+      canvas.width = width; canvas.height = height;
+      const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(width, height);
+      const { ink, crest, dryBuf, cloudYBuf, cloudMaskBuf, node } = band;
+      const { washScale, ochre, ridgeBlank, cloudGain } = cfg;
+      const rDrop = 211 - 46 * ochre, gDrop = 209 - 18 * ochre, bDrop = 203 + 22 * ochre;
+      for (let x = 0; x < width; x++) {
+        const c = crest[x], edge = Math.floor(c), dry = dryBuf[x];
+        const cloudY = cloudYBuf[x], cloudMask = cloudMaskBuf[x];
+        for (let y = edge; y < height; y++) {
+          const depth = THREE.MathUtils.clamp((y - c) / (height * .6 - c), 0, 1);
+          let wash = ink * washScale * (1 - THREE.MathUtils.smoothstep(depth, 0, 1));
+          // 山脊飞白重墨，山腰断续横云（云断）。
+          if (y <= edge + 1) wash = Math.min(.42 * washScale, wash * (1.32 + .28 * dry));
+          if (cloudMask > 0) {
+            const bandMask = Math.exp(-(((y - cloudY) / 13) ** 2)) * Math.min(1, cloudMask);
+            wash *= Math.max(0, 1 - .56 * cloudGain * bandMask);
+          }
+          if (ridgeBlank > 0 && depth < .22) {
+            const snowCap = 1 - THREE.MathUtils.smoothstep(depth, 0, .22);
+            wash *= Math.max(0, 1 - ridgeBlank * snowCap * (y <= edge ? .58 : .86));
+          }
+          wash = THREE.MathUtils.clamp(wash, 0, 1);
+          const i = (y * width + x) * 4;
+          pixels.data[i] = Math.min(242, 242 - rDrop * wash);
+          pixels.data[i + 1] = Math.min(239, 239 - gDrop * wash);
+          pixels.data[i + 2] = Math.min(230, 230 - bDrop * wash);
+          pixels.data[i + 3] = y === edge ? (1 - (c - edge)) * 255 * dry : footAlpha[y];
+        }
+      }
+      ctx.putImageData(pixels, 0, 0);
+      // 轮廓在首帧前可查询，PNG 编码交给浏览器；失败清理或新卷覆盖后迟到的回调不再创建 URL。
       canvas.toBlob(blob => {
-        if (!blob || disposed) return;
+        if (!blob || disposed || gen !== paintGen) return;
+        const prev = band.url;
         band.url = URL.createObjectURL(blob);
         node.style.backgroundImage = 'url(' + band.url + ')';
+        if (prev) URL.revokeObjectURL(prev);
       });
-      return band;
     }
-    let disposed = false, previousAngle, angle = 0, opacity = 0, scale = 1;
-    const bands = [paint(0, .35, .11), paint(1, .6, .17), paint(2, 1, .25)];
+    const bands = [buildBand(0, .35, .11), buildBand(1, .6, .17), buildBand(2, 1, .25)];
+    paintGen++;
+    for (const band of bands) paintBand(band, currentSeason, paintGen);
     const maxRise = Math.max(...bands.map((band, i) => 204 - 29 * i - Math.min(...band.crest)));
     return {
       update({ horizonY, azimuth, fit, streetView, height: screenHeight, sunDiameter = 0 }) {
@@ -80,6 +110,19 @@
           band.node.style.backgroundPositionX = band.shift + 'px';
           band.node.style.transform = 'translateY(' + band.top + 'px)';
         }
+      },
+      setSeason(cfg) {
+        if (disposed) return false;
+        const next = normalizeSeason(cfg);
+        if (next.washScale === currentSeason.washScale &&
+            next.ochre === currentSeason.ochre &&
+            next.ridgeBlank === currentSeason.ridgeBlank &&
+            next.cloudGain === currentSeason.cloudGain) return false;
+        currentSeason = next;
+        pendingFarHillsSeason = next;
+        const gen = ++paintGen;
+        for (const band of bands) paintBand(band, currentSeason, gen);
+        return true;
       },
       ridgeTopAt(x) {
         if (!opacity) return Infinity;

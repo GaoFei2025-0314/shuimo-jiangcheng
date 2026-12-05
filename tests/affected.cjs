@@ -6,7 +6,7 @@ const path = require('node:path');
 
 const ALL = 'all';
 const SPECS = ['art-direction', 'far-hills', 'interaction', 'landmark-grounds', 'layout', 'loading', 'model-budget',
-  'overlays', 'recovery', 'street-blocks', 'variety', 'visual-study'];
+  'overlays', 'recovery', 'seasons-walks', 'street-blocks', 'variety', 'visual-study'];
 const MODELS = ['visual-study', 'model-budget', 'landmark-grounds', 'art-direction'];
 const STREETS = ['street-blocks', 'visual-study', 'model-budget'];
 const UI = ['interaction', 'layout', 'overlays', 'recovery'];
@@ -18,7 +18,7 @@ const RULES = [
   [/^(tests\/browser\/fixtures\.cjs|tests\/server\.cjs|playwright\.config\.cjs|build\.sh|package(-lock)?\.json)$/, ALL],
   [/^src\/(01-core\.js|03-terrain\.js|geodata\.gen\.js)$/, ALL],
   [/^tools\/geodata\//, ALL],
-  [/^src\/00-shell\.html$/, [...UI, 'loading']],
+  [/^src\/00-shell\.html$/, [...UI, 'loading', 'seasons-walks']],
   [/^src\/00-boot\.js$/, ['loading', 'recovery']],
   [/^src\/(02-landmarks\.js|architecture[-.].*)$/, MODELS],
   [/^tools\/blender\/(trees\.py|neighborhood\.py)$/, ['variety', 'model-budget', 'visual-study']],
@@ -32,10 +32,11 @@ const RULES = [
   [/^src\/(04-bridge-roads\.js|04-districts\.js)$/, ['visual-study', 'street-blocks', 'model-budget', 'variety']],
   [/^src\/(04-landmark-grounds\.js|04-tower-park\.js)$/, ['landmark-grounds', 'visual-study']],
   [/^src\/04-scene\.js$/, ['visual-study', 'landmark-grounds', 'street-blocks', 'overlays', 'art-direction']],
-  [/^src\/05-far-hills\.js$/, ['far-hills']],
-  [/^src\/05-layout\.js$/, ['layout', 'overlays', 'far-hills', 'visual-study']],
+  [/^src\/05-far-hills\.js$/, ['far-hills', 'seasons-walks']],
+  [/^src\/05-seasons\.js$/, ['seasons-walks', 'interaction', 'art-direction']],
+  [/^src\/05-layout\.js$/, ['layout', 'overlays', 'far-hills', 'visual-study', 'seasons-walks']],
   [/^src\/05-overlays\.js$/, ['overlays', 'layout']],
-  [/^src\/05-runtime\.js$/, [...UI, 'visual-study', 'art-direction']],
+  [/^src\/05-runtime\.js$/, [...UI, 'visual-study', 'art-direction', 'seasons-walks']],
   [/^src\/06-audio\.js$/, ['interaction', 'recovery']],
   [/^assets\/fonts\//, ['recovery', 'loading']],
   [/^assets\//, ['visual-study', 'variety']],

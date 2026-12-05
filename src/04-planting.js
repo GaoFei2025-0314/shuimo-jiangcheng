@@ -174,7 +174,7 @@
                                       && z+radius+.6>b.min.z && z-radius-.6<b.max.z) ||
           parkCourts.some(court=>inPoly(court,x,z) || roots.some(([dx,dz])=>inPoly(court,x+dx*radius*.62,z+dz*radius*.62))) ||
           occupied(x, z, radius * .81 + .42) ||
-          roadCells.get(keyAt(cx, cz))?.some(road => distanceTo(x, z, road.a, road.b) < road.width / 2 + radius * .65 + .48))
+          roadCells.get(keyAt(cx, cz))?.some(road => distanceTo(x, z, road.a, road.b) < road.width / 2 + (road.scenicWalk ? .38 : radius * .65 + .48)))
         return false;
       const costs = model.variants.map(() => 0);
       for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
@@ -724,7 +724,7 @@
       const sprays=[];
       const material=new THREE.ShaderMaterial({
         side:THREE.DoubleSide,transparent:true,depthWrite:false,vertexColors:true,
-        uniforms:{...fogU,...weatherU,atlas:{value:laneFoliage},paperStrength:{value:1}},
+        uniforms:{...fogU,...weatherU,...seasonU,atlas:{value:laneFoliage},paperStrength:{value:1}},
         vertexShader:vegetationWind+`
           attribute vec2 stemWind;
           attribute vec3 veil;
@@ -744,7 +744,7 @@
         fragmentShader:`
           uniform sampler2D atlas;
           uniform vec3 uFog;
-          uniform float uNear,uFar,paperStrength;
+          uniform float uNear,uFar,paperStrength,uAutumn,uSnow;
           varying vec2 vUV;
           varying vec3 vVeil,vInk;
           varying float vDistance;
@@ -758,6 +758,10 @@
             float leaf=smoothstep(.19,.53,inkLight);
             vec3 painted=mix(wash.rgb,vec3(inkLight)*vec3(.90,1.04,.98),.23);
             vec3 pigment=painted*mix(vec3(.87,.93,.91),vInk*1.47,leaf*.39);
+            if (uAutumn + uSnow > .001) {
+              if (uAutumn > .001) pigment = mix(pigment, vec3(.72, .54, .33) * (.68 + .42 * inkLight), uAutumn * .72);
+              if (uSnow > .001) pigment = mix(pigment, uFog * .98, uSnow * smoothstep(.45, .85, vVeil.y) * .72);
+            }
             gl_FragColor=vec4(mix(pigment,uFog,smoothstep(uNear,uFar,vDistance)),pigmentAlpha);
           }`,
       });
@@ -851,7 +855,7 @@
       blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.ZeroFactor,
       blendSrcAlpha: THREE.OneFactor, blendDstAlpha: THREE.OneMinusSrcAlphaFactor,
       extensions: { derivatives: true },
-      uniforms: { ...fogU, ...weatherU, uLight: sharedInk.uLight,
+      uniforms: { ...fogU, ...weatherU, ...seasonU, uLight: sharedInk.uLight,
         uPaperTrees:{value:activePaperTrees}, uBrushSamples:brushSamples, uBrushPixelScale:brushPixelScale,
         uLeafLineRange:{value:leafLineRange} },
       vertexShader: vegetationWind + brushVertex + `
@@ -859,9 +863,11 @@
         attribute vec3 crownCenter;
         uniform vec3 uPaperTrees[${paperTargets.length}];
         varying vec3 vTint, vNormal, vWorld, vSprig;
+        varying vec2 vTreeMeta;
         varying float vDistance;
         void main() {
           vec2 root = (modelMatrix * instanceMatrix[3]).xz;
+          vTreeMeta = vec2(windResponse, fract(dot(root, vec2(.1731, .2917))));
           vec3 sprig=position;
           #ifdef LEAF_BRUSH
             bool onSprigBank=(root.x>-227. && root.x<-210. && root.y>30. && root.y<44.) ||
@@ -902,7 +908,9 @@
         uniform vec3 uLight, uFog;
         uniform vec2 uLeafLineRange;
         uniform float uNear, uFar, uBrushSamples, uBrushPixelScale;
+        uniform float uSpring, uAutumn, uSnow;
         varying vec3 vTint, vNormal, vWorld, vSprig;
+        varying vec2 vTreeMeta;
         varying float vDistance;
         void main() {
           vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
@@ -955,6 +963,27 @@
                 }
               }
             #endif
+            if (uSpring + uAutumn + uSnow > .001) {
+              float isPine = step(vTreeMeta.x, .58);
+              float isBroad = step(.58, vTreeMeta.x) * step(vTreeMeta.x, .79);
+              float isCherry = step(.79, vTreeMeta.x) * step(vTreeMeta.x, 1.05);
+              float isWillow = step(1.05, vTreeMeta.x);
+              float crownShade = .76 + .28 * smoothstep(.24, .82, light);
+              if (uSpring > .001) {
+                pigment = mix(pigment, vec3(.86, .68, .66) * crownShade, uSpring * isCherry * .78);
+                pigment = mix(pigment, vec3(.62, .69, .54) * crownShade, uSpring * isWillow * .52);
+              }
+              if (uAutumn > .001) {
+                vec3 autumnBroad = mix(vec3(.73, .56, .33), vec3(.68, .36, .27), step(.68, vTreeMeta.y));
+                pigment = mix(pigment, autumnBroad * crownShade, uAutumn * isBroad * .76);
+                pigment = mix(pigment, vec3(.70, .61, .39) * crownShade, uAutumn * isWillow * .68);
+              }
+              if (uSnow > .001) {
+                float leafSnow = uSnow * smoothstep(.42, .76, normal.y + (vnoise(vWorld.xz * .28 + vSprig.xz * .9) - .5) * .18)
+                  * mix(1., .42, isPine);
+                pigment = mix(pigment, uFog * .98, leafSnow * .84);
+              }
+            }
           #endif
           gl_FragColor = vec4(mix(pigment,uFog,smoothstep(uNear,uFar,vDistance)),mix(1.,coverage,uBrushSamples));
         }`

@@ -411,7 +411,7 @@
     uBridgeAxis: {value:[new THREE.Vector4(),new THREE.Vector4()]},
     uBridgeBounds: {value:[new THREE.Vector4(),new THREE.Vector4()]},
     uCutwaterRow: { value: new THREE.Vector4() }, uCutwaterFlow: { value: new THREE.Vector4() }
-  }, fogU, camU, sharedInk);
+  }, fogU, camU, sharedInk, seasonU);
   const water = new THREE.Mesh(
     new THREE.PlaneGeometry(2, 2),
     new THREE.ShaderMaterial({
@@ -426,7 +426,21 @@
         uniform sampler2D uDrift, uTrussInk, uTowerInk;
         uniform vec4 uBridgeAxis[2], uBridgeBounds[2];
         uniform vec3 uCam;
+        uniform float uFovRatio, uRain, uWaterInk;
         varying vec3 vW; varying float vD;
+        float rainCell(vec2 q, float time) {
+          vec2 cell = floor(q), local = fract(q) - .5;
+          float seed = hash(cell);
+          if (seed < .30) return 0.;
+          vec2 jitter = (vec2(hash(cell + 1.7), hash(cell + 8.3)) - .5) * .42;
+          float r = length(local - jitter);
+          float phase = fract(time * (.34 + .22 * seed) + hash(cell + 4.9));
+          float radius = .035 + .22 * phase;
+          float env = smoothstep(0., .12, phase) * (1. - smoothstep(.42, 1., phase));
+          float outer = 1. - smoothstep(.005, .022, abs(r - radius));
+          float inner = (1. - smoothstep(.005, .020, abs(r - radius * .58))) * step(.11, radius) * .55;
+          return (outer + inner) * env;
+        }
         // Short tapered crests interrupt the long washes when the camera approaches the water.
         float brokenCrest(vec2 p){
           vec2 cell = floor(p), local = fract(p)-.5;
@@ -708,6 +722,21 @@
           // Leave the flowing center visible even when the two banks are close together.
           float bankWash = uShoreView*(1.-(1.-lake)*smoothstep(.18,.54,band));
           col = washShore(mix(ground,col,reach),p,uv,uPaper,bankWash);
+          if (uRain > .001 || uWaterInk > .001) {
+            float waterMask = wet * reach;
+            if (uRain > .001 && waterMask > .001) {
+              float vSpan = vD * uFovRatio;
+              float rainVis = uRain * waterMask * (1. - smoothstep(90., 460., vSpan));
+              if (rainVis > .001) {
+                float rings = max(rainCell(p * .26, uTime), rainCell(p * .41 + vec2(11.7, 4.3), uTime * 1.07 + 1.9) * .82);
+                col = mix(col, uInk, rainVis * rings * .08);
+                col = mix(col, uFog * .975, rainVis * rings * .28);
+              }
+            }
+            if (uWaterInk > .001 && waterMask > .001) {
+              col = mix(col, mix(uInk, col, .68), uWaterInk * waterMask * (1. - haze) * .65);
+            }
+          }
           col = mix(col,uFog,haze);
           gl_FragColor = vec4(col, 1.);
         }`
