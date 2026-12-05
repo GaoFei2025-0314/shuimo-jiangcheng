@@ -268,6 +268,23 @@
       .to(controls.target, { ...view.target, duration: 2.6, ease: 'power3.inOut' }, 0)
       .fromTo(card, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .45 }, 0);
   }
+  function scenicPose(site, ex, ez, lift, lx, ly, lz) {
+    const e = site.localToWorld(V(ex, 0, ez)), l = site.localToWorld(V(lx, ly, lz));
+    e.y = Math.max(terrainTop(e.x, e.z), l.y - 4) + lift;
+    return [e.toArray(), l.toArray()];
+  }
+  const scenicWalkViews = {
+    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicPose(wuda, -34, 46, 12.5, -2, 5.5, 2)],
+    'lake-dyke': ['东湖 · 听涛水杉堤', [xingyin.position.x - 18, LAND_Y + 11.5, xingyin.position.z + 36], [xingyin.position.x + 1, LAND_Y + 4.2, xingyin.position.z - 2]],
+    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 13, 68, 13.5, 0, 10.5, 2)],
+    'qintai-lake': ['古琴台 · 月湖曲岸', [qintai.position.x - 36, terrainTop(qintai.position.x - 36, qintai.position.z - 24) + 10.5, qintai.position.z - 24], [qintai.position.x - 2, terrainTop(qintai.position.x, qintai.position.z) + 3.2, qintai.position.z + 2]],
+    'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 15.0, 0, 13.5, 2)],
+  };
+  const scenicWalkKeys = new Set(Object.keys(scenicWalkViews));
+  const SCENIC_SITE_WALKS = {
+    wuda: 'wuda-arch', lake: 'lake-dyke', xingyin: 'lake-dyke',
+    chutian: 'moshan-steps', qintai: 'qintai-lake', hongshan: 'baotong-steps'
+  };
   const walkViews={
     'hy-in':['汉阳 · 茶棚入巷',[-211,3.1,34],[-222,2.52,31.3]],
     'hy-door':['汉阳 · 茶棚后院',[-226.45,2.95,28.45],[-224,1.05,24]],
@@ -279,6 +296,7 @@
     'wc-out':['武昌 · 回望鹦鹉洲长江大桥',[-66,3.18,84.4],[-159,17.1,121]],
     'hy-above':['汉阳 · 茶棚与江岸',[-249,53,70],[-200,1,-1]],
     'wc-above':['武昌 · 里分与红桥',[-28,61,44],[-99,6,124]],
+    ...scenicWalkViews,
   };
   // Portrait entry compositions keep the foreground action inside the narrower field of view.
   const portraitWalkViews={
@@ -288,18 +306,45 @@
     'wc-court':[[-29,4.23,53],[-36.8,1.85,55.8]],
   };
   const walkKeys = Object.keys(walkViews);
-  for (const [name,above] of [['街巷近景',false],['小城沙盘斜俯视',true]]) {
+  for (const [name, filter] of [
+    ['街巷近景', k => !scenicWalkKeys.has(k) && !k.endsWith('-above')],
+    ['小城沙盘斜俯视', k => k.endsWith('-above')],
+    ['名胜步道', k => scenicWalkKeys.has(k)],
+  ]) {
     const group=document.createElement('optgroup');
     group.label=name;
     for (const [key,[label]] of Object.entries(walkViews)) {
-      if (key.endsWith('-above')===above) {
+      if (filter(key)) {
         const idx = walkKeys.indexOf(key) + 1;
         group.append(new Option(`${idx}/${walkKeys.length} · ${label}`, key));
       }
     }
     walkSelect.append(group);
   }
-  let walkReturn, lastWalkKey = 'hy-in', walkHintTimer = null, walkHintFadeTimer = null;
+  let walkReturn, walkColdStart = false, lastWalkKey = 'hy-in', walkHintTimer = null, walkHintFadeTimer = null;
+  const seasonToggleEl = document.getElementById('season-toggle');
+  const seasonMarkEl = document.getElementById('season-mark');
+  const seasonMenuEl = document.getElementById('season-menu');
+  const seasonLiveEl = document.getElementById('season-live');
+  const seasonOptions = [...seasonMenuEl.querySelectorAll('.season-opt')];
+  const seasonCtrl = createSeasonController({
+    onDirty: () => { sceneDirty = true; },
+    isReducedMotion: () => reduce
+  });
+  function syncSeasonUI(key, { announce = false } = {}) {
+    const info = SEASONS[key] || SEASONS.plain;
+    document.body.dataset.season = info.key;
+    seasonMarkEl.textContent = info.mark;
+    seasonToggleEl.setAttribute('aria-label', '四时：' + info.name);
+    for (const opt of seasonOptions) {
+      const checked = opt.dataset.season === info.key;
+      opt.setAttribute('aria-checked', String(checked));
+      opt.tabIndex = checked ? 0 : -1;
+    }
+    if (announce && !seasonMenuEl.contains(document.activeElement)) {
+      seasonLiveEl.textContent = '画卷已换作' + info.name;
+    }
+  }
   function hideWalkHint() {
     clearTimeout(walkHintTimer); clearTimeout(walkHintFadeTimer);
     walkHintTimer = walkHintFadeTimer = null;
@@ -353,20 +398,67 @@
       buttons.find(b => b.dataset.view === key)?.focus({ preventScroll: true });
     }
   }
+  function syncUrlHash() {
+    const hash = formatMapHash({
+      view: activeView,
+      walk: walkSelect.hidden ? null : walkSelect.value,
+      season: seasonCtrl.current
+    });
+    if (location.hash !== hash && !(hash === '' && location.hash === '')) {
+      history.replaceState(null, '', location.pathname + location.search + hash);
+    }
+  }
+  function selectSeason(nextKey, { announce = true } = {}) {
+    if (!seasonCtrl.apply(nextKey)) return false;
+    syncSeasonUI(seasonCtrl.current, { announce });
+    syncUrlHash();
+    if (atlas.open) showPlate(plateMode, detailIndex);
+    return true;
+  }
+  for (const opt of seasonOptions) {
+    opt.addEventListener('click', () => {
+      const announce = layout.compact;
+      selectSeason(opt.dataset.season, { announce });
+    });
+  }
+  seasonMenuEl.addEventListener('keydown', event => {
+    const map = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 };
+    let nextIdx = -1;
+    const curIdx = SEASON_KEYS.indexOf(seasonCtrl.current);
+    if (Object.hasOwn(map, event.key)) {
+      nextIdx = (curIdx + map[event.key] + SEASON_KEYS.length) % SEASON_KEYS.length;
+    } else if (event.key === 'Home') nextIdx = 0;
+    else if (event.key === 'End') nextIdx = SEASON_KEYS.length - 1;
+    if (nextIdx < 0) return;
+    event.preventDefault();
+    const targetKey = SEASON_KEYS[nextIdx];
+    selectSeason(targetKey, { announce: false });
+    seasonOptions[nextIdx]?.focus({ preventScroll: true });
+  });
   function leaveWalk() {
     if (walkSelect.hidden) return;
     hideWalkHint();
     walkSelect.hidden = walkPrev.hidden = walkNext.hidden = true;
     walkSelect.removeAttribute('data-pointer-focus');
-    cameraMode=walkReturn.mode;
-    applyBridgeClose(activeView, walkReturn.bridgeCloseView);
-    controls.maxPolarAngle=Math.PI*.47;
-    controls.minDistance=walkReturn.minDistance;
-    controls.maxDistance=walkReturn.maxDistance;
-    camera.fov=mapFov(activeView);
-    camera.updateProjectionMatrix();
-    if (cameraMode==='manual') moveCamera(walkReturn,false);
-    else layoutSignature=''; // Refit the preset after the dock has been restored.
+    if (walkColdStart) {
+      walkColdStart = false;
+      selectView('core', 'whole');
+      controls.maxPolarAngle = Math.PI * .47;
+      controls.minDistance = 22;
+      camera.fov = mapFov('core');
+      camera.updateProjectionMatrix();
+      layoutSignature = '';
+    } else {
+      cameraMode=walkReturn.mode;
+      applyBridgeClose(activeView, walkReturn.bridgeCloseView);
+      controls.maxPolarAngle=Math.PI*.47;
+      controls.minDistance=walkReturn.minDistance;
+      controls.maxDistance=walkReturn.maxDistance;
+      camera.fov=mapFov(activeView);
+      camera.updateProjectionMatrix();
+      if (cameraMode==='manual') moveCamera(walkReturn,false);
+      else layoutSignature=''; // Refit the preset after the dock has been restored.
+    }
     walkReturn=null;
     sceneDirty=true;
     if (!skipWalkUrlSync) syncViewState();
@@ -378,7 +470,7 @@
       mode:cameraMode, bridgeCloseView, fov:lens.fov, minDistance:controls.minDistance, maxDistance:controls.maxDistance,
       pos:camera.position.clone(), target:controls.target.clone()
     };
-    lastWalkKey = key;
+    if (!scenicWalkKeys.has(key)) lastWalkKey = key;
     clearTip();
     stopFlight();
     bridgeCloseView='whole'; cameraMode='manual';
@@ -391,35 +483,48 @@
     layout.setPainting(true,false,'退出街巷');
     walkSelect.hidden = walkPrev.hidden = walkNext.hidden = false;
     walkSelect.value=key;
+    farHills.update({ horizonY: 0, azimuth: controls.getAzimuthalAngle(), fit: 0, streetView: 1, width: W, height: H, sunDiameter });
     if (enteringWalk) showWalkHint();
     refreshLayout(false);
     const desktopPose=walkViews[key].slice(1);
     const [eye,look]=(camera.aspect<.75 && portraitWalkViews[key]) || desktopPose;
     const position=new THREE.Vector3(...eye);
-    const target=new THREE.Vector3(...look).sub(position).setLength(24).add(position);
+    const target = scenicWalkKeys.has(key)
+      ? new THREE.Vector3(...look)
+      : new THREE.Vector3(...look).sub(position).setLength(24).add(position);
     moveCamera({pos:position,target},false);
     controls.enableDamping=!reduce;
     sceneDirty=true;
-    if (location.hash!=='#walk='+key) history.replaceState(null,'','#walk='+key);
+    syncUrlHash();
     syncViewState();
     return true;
   }
   walkSelect.addEventListener('change',()=>{ hideWalkHint(); visitWalk(walkSelect.value); });
   function restoreWalkFromHash(){
-    const match=/^#walk=([a-z-]+)$/.exec(location.hash);
-    if (match && visitWalk(match[1])) return true;
+    const raw = location.hash;
+    const parsed = parseMapHash(raw, VIEWS, walkViews);
+    if (parsed.season !== seasonCtrl.current) {
+      seasonCtrl.apply(parsed.season);
+      syncSeasonUI(seasonCtrl.current, { announce: false });
+    }
+    if (parsed.walk) {
+      if (walkSelect.hidden || walkSelect.value !== parsed.walk) visitWalk(parsed.walk);
+      else if (parsed.dirty) syncUrlHash();
+      return true;
+    }
     // 先读取新片段再退出街巷，防止 leaveWalk() 把目标 #view= 覆盖回旧景点。
-    const shared=sharedView();
-    if (shared && app.state==='ready') {
-      if (!walkSelect.hidden || shared!==activeView || cameraMode!=='preset') flyTo(shared);
+    const targetView = parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : null;
+    if (targetView && app.state==='ready') {
+      if (!walkSelect.hidden || targetView!==activeView || cameraMode!=='preset') flyTo(targetView);
       else syncViewState();
       return false;
     }
-    if (app.state === 'ready' && location.hash.startsWith('#view=')) {
+    if (app.state === 'ready' && /[?#&]view=/.test(raw) && !targetView) {
       flyTo('core');
       return false;
     }
     if (!walkSelect.hidden) layout.setPainting(false);
+    else if (parsed.dirty) syncUrlHash();
     return false;
   }
   window.addEventListener('hashchange',restoreWalkFromHash);
@@ -458,8 +563,8 @@
   // 已在全城预设视角时，「回全城」标为不可用并写明原因。
   const resetView = document.getElementById('reset-view');
   function sharedView() {
-    const match = /^#view=([a-z]+)$/.exec(location.hash);
-    return match && Object.hasOwn(VIEWS, match[1]) && Object.hasOwn(COPY, match[1]) ? match[1] : null;
+    const parsed = parseMapHash(location.hash, VIEWS, walkViews);
+    return parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : null;
   }
   function syncViewState() {
     const atHome = activeView === 'home' && cameraMode === 'preset' && walkSelect.hidden;
@@ -467,8 +572,7 @@
     if (atHome) resetView.title = '已在全城视角';
     else resetView.removeAttribute('title');
     if (!walkSelect.hidden) return;
-    const hash = activeView === 'core' ? '' : '#view=' + activeView;
-    if (location.hash !== hash) history.replaceState(null, '', location.pathname + location.search + hash);
+    syncUrlHash();
   }
   buttons.forEach(b => b.addEventListener('click', () => flyTo(b.dataset.view)));
   // 点击区印把对应片区平稳滚入单行导览中央，方便浏览该区景点而不强行跳镜头。
@@ -479,17 +583,22 @@
   }));
   // 零占位单键快捷键（仅收在「⋯」说明中，不影响不用快捷键的用户）。
   document.addEventListener('keydown', event => {
-    if (app.state !== 'ready' || atlas.open || event.altKey || event.ctrlKey || event.metaKey) return;
+    if (app.state !== 'ready' || atlas.open || event.isComposing || event.altKey || event.ctrlKey || event.metaKey) return;
     if (event.target && /^(INPUT|SELECT|TEXTAREA)$/.test(event.target.tagName)) return;
     const k = event.key.toLowerCase();
     if (k === 'm') document.getElementById('sound').click();
     else if (k === 'n' && walkSelect.hidden) turnNorth();
     else if (k === 'p' && walkSelect.hidden) document.getElementById('painting-toggle').click();
+    else if (k === 's') {
+      const step = event.shiftKey ? -1 : 1;
+      const idx = (SEASON_KEYS.indexOf(seasonCtrl.current) + step + SEASON_KEYS.length) % SEASON_KEYS.length;
+      selectSeason(SEASON_KEYS[idx], { announce: true });
+    }
   });
   resetView.addEventListener('click', () => { if (resetView.getAttribute('aria-disabled') !== 'true') flyTo('home'); });
   bridgeWhole.addEventListener('click', () => { if (bridgeCloseView !== 'whole') flyTo(activeView, 'whole'); });
   document.getElementById('walk-open').addEventListener('click', event => {
-    visitWalk(lastWalkKey);
+    visitWalk(SCENIC_SITE_WALKS[activeView] || lastWalkKey);
     focusWalkSelect(event.detail > 0);
   });
   function turnNorth() {
@@ -557,8 +666,19 @@
   // first time it opens: the backdrop becomes paper, paint settles to a light wash, value
   // steps become ink lines, and the same fibre runs through it. The original shows meanwhile.
   const printedPlates = new Map(), printedUrls = new Map();
-  function printPlate(key) {
-    if (!printedPlates.has(key)) printedPlates.set(key, (async () => {
+  const plateLinTbl = new Float32Array(256), plateSrgbTbl = new Uint8Array(1025);
+  for (let c = 0; c < 256; c++) plateLinTbl[c] = Math.pow(c / 255, 2.2);
+  for (let c = 0; c <= 1024; c++) plateSrgbTbl[c] = Math.round(Math.pow(c / 1024, 1 / 2.2) * 255);
+  let atlasPrefetchA = 0, atlasPrefetchB = 0;
+  function clearAtlasPrefetch() {
+    if (atlasPrefetchA) { clearTimeout(atlasPrefetchA); atlasPrefetchA = 0; }
+    if (atlasPrefetchB) { clearTimeout(atlasPrefetchB); atlasPrefetchB = 0; }
+  }
+  app.cleanups.push(clearAtlasPrefetch);
+  atlas.addEventListener('close', clearAtlasPrefetch);
+  function printPlate(key, sKey = seasonCtrl.current) {
+    const cacheKey = key + ':' + sKey;
+    if (!printedPlates.has(cacheKey)) printedPlates.set(cacheKey, (async () => {
       const source = new Image();
       source.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[key];
       await source.decode();
@@ -581,9 +701,10 @@
       for (let i = 0; i < w * h; i++) lum[i] = (.26 * px[i * 4] + .59 * px[i * 4 + 1] + .15 * px[i * 4 + 2]) / 255;
       const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       const fibre = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
-      const OCHRE0 = .785, OCHRE1 = 1.658, INDIGO0 = 3.75, INDIGO1 = 4.363, TAU = Math.PI * 2;
-      const linTbl = new Float32Array(256);
-      for (let c = 0; c < 256; c++) linTbl[c] = Math.pow(c / 255, 2.2);
+      const OCHRE0 = sKey === 'spring' ? .20 : sKey === 'autumn' ? .52 : .785;
+      const OCHRE1 = 1.658, INDIGO0 = 3.75, INDIGO1 = 4.363, TAU = Math.PI * 2;
+      const capWarm = sKey === 'snow' ? .022 : sKey === 'rain' ? .038 : sKey === 'autumn' ? .072 : sKey === 'spring' ? .065 : .06;
+      const capCool = sKey === 'snow' ? .012 : sKey === 'rain' ? .016 : sKey === 'spring' ? .025 : .021;
       for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
         const i = y * w + x, o = i * 4;
         const r = px[o], g = px[o + 1], b = px[o + 2], l = lum[i], l255 = l * 255;
@@ -595,7 +716,7 @@
         let bOut = kB + (pB - kB) * wash + (b - l255) * .5;
         // 图录册页与主图同守浅绛色谱：色相收拢至赭石与花青并压低彩度。
         if (Math.max(rOut, gOut, bOut) - Math.min(rOut, gOut, bOut) > 2) {
-          const rl = linTbl[Math.min(255, Math.max(0, rOut | 0))], gl = linTbl[Math.min(255, Math.max(0, gOut | 0))], bl = linTbl[Math.min(255, Math.max(0, bOut | 0))];
+          const rl = plateLinTbl[Math.min(255, Math.max(0, rOut | 0))], gl = plateLinTbl[Math.min(255, Math.max(0, gOut | 0))], bl = plateLinTbl[Math.min(255, Math.max(0, bOut | 0))];
           const l_ = Math.cbrt(.4122214708 * rl + .5363325363 * gl + .0514459929 * bl);
           const m_ = Math.cbrt(.2119034982 * rl + .6806995451 * gl + .1073969566 * bl);
           const s_ = Math.cbrt(.0883024619 * rl + .2817188376 * gl + .6299787005 * bl);
@@ -612,15 +733,15 @@
               const toOchre = hRad < OCHRE0 ? OCHRE0 - hRad : OCHRE0 + TAU - hRad;
               t = toIndigo < toOchre ? INDIGO1 : OCHRE0;
             }
-            C = Math.min(C, t < 2.5 ? .06 : .021);
+            C = Math.min(C, t < 2.5 ? capWarm : capCool);
             const a2 = C * Math.cos(t), b2 = C * Math.sin(t);
             const l2 = L + .3963377774 * a2 + .2158037573 * b2;
             const m2 = L - .1055613458 * a2 - .0638541728 * b2;
             const s2 = L - .0894841775 * a2 - 1.2914855480 * b2;
             const lc = l2 * l2 * l2, mc = m2 * m2 * m2, sc = s2 * s2 * s2;
-            rOut = Math.pow(Math.min(1, Math.max(0, 4.0767416621 * lc - 3.3077115913 * mc + .2309699292 * sc)), 1 / 2.2) * 255;
-            gOut = Math.pow(Math.min(1, Math.max(0, -1.2684380046 * lc + 2.6097574011 * mc - .3413193965 * sc)), 1 / 2.2) * 255;
-            bOut = Math.pow(Math.min(1, Math.max(0, -.0041960863 * lc - .7034186147 * mc + 1.7076147010 * sc)), 1 / 2.2) * 255;
+            rOut = plateSrgbTbl[Math.min(1024, Math.max(0, (4.0767416621 * lc - 3.3077115913 * mc + .2309699292 * sc) * 1024 + .5) | 0)];
+            gOut = plateSrgbTbl[Math.min(1024, Math.max(0, (-1.2684380046 * lc + 2.6097574011 * mc - .3413193965 * sc) * 1024 + .5) | 0)];
+            bOut = plateSrgbTbl[Math.min(1024, Math.max(0, (-.0041960863 * lc - .7034186147 * mc + 1.7076147010 * sc) * 1024 + .5) | 0)];
           }
         }
         // Sobel on value: an ink line wherever the drawing turns.
@@ -640,10 +761,10 @@
       const blob = await new Promise(resolve => canvas.toBlob(resolve, 'image/jpeg', .9));
       const url = URL.createObjectURL(blob);
       app.cleanups.push(() => URL.revokeObjectURL(url));
-      printedUrls.set(key, url);
+      printedUrls.set(cacheKey, url);
       return url;
     })().catch(() => null));
-    return printedPlates.get(key);
+    return printedPlates.get(cacheKey);
   }
   function showPlate(mode = 'whole', index = 0) {
     const key = atlasSite.value, inscription = bridgeInscriptions[key];
@@ -653,14 +774,15 @@
     const detailView = mode === 'detail', nameView = mode === 'name';
     const craft = bridgeCraft[key], craftView = mode === 'craft';
     const plateKey = craftView ? craft.plate : nameView ? inscription.plate : detailView ? detail[0] : key;
+    const cacheKey = plateKey + ':' + seasonCtrl.current;
     craftButton.hidden = !craft;
     craftButton.textContent = craftView ? '看全貌' : craft ? '看'+craft.label : '';
     craftButton.setAttribute('aria-pressed', String(craftView));
     atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌');
-    atlasPlate.src = printedUrls.get(plateKey) || 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
-    atlasPlate.dataset.plate = plateKey;
-    printPlate(plateKey).then(url => {
-      if (url && atlasPlate.dataset.plate === plateKey) atlasPlate.src = url;
+    atlasPlate.src = printedUrls.get(cacheKey) || 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
+    atlasPlate.dataset.plate = cacheKey;
+    printPlate(plateKey, seasonCtrl.current).then(url => {
+      if (url && atlasPlate.dataset.plate === cacheKey) atlasPlate.src = url;
     });
     detailButton.hidden = !detail;
     detailButton.textContent = detailView ? (nextDetail ? nextDetail[1] : '看全貌') : detail ? detail[1] : '';
@@ -678,12 +800,15 @@
     atlasPlate.classList.remove('turning');
     void atlasPlate.offsetWidth;
     atlasPlate.classList.add('turning');
-    // 空闲时预先把相邻两幅印到纸上，翻页时直接显示成品，不先闪一下灰底原图。
+    // 空闲时分步把相邻两幅印到纸上；关闭册页或连续翻页时立即取消未开始的预印，避免阻塞主线程。
+    clearAtlasPrefetch();
     const n = atlasSite.options.length, at = atlasSite.selectedIndex;
-    setTimeout(() => { if (atlas.open) for (const step of [1, -1]) printPlate(atlasSite.options[(at + step + n) % n].value); }, 160);
+    atlasPrefetchA = setTimeout(() => { atlasPrefetchA = 0; if (atlas.open) printPlate(atlasSite.options[(at + 1) % n].value); }, 180);
+    atlasPrefetchB = setTimeout(() => { atlasPrefetchB = 0; if (atlas.open) printPlate(atlasSite.options[(at - 1 + n) % n].value); }, 420);
   }
   atlasTrigger.addEventListener('click', event => {
     clearTip();
+    layout.closeSeasonMenu();
     atlasSite.value = activeView === 'xingyin' ? 'lake' : LANDMARK_PLATES[activeView] ? activeView : 'tower';
     showPlate(bridgeCloseView);
     atlas.showModal();
@@ -781,6 +906,7 @@
     reduce = event.matches;
     sceneDirty = true;
     overlays.invalidate();
+    seasonCtrl.finishIfReduced();
     const activeFlight = flight;
     controls.enableDamping = !reduce;
     if (reduce && activeFlight) {
@@ -791,8 +917,15 @@
     }
   });
   function enterScene() {
-    if (restoreWalkFromHash()) return;
-    const shared = sharedView();
+    const parsed = parseMapHash(location.hash, VIEWS, walkViews);
+    seasonCtrl.apply(parsed.season, { immediate: true });
+    syncSeasonUI(seasonCtrl.current, { announce: false });
+    if (parsed.walk) {
+      walkColdStart = true;
+      visitWalk(parsed.walk);
+      return;
+    }
+    const shared = parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : null;
     if (shared) {
       selectView(shared);
       layoutSignature = ''; refreshLayout(false);
@@ -802,6 +935,7 @@
         (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
     }
+    if (parsed.dirty) syncUrlHash();
     syncViewState();
     const view = viewFor(activeView);
     moveCamera(view, false);
@@ -910,7 +1044,7 @@
     const left = THREE.MathUtils.lerp(64, position, streetView);
     // A distant cinnabar dab sits behind the street, clear of the silhouettes over the water.
     let disc = 1 - .46 * streetView;
-    sun.style.setProperty('--sun-presence',((1.-streetView*(1.-visible))*(1.-.54*streetView)).toFixed(3));
+    sun.style.setProperty('--sun-presence',(((1.-streetView*(1.-visible))*(1.-.54*streetView))*seasonU.uSunOpacity.value).toFixed(3));
     sun.style.setProperty('--sky-fit', fit.toFixed(4));
     // 完全淡出时让日盘收在自身中心，避免 4vh 的亚像素取整把零宽边界推到纸外。
     sun.style.transformOrigin = fit === 0 ? 'center' : '';
@@ -989,7 +1123,7 @@
   // The inland Wuchang threshold and its turning alley open onto an existing cross street.
   const backLaneEnds=lowViewLanes.filter(p=>p.name==='武昌后巷步道').flatMap(p=>[p.a,p.b]);
   for (const street of cityGround.streets) {
-    if (!street.group && backLaneEnds.some(p=>distanceToPath(p.x,p.z,street)<street.width/2+.16)) lowViewLanes.push(street);
+    if (street.scenicWalk || (!street.group && backLaneEnds.some(p=>distanceToPath(p.x,p.z,street)<street.width/2+.16))) lowViewLanes.push(street);
   }
   let sceneTime = 0;
   let frameId = null;
@@ -1180,6 +1314,7 @@
         leafMask:{value:null},leafLineRange:{value:leafLineRange},
         strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},spread:{value:.001},fovRatio:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
+        uTime:weatherU.uTime,...seasonU,
         uProjectionInverse:{value:camera.projectionMatrixInverse},uCameraWorld:{value:camera.matrixWorld},
         ...cityFocus},
       vertexShader:`varying vec2 where;
@@ -1259,7 +1394,7 @@
         // scene. Two octaves cross-fade by distance, so every grain keeps about the same size
         // on screen instead of shrinking to a shimmer on the far shore.
         vec3 surfaceAt; float surfaceDepth=0.;
-        uniform float palette;
+        uniform float palette, uSpring, uAutumn, uRain, uFlakes, uTime;
         const float OCHRE0=.785,OCHRE1=1.658,INDIGO0=3.75,INDIGO1=4.363,TAU=6.2832;
         vec3 qianjiang(vec3 c){
           vec3 lin=pow(max(c,0.),vec3(2.2));
@@ -1270,14 +1405,30 @@
           float C=length(lab.yz);
           if(C<1e-4) return c;
           float h=mod(atan(lab.z,lab.y)+TAU,TAU), t=h;
-          // 草木与江水的绿归花青，只有偏黄的绿归赭石。
-          if(h>OCHRE1 && h<INDIGO0) t=h<2.0 ? OCHRE1 : INDIGO0;
-          else if(h>INDIGO1 || h<OCHRE0){
-            float toIndigo=h>INDIGO1 ? h-INDIGO1 : h+TAU-INDIGO1;
-            float toOchre=h<OCHRE0 ? OCHRE0-h : OCHRE0+TAU-h;
-            t=toIndigo<toOchre ? INDIGO1 : OCHRE0;
+          if(uSpring<=.001 && uAutumn<=.001 && uRain<=.001 && uFlakes<=.001){
+            // 草木与江水的绿归花青，只有偏黄的绿归赭石。
+            if(h>OCHRE1 && h<INDIGO0) t=h<2.0 ? OCHRE1 : INDIGO0;
+            else if(h>INDIGO1 || h<OCHRE0){
+              float toIndigo=h>INDIGO1 ? h-INDIGO1 : h+TAU-INDIGO1;
+              float toOchre=h<OCHRE0 ? OCHRE0-h : OCHRE0+TAU-h;
+              t=toIndigo<toOchre ? INDIGO1 : OCHRE0;
+            }
+            C=min(C,t<2.5 ? .06 : .021);
+          } else {
+            float warm0 = mix(OCHRE0, .18, clamp(uSpring, 0., 1.));
+            warm0 = mix(warm0, .48, clamp(uAutumn, 0., 1.));
+            float splitG = mix(2.0, 2.35, clamp(uAutumn, 0., 1.));
+            if(h>OCHRE1 && h<INDIGO0) t=h<splitG ? OCHRE1 : INDIGO0;
+            else if(h>INDIGO1 || h<warm0){
+              float toIndigo=h>INDIGO1 ? h-INDIGO1 : h+TAU-INDIGO1;
+              float toWarm=h<warm0 ? warm0-h : warm0+TAU-h;
+              t=toIndigo<toWarm ? INDIGO1 : warm0;
+            }
+            float capW = .06 + .006*uSpring + .015*uAutumn;
+            float capC = .021 + .005*uSpring;
+            float fade = mix(1., .62, clamp(uRain, 0., 1.)) * mix(1., .36, clamp(uFlakes, 0., 1.));
+            C=min(C,(t<2.5 ? capW : capC)*fade);
           }
-          C=min(C,t<2.5 ? .06 : .021);
           lab.yz=C*vec2(cos(t),sin(t));
           lms=mat3(1.,1.,1.,.3963377774,-.1055613458,-.0894841775,.2158037573,-.0638541728,-1.2914855480)*lab;
           lin=mat3(4.0767416621,-1.2684380046,-.0041960863,-3.3077115913,2.6097574011,-.7034186147,
@@ -1402,6 +1553,25 @@
               }
             }
           #endif
+          if(uRain>.001){
+            vec2 rp=gl_FragCoord.xy+vec2(uTime*38.,uTime*185.);
+            vec2 slant=vec2(rp.x+rp.y*.24,rp.y);
+            vec2 cell=floor(slant/vec2(7.5,64.)), rf=fract(slant/vec2(7.5,64.));
+            float rh=grain(cell*1.37+vec2(5.1,8.3));
+            float streak=step(.86,rh)*(1.-smoothstep(0.,.20,abs(rf.x-.5)))*smoothstep(.04,.28,rf.y)*(1.-smoothstep(.68,.96,rf.y));
+            color=mix(color,mix(ink,paper,.58),streak*uRain*.18*(1.-.45*smoothstep(.82,.96,lightness(color))));
+          }
+          if(uFlakes>.001){
+            float darkBg=1.-smoothstep(.52,.84,lightness(color));
+            if(darkBg>.01){
+              vec2 sp=gl_FragCoord.xy+vec2(sin(uTime*.7)*18.,uTime*28.);
+              vec2 sc=floor(sp/26.), sf=fract(sp/26.)-.5;
+              float sh=grain(sc*2.13+vec2(11.7,3.9));
+              vec2 jitter=(vec2(sh,fract(sh*17.3))-.5)*.52;
+              float dotMask=step(.80,sh)*(1.-smoothstep(.04,.13,length(sf-jitter)));
+              color=mix(color,paper*.985,dotMask*darkBg*uFlakes*.68);
+            }
+          }
           gl_FragColor=vec4(color*original.a,original.a);
         }`,
       depthTest:false,depthWrite:false,blending:THREE.NoBlending
@@ -1791,15 +1961,20 @@
     // At walking height, keep the opposite facade solid while a wall touching the camera still dissolves.
     const streetView = laneCloseness * (1 - THREE.MathUtils.smoothstep(camera.position.y-ground, 3.8, 7));
     streetLight.value=1.-THREE.MathUtils.smoothstep(camera.position.y-ground,24,95);
+    let laneShadowPending = false;
     if (!streetContours && streetLight.value>.01 &&
         Math.min(Math.hypot(camera.position.x+218,camera.position.z-36),Math.hypot(camera.position.x+62,camera.position.z-80))<100) {
-      // The old near-lane trigger still controls receiver shaders and scene visibility.
+      // Split shadow-map baking and 14-material receiver compilation across frames so street entry paints immediately.
       cancelLaneShadowPrebake();
-      while (!bakedLaneShadows) advanceLaneShadowBake(Infinity);
-      streetContours=activateLaneShadows(bakedLaneShadows);
-      bakedLaneShadows=undefined;
-      registerProjectedDetail(streetContours,streetContours.geometry.boundingSphere);
-      previousHeight=0;
+      if (!bakedLaneShadows) {
+        advanceLaneShadowBake(performance.now() + 24);
+        laneShadowPending = true;
+      } else {
+        streetContours=activateLaneShadows(bakedLaneShadows);
+        bakedLaneShadows=undefined;
+        registerProjectedDetail(streetContours,streetContours.geometry.boundingSphere);
+        previousHeight=0;
+      }
     }
     controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(.47,.55,streetView);
     cityCloseFade.value.set(6 - 5.4*streetView, 14 - 11.5*streetView);
@@ -1830,9 +2005,10 @@
     const fogLead = activeView === 'home' && cameraMode === 'preset' ? .2 : .55;
     const cityNear = Math.max(55, dist - eqDist * fogLead);
     const near = THREE.MathUtils.lerp(cityNear, Math.max(55, dist - eqDist * .12), courtyard);
-    fogU.uNear.value = THREE.MathUtils.lerp(near,22,streetView);
+    const fogGain = Math.max(.5, seasonU.uFogGain.value);
+    fogU.uNear.value = THREE.MathUtils.lerp(near,22,streetView) / fogGain;
     fogU.uFar.value = THREE.MathUtils.lerp(cityNear + Math.max(420, eqDist * 2.3), dist + 77, courtyard);
-    fogU.uFar.value = THREE.MathUtils.lerp(fogU.uFar.value,293,streetView);
+    fogU.uFar.value = THREE.MathUtils.lerp(fogU.uFar.value,293,streetView) / fogGain;
     // 近岭比城区更远，保留其山腹墨色；窄视角拉远机位时同步外推远雾端。
     ridgeFogFar.value = THREE.MathUtils.lerp(Math.max(fogU.uFar.value, 3400 + dist * (1 - fovRatio)), fogU.uFar.value, streetView);
     scene.fog.near = fogU.uNear.value; scene.fog.far = fogU.uFar.value;
@@ -1906,13 +2082,15 @@
       lastPaintAt=now;
       lastPaintMoving=moving;
       lastPaintMotion=motionQuality;
-      samplePaint=!firstPaint;
+      samplePaint=!firstPaint && !laneShadowPending;
       if (ambientOnly) {
         const next = nextAmbientPaintAt + AMBIENT_INTERVAL;
         nextAmbientPaintAt = next > now ? next : now + AMBIENT_INTERVAL;
       }
       if (firstPaint) openingPaintUntil=performance.now()+760;
-      sceneDirty = false;
+      sceneDirty = laneShadowPending;
+    } else if (laneShadowPending) {
+      sceneDirty = true;
     }
     const focusMarks = layout.compact && !['home','core','lake','bridge','yingwuzhou'].includes(activeView) ? .38 : markFarScale;
     overlays.draw(W, H, activeView, uiBlocks, focusMarks, fogU.uFar.value);
@@ -1933,7 +2111,7 @@
     get pixelRatio() { return renderer.getPixelRatio(); },
     get printMSAA() { return inkPrinter?.multisample ?? false; },
     get shaderWarmupState() { return shaderWarmupState; },
-    farHills, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
+    farHills, season: seasonCtrl, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
     LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
     CORE_AREAS, CORE_BOXES, CORE_WALK_POINTS, coreAreaAt, inGuard, STREETS
   };

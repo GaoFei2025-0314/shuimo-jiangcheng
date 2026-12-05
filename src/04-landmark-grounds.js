@@ -660,5 +660,124 @@
       }
       faces('南岸嘴 · 低岸草坡 '+(i+1),'汉阳滨江',M.bankGrass,'BankGrass',vertices,indices);
     }
+
+    // 四处外围名胜轻量步径：贴合实测地面，配 walkEdge 供暮雪护边并登记 scenicWalk 放开近地镜头下限。
+    function buildScenicWalks() {
+      for (const site of [wuda, chutian, hongshan, qintai]) site.updateMatrixWorld(true);
+      const scenicStone = hillsideStone.clone();
+      scenicStone.uniforms = hillsideStone.uniforms;
+      scenicStone.defines = { ...hillsideStone.defines, WALK_WEAR: 1 };
+      app.cleanups.push(() => scenicStone.dispose());
+
+      function layScenicWalk(name, group, controls, segments, widthAt) {
+        if (controls.length < 2) return;
+        const curve = new THREE.CatmullRomCurve3(controls, false, 'catmullrom', .5);
+        const raw = curve.getSpacedPoints(segments);
+        const rows = [], centers = [], widths = [];
+        for (let i = 0; i < raw.length; i++) {
+          const t = i / (raw.length - 1);
+          const width = typeof widthAt === 'function' ? widthAt(t) : widthAt;
+          const prev = raw[Math.max(0, i - 1)], next = raw[Math.min(raw.length - 1, i + 1)];
+          const [left, right] = section(prev, next, raw[i], width);
+          if (!onLand(left.x, left.z) || !onLand(raw[i].x, raw[i].z) || !onLand(right.x, right.z)) continue;
+          const midH = landHeightAt(raw[i]);
+          left.y = Math.max(landHeightAt(left), midH - .015) + .06;
+          right.y = Math.max(landHeightAt(right), midH - .015) + .06;
+          rows.push([left, right]);
+          centers.push(V(raw[i].x, (left.y + right.y) * .5, raw[i].z));
+          widths.push(width);
+        }
+        if (rows.length < 2) return;
+        const points = rows.flatMap(([a, b]) => [a, b]);
+        const edges = rows.flatMap(() => [-1, 1]);
+        const indices = [];
+        for (let i = 1; i < rows.length; i++) {
+          const k = i * 2;
+          for (const [a, b, c] of [[k - 2, k, k - 1], [k - 1, k, k + 1]]) {
+            if (triangleOnLand(points[a].toArray(), points[b].toArray(), points[c].toArray())) {
+              indices.push(a, b, c);
+            }
+          }
+        }
+        if (!indices.length) return;
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap(p => p.toArray()), 3));
+        geometry.setAttribute('walkEdge', new THREE.Float32BufferAttribute(edges, 1));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        surface(name, group, scenicStone, 'Path', geometry);
+        for (let i = 1; i < centers.length; i++) {
+          cityGround.streets.push({
+            a: centers[i - 1],
+            b: centers[i],
+            width: widths[i],
+            group,
+            name,
+            scenicWalk: true,
+            planted: true
+          });
+        }
+      }
+
+      layScenicWalk(
+        '武大 · 樱道石阶',
+        '珞珈山',
+        [[0, 7.6], [0, 10.4], [-1.2, 13.0], [-8.5, 13.4], [-18.5, 14.2], [-30.0, 15.8], [-41.5, 18.0]]
+          .map(([x, z]) => plan(wuda, x, z)),
+        24,
+        t => THREE.MathUtils.lerp(2.15, 1.85, t)
+      );
+
+      layScenicWalk(
+        '楚天台 · 登台石阶',
+        '楚天台',
+        [[0, 12], [0, 18], [0, 24.5], [0, 30], [.35, 34], [.85, 38]]
+          .map(([x, z]) => plan(chutian, x, z)),
+        20,
+        t => THREE.MathUtils.lerp(2.25, 1.85, t)
+      );
+
+      layScenicWalk(
+        '宝通禅寺 · 山门石阶',
+        '宝通禅寺',
+        [[0, 10], [0, 17], [0, 25.3], [.35, 29.5], [1.1, 34]]
+          .map(([x, z]) => plan(hongshan, x, z)),
+        18,
+        t => THREE.MathUtils.lerp(2.15, 1.90, t)
+      );
+
+      const moonLakeIdx = GEO.lakes.findIndex(lake => lake.name === '月湖');
+      if (moonLakeIdx >= 0) {
+        const ring = LAKES[moonLakeIdx];
+        const closed = ring.length > 1 && ring[0][0] === ring[ring.length - 1][0] && ring[0][1] === ring[ring.length - 1][1]
+          ? ring.slice(0, -1) : ring;
+        const m = closed.length;
+        const inShoreWindow = ([x, z]) => {
+          const lateral = x - qintai.position.x;
+          return lateral >= -42 && lateral <= 0 && z <= qintai.position.z - 8 && z >= qintai.position.z - 30;
+        };
+        const firstOut = closed.findIndex(p => !inShoreWindow(p));
+        const start = firstOut < 0 ? 0 : (firstOut + 1) % m;
+        const shoreControls = [];
+        for (let step = 0; step < m; step++) {
+          const idx = (start + step) % m;
+          const [x, z] = closed[idx];
+          if (!inShoreWindow([x, z])) {
+            if (shoreControls.length) break;
+            continue;
+          }
+          const prev = closed[(idx - 1 + m) % m], next = closed[(idx + 1) % m];
+          const dx = next[0] - prev[0], dz = next[1] - prev[1], len = Math.hypot(dx, dz);
+          if (len < 1e-4) continue;
+          const dir = V(-dz / len, 0, dx / len);
+          if (!onLand(x + dir.x * .62, z + dir.z * .62)) dir.negate();
+          const p = V(x, 0, z).addScaledVector(dir, 2.25);
+          if (onLand(p.x, p.z)) shoreControls.push(p);
+        }
+        const filtered = shoreControls.filter((_, i) => i === 0 || i === shoreControls.length - 1 || i % 2 === 0);
+        layScenicWalk('古琴台 · 临月湖曲径', '古琴台', filtered, 22, 1.36);
+      }
+    }
+    buildScenicWalks();
   }
   buildLandmarkGrounds();

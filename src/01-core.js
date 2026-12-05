@@ -133,6 +133,17 @@
   const camU = { uCam: { value: new THREE.Vector3() }, uFovRatio: { value: 1 } }; // 逐帧同步镜头位置与视角比
   const streetLight = { value: 0 };
   const sharedInk = { uStreetLight: streetLight, uInk: { value: new THREE.Color('#29332f') }, uPaper: { value: PAPER }, uLight: { value: new THREE.Vector3(-.45, .85, .5) } };
+  const seasonU = {
+    uSnow: { value: 0 },
+    uSnowLine: { value: .64 },
+    uRain: { value: 0 },
+    uFlakes: { value: 0 },
+    uWaterInk: { value: 0 },
+    uSpring: { value: 0 },
+    uAutumn: { value: 0 },
+    uFogGain: { value: 1 },
+    uSunOpacity: { value: 1 }
+  };
 
   const inkVert = `
     #ifdef RIDGE_CLOUD
@@ -322,6 +333,7 @@
     uniform vec3 uFog, uInk, uPaper, uLight, uCam;
     uniform float uStreetLight, uFovRatio;
     uniform float uNear, uFar, uTone, uRim, uCun, uFoot; uniform vec2 uFade;
+    uniform float uSnow, uSnowLine, uSpring, uAutumn;
     #ifdef CITY_DETAIL
       varying vec3 vCityPosition;
       varying vec3 vCityNormal;
@@ -850,6 +862,17 @@
       #ifdef SHORE_WASH
         col = washShore(col,vW.xz,(vW.xz-uRect.xy)/uRect.zw,uFog,uShoreView);
       #endif
+      if (uCun > .5 && uSpring + uAutumn > .001) {
+        vec3 hillTint = mix(vec3(1.), vec3(.98, 1.02, .97), uSpring * .18) * mix(vec3(1.), vec3(1.04, .99, .92), uAutumn * .35);
+        col = mix(col, min(col * hillTint, uFog * .995), smoothstep(2., 12., vW.y));
+      }
+      if (uSnow > .001) {
+        float snowCover = uSnow * smoothstep(uSnowLine, uSnowLine + .20, clamp(n.y, 0., 1.) + (blot - .19) * .45);
+        #ifdef WALK_WEAR
+          snowCover *= 1. - .72 * smoothstep(.35, .92, abs(vWalkEdge));
+        #endif
+        col = mix(col, uFog * .985, snowCover * .88);
+      }
       float mist=smoothstep(uNear,uFar,vD);
       #if defined(ARCHITECTURE_AO) && !defined(CITY_DETAIL)
         // At eye height retain the lightest ink outline of the inhabited far shore.
@@ -868,7 +891,7 @@
       vertexShader: inkVert, fragmentShader: inkFrag, side: dbl ? THREE.DoubleSide : THREE.FrontSide,
       uniforms: Object.assign({ uTone: { value: tone || 0 }, uFade: { value: new THREE.Vector2(fade ? fade[0] : 0, fade ? fade[1] : 0) },
           uRim: { value: o.rim ? 1 : 0 }, uCun: { value: o.cun ? 1 : 0 }, uFoot: { value: o.foot ? 1 : 0 } },
-        fogU, camU, sharedInk,
+        fogU, camU, sharedInk, seasonU,
         tint ? { uInk: { value: new THREE.Color(tint[0]) }, uPaper: { value: new THREE.Color(tint[1]) } } : {})
     });
   }

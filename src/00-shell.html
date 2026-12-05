@@ -269,8 +269,32 @@
     body[data-bridge-detail] #sound { left: max(16px, 3vw); right: auto; }
     body[data-bridge-detail] #map-actions:not(:has([data-painting])) { left: calc(max(16px, 3vw) + 46px); right: auto; }
   }
+  .sr-only { position: fixed; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
   #action-menu { display: flex; align-items: center; }
   #action-menu .sep { color: var(--ink-faint); font-size: 13px; padding: 0 1px; }
+  #season-wrap { position: relative; display: inline-flex; align-items: center; }
+  #season-mark {
+    display: inline-grid; place-items: center; width: 1.28em; height: 1.28em; margin-left: 4px;
+    font: 400 11px/1 var(--song); letter-spacing: 0; color: var(--cinnabar);
+    border: 1px solid rgba(181,67,47,.52); background: rgba(242,239,230,.7);
+  }
+  #season-menu {
+    position: absolute; top: calc(100% + 6px); right: 0; z-index: 7;
+    display: flex; align-items: center; gap: 2px; padding: 4px 6px;
+    background: rgba(242,239,230,.98);
+    box-shadow: inset 0 1px 0 var(--hair), 0 10px 24px rgba(46,38,28,.16);
+    white-space: nowrap;
+  }
+  .season-head { display: none; }
+  #map-actions .season-opt {
+    min-height: 32px; padding: 0 8px; --ink-inset: 8px; position: relative;
+    font-size: 13px; letter-spacing: .12em; color: var(--ink-soft);
+  }
+  #map-actions .season-opt:hover { color: var(--ink); }
+  #map-actions .season-opt[aria-checked="true"] { color: var(--ink); font-weight: 600; }
+  #map-actions .season-opt[aria-checked="true"]::after {
+    content: ""; position: absolute; left: 8px; right: 8px; bottom: 4px; height: 1.5px; background: var(--cinnabar);
+  }
   #map-actions .ink-text { min-height: 34px; padding: 0 8px; --ink-inset: 8px; }
   #map-actions .walk-step { font-size: 20px; letter-spacing: 0; padding: 0 6px; color: var(--ink-soft); }
   /* 全端统一的卷尾「⋯」入口：收纳版权署名、快捷键等低频信息，主画幅零膨胀。 */
@@ -299,8 +323,12 @@
     background-position: calc(100% - 13px) 52%,calc(100% - 9px) 52%;
   }
   #map-actions:has([data-painting]) { right: max(16px, 3.2vw); }
-  #map-actions:has([data-painting]) #more-toggle,
+  #map-actions:has([data-painting]):not(:has(#walk-view:not([hidden]))) #season-wrap,
+  #map-actions:has([data-painting]):not(:has(#walk-view:not([hidden]))) #more-toggle,
   #map-actions:has([data-painting]) #more-drawer { display: none; }
+  @media (min-width: 641px) and (min-height: 501px) {
+    #map-actions:has(#walk-view:not([hidden])) #more-toggle { display: none; }
+  }
   #map-actions:has(#walk-view:not([hidden])) { right: max(16px, 3.2vw); gap: .25rem; }
   #map-actions:has(#walk-view:not([hidden])) #reset-view,
   #map-actions:has(#walk-view:not([hidden])) .sep,
@@ -519,18 +547,37 @@
     #action-menu { display: none; }
     #map-actions[data-open] #action-menu {
       display: flex; flex-direction: column; align-items: stretch; position: absolute; top: calc(100% + 4px); right: -52px;
-      min-width: 11em; max-width: min(300px, calc(100vw - 32px)); padding: 6px 0; background: rgba(242,239,230,.98);
+      min-width: 15.5em; max-width: min(308px, calc(100vw - 32px)); max-height: calc(100dvh - 68px);
+      overflow-y: auto; overscroll-behavior: contain; padding: 6px 0; background: rgba(242,239,230,.98);
       box-shadow: inset 0 1px 0 var(--hair), 0 10px 24px rgba(46,38,28,.16);
     }
-    #map-actions[data-open] #action-menu .ink-text:not([aria-disabled="true"]) { display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; font-size: 14px; }
+    #map-actions[data-open] #action-menu .ink-text:not([aria-disabled="true"]):not(.season-opt) { display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; font-size: 14px; }
     #map-actions[data-open] #action-menu .sep { display: none; }
+    #season-toggle { display: none !important; }
+    #season-wrap {
+      display: block; padding: 6px 12px 8px; margin: 2px 0;
+      border-top: 1px solid var(--hair); border-bottom: 1px solid var(--hair);
+    }
+    #season-menu {
+      position: static; display: grid; grid-template-columns: repeat(5, minmax(44px, 1fr));
+      gap: 2px; padding: 0; background: none; box-shadow: none;
+    }
+    .season-head {
+      display: block; grid-column: 1 / -1; text-align: right;
+      font-size: 11px; letter-spacing: .2em; color: var(--ink-faint); padding: 0 6px 2px;
+    }
+    #map-actions .season-opt {
+      display: inline-grid; place-items: center; min-height: 44px; padding: 0 2px;
+      font-size: 13px; letter-spacing: .08em;
+    }
+    #map-actions .season-opt[aria-checked="true"]::after { left: 20%; right: 20%; bottom: 6px; }
     #map-actions[data-open] #more-drawer {
       position: static; width: auto; padding: 8px 16px 4px; margin-top: 4px;
       background: none; box-shadow: none; border-top: 1px solid var(--hair);
     }
     .more-keys { display: none; }
     #poem-toggle { display: flex; }
-    /* 观画与街巷模式：直接给出退出按钮，不藏进菜单；街巷下拉自适应安全区全宽。 */
+    /* 观画与街巷模式：直接给出退出按钮；街巷窄屏保留「⋯」可随时切换四时。 */
     #map-actions:has([data-painting]) { right: max(16px, env(safe-area-inset-right)); }
     #map-actions:has([data-painting]) #action-menu { display: flex; }
     #map-actions:has(#walk-view:not([hidden])) {
@@ -538,6 +585,17 @@
       justify-content: flex-end; gap: 2px;
     }
     #map-actions:has(#walk-view:not([hidden])) #walk-view { flex: 1 1 auto; min-width: 0; max-width: 22em; }
+    #map-actions:has(#walk-view:not([hidden])) #more-toggle { order: 2; }
+    #map-actions:not([data-open]):has(#walk-view:not([hidden])) #season-wrap { display: none; }
+    #map-actions[data-open]:has(#walk-view:not([hidden])) #action-menu {
+      display: contents;
+    }
+    #map-actions[data-open]:has(#walk-view:not([hidden])) #season-wrap {
+      position: absolute; top: calc(100% + 4px); right: 0; z-index: 7;
+      width: min(296px, calc(100vw - 32px)); padding: 8px 12px 10px; margin: 0;
+      background: rgba(242,239,230,.98); border: 0;
+      box-shadow: inset 0 1px 0 var(--hair), 0 10px 24px rgba(46,38,28,.16);
+    }
     #poem { top: calc(max(12px, env(safe-area-inset-top)) + 60px); right: max(16px, env(safe-area-inset-right));
       max-width: calc(100% - 64px); padding: 12px; gap: .3em; background: var(--wash); box-shadow: inset 0 0 0 1px var(--hair);
       max-height: min(45dvh, max(64px, calc(100dvh - 320px))); overflow: auto; overscroll-behavior: contain; }
@@ -640,9 +698,21 @@
     <span class="sep" aria-hidden="true">·</span>
     <button type="button" id="walk-open" class="ink-text ink-underline" disabled aria-controls="walk-view">游街巷</button>
     <span class="sep" aria-hidden="true">·</span>
+    <div id="season-wrap">
+      <button type="button" id="season-toggle" class="ink-text ink-underline" disabled aria-expanded="false" aria-controls="season-menu" aria-label="四时：平居浅绛">四时<span id="season-mark" aria-hidden="true">平</span></button>
+      <div id="season-menu" role="radiogroup" aria-label="四时" hidden>
+        <span class="season-head" aria-hidden="true">四时</span>
+        <button type="button" role="radio" class="ink-text season-opt" data-season="plain" disabled aria-checked="true" tabindex="0" title="平居浅绛">平居</button>
+        <button type="button" role="radio" class="ink-text season-opt" data-season="spring" disabled aria-checked="false" tabindex="-1" title="春樱淡绛">春樱</button>
+        <button type="button" role="radio" class="ink-text season-opt" data-season="rain" disabled aria-checked="false" tabindex="-1" title="烟雨空濛">烟雨</button>
+        <button type="button" role="radio" class="ink-text season-opt" data-season="autumn" disabled aria-checked="false" tabindex="-1" title="秋林霜叶">秋林</button>
+        <button type="button" role="radio" class="ink-text season-opt" data-season="snow" disabled aria-checked="false" tabindex="-1" title="暮雪留白">暮雪</button>
+      </div>
+    </div>
+    <span class="sep" aria-hidden="true">·</span>
     <button type="button" id="painting-toggle" class="ink-text ink-underline" disabled>观画</button>
     <div id="more-drawer">
-      <p class="more-keys">M 音乐 · N 正北 · P 观画 · Esc 退出</p>
+      <p class="more-keys">M 音乐 · N 正北 · S 四时 · P 观画 · Esc 收起 / 退出</p>
       <details id="credit">
         <summary tabindex="0">地形 Copernicus DEM GLO-30 · 地名 © OpenStreetMap 贡献者</summary>
         <p>Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. Place coordinates © OpenStreetMap contributors (ODbL).</p>
@@ -650,6 +720,7 @@
     </div>
   </div>
 </div>
+<div id="season-live" class="sr-only" aria-live="polite" aria-atomic="true"></div>
 
 <dialog id="atlas" aria-labelledby="atlas-title" tabindex="-1">
   <header><div class="album-title"><span class="stamp" aria-hidden="true">江城</span><h2 id="atlas-title">建筑图录</h2><span id="atlas-count" aria-hidden="true"></span></div><button id="atlas-close" class="ink-text" type="button" aria-label="关闭建筑图录" autofocus>×</button></header>
