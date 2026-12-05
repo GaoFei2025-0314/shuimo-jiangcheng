@@ -29,7 +29,7 @@ const RULES = [
   [/^tools\/fonts\//, ['recovery', 'loading']],
   [/^src\/(vegetation\.gen\.js|04-planting\.js)$/, ['variety', 'model-budget', 'visual-study']],
   [/^src\/(04-streets\.js|streets\.gen\.js)$/, STREETS],
-  [/^src\/(04-bridge-roads\.js|04-districts\.js)$/, ['visual-study', 'street-blocks', 'model-budget', 'variety']],
+  [/^src\/(04-bridge-roads\.js|04-districts\.js)$/, ['visual-study', 'landmark-grounds', 'street-blocks', 'model-budget', 'variety']],
   [/^src\/(04-landmark-grounds\.js|04-tower-park\.js)$/, ['landmark-grounds', 'visual-study']],
   [/^src\/04-scene\.js$/, ['visual-study', 'landmark-grounds', 'street-blocks', 'overlays', 'art-direction']],
   [/^src\/05-far-hills\.js$/, ['far-hills', 'seasons-walks']],

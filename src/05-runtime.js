@@ -2092,7 +2092,7 @@
     const firstPaint=!reduce && app.state==='loading';
     const translation = camera.position.distanceTo(previousCameraPosition) / Math.max(1, focusDistance);
     const rotation = camera.quaternion.angleTo(previousCameraOrientation);
-    if ((translation > 1e-5 || rotation > 1e-5) && (hoverEv || tip.style.opacity !== '0')) clearTip();
+    if ((translation > 1e-5 || rotation > 1e-5) && tip.style.opacity !== '0') clearTip();
     previousCameraPosition.copy(camera.position);
     previousCameraOrientation.copy(camera.quaternion);
     // H / (2 * tan(fov / 2)) converts radians to CSS pixels near the view center.
