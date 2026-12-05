@@ -18,7 +18,7 @@ const RULES = [
   [/^(tests\/browser\/fixtures\.cjs|tests\/server\.cjs|playwright\.config\.cjs|build\.sh|package(-lock)?\.json)$/, ALL],
   [/^src\/(01-core\.js|03-terrain\.js|geodata\.gen\.js)$/, ALL],
   [/^tools\/geodata\//, ALL],
-  [/^src\/00-shell\.html$/, [...UI, 'loading']],
+  [/^src\/00-shell\.html$/, [...UI, 'loading', 'seasons-walks']],
   [/^src\/00-boot\.js$/, ['loading', 'recovery']],
   [/^src\/(02-landmarks\.js|architecture[-.].*)$/, MODELS],
   [/^tools\/blender\/(trees\.py|neighborhood\.py)$/, ['variety', 'model-budget', 'visual-study']],

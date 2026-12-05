@@ -669,48 +669,106 @@
       scenicStone.defines = { ...hillsideStone.defines, WALK_WEAR: 1 };
       app.cleanups.push(() => scenicStone.dispose());
 
-      function layScenicWalk(name, group, controls, segments, widthAt) {
+      const RAIL_U = [-1, -.5, 0, .5, 1];
+      function layScenicWalk(name, group, controls, widthAt) {
         if (controls.length < 2) return;
         const curve = new THREE.CatmullRomCurve3(controls, false, 'catmullrom', .5);
-        const raw = curve.getSpacedPoints(segments);
-        const rows = [], centers = [], widths = [];
-        for (let i = 0; i < raw.length; i++) {
-          const t = i / (raw.length - 1);
+        const totalLen = Math.max(1, curve.getLength());
+        const baseSteps = Math.max(24, Math.ceil(totalLen / .75));
+        const sampleRow = t => {
+          const center = curve.getPointAt(t);
+          const tPrev = Math.max(0, t - .008), tNext = Math.min(1, t + .008);
+          const prev = curve.getPointAt(tPrev), next = curve.getPointAt(tNext);
           const width = typeof widthAt === 'function' ? widthAt(t) : widthAt;
-          const prev = raw[Math.max(0, i - 1)], next = raw[Math.min(raw.length - 1, i + 1)];
-          const [left, right] = section(prev, next, raw[i], width);
-          if (!onLand(left.x, left.z) || !onLand(raw[i].x, raw[i].z) || !onLand(right.x, right.z)) continue;
-          const midH = landHeightAt(raw[i]);
-          left.y = Math.max(landHeightAt(left), midH - .015) + .06;
-          right.y = Math.max(landHeightAt(right), midH - .015) + .06;
-          rows.push([left, right]);
-          centers.push(V(raw[i].x, (left.y + right.y) * .5, raw[i].z));
-          widths.push(width);
+          const [left, right] = section(prev, next, center, width);
+          const rails = RAIL_U.map(u => {
+            const alpha = (u + 1) * .5;
+            const p = left.clone().lerp(right, alpha);
+            if (!onLand(p.x, p.z)) return null;
+            p.y = landHeightAt(p) + .06;
+            return p;
+          });
+          if (rails.some(p => !p)) return null;
+          return { t, width, rails, center: rails[2].clone() };
+        };
+        const seedTs = Array.from({ length: baseSteps + 1 }, (_, i) => i / baseSteps);
+        const rows = [];
+        const appendSubdivided = (rA, rB, depth) => {
+          if (depth < 3 && rB.t - rA.t > .004) {
+            const rMid = sampleRow((rA.t + rB.t) * .5);
+            if (rMid) {
+              let maxDev = 0;
+              for (let c = 0; c < RAIL_U.length; c++) {
+                maxDev = Math.max(maxDev, Math.abs(rMid.rails[c].y - (rA.rails[c].y + rB.rails[c].y) * .5));
+              }
+              if (maxDev > .012) {
+                appendSubdivided(rA, rMid, depth + 1);
+                appendSubdivided(rMid, rB, depth + 1);
+                return;
+              }
+            }
+          }
+          rows.push(rB);
+        };
+        let prevRow = null;
+        for (const t of seedTs) {
+          const cur = sampleRow(t);
+          if (!cur) continue;
+          if (!prevRow) rows.push(cur);
+          else appendSubdivided(prevRow, cur, 0);
+          prevRow = cur;
         }
         if (rows.length < 2) return;
-        const points = rows.flatMap(([a, b]) => [a, b]);
-        const edges = rows.flatMap(() => [-1, 1]);
+        const cols = RAIL_U.length;
+        const points = rows.flatMap(r => r.rails);
+        const edges = rows.flatMap(() => RAIL_U);
         const indices = [];
+        const tris = [];
         for (let i = 1; i < rows.length; i++) {
-          const k = i * 2;
-          for (const [a, b, c] of [[k - 2, k, k - 1], [k - 1, k, k + 1]]) {
-            if (triangleOnLand(points[a].toArray(), points[b].toArray(), points[c].toArray())) {
-              indices.push(a, b, c);
+          for (let c = 0; c < cols - 1; c++) {
+            const a = (i - 1) * cols + c, b = a + 1, d = i * cols + c, e = d + 1;
+            const pA = points[a], pB = points[b], pD = points[d], pE = points[e];
+            const midX = (pA.x + pB.x + pD.x + pE.x) * .25, midZ = (pA.z + pB.z + pD.z + pE.z) * .25;
+            const targetY = onLand(midX, midZ) ? landHeightAt(V(midX, 0, midZ)) + .06 : (pA.y + pE.y) * .5;
+            const splitAE = Math.abs((pA.y + pE.y) * .5 - targetY) <= Math.abs((pB.y + pD.y) * .5 - targetY);
+            const candidates = splitAE ? [[a, d, e], [a, e, b]] : [[a, d, b], [b, d, e]];
+            for (const [i0, i1, i2] of candidates) {
+              if (triangleOnLand(points[i0].toArray(), points[i1].toArray(), points[i2].toArray())) {
+                indices.push(i0, i1, i2);
+                tris.push([i0, i1, i2]);
+              }
             }
           }
         }
         if (!indices.length) return;
+        // Guard interior convex crests so no triangle dips into underlying shoulder meshes.
+        for (const [i0, i1, i2] of tris) {
+          const p0 = points[i0], p1 = points[i1], p2 = points[i2];
+          let lift = 0;
+          for (const [w0, w1, w2] of [[1 / 3, 1 / 3, 1 / 3], [.5, .25, .25], [.25, .5, .25], [.25, .25, .5]]) {
+            const qx = p0.x * w0 + p1.x * w1 + p2.x * w2;
+            const qz = p0.z * w0 + p1.z * w1 + p2.z * w2;
+            if (!onLand(qx, qz)) continue;
+            const planeY = p0.y * w0 + p1.y * w1 + p2.y * w2;
+            const need = landHeightAt(V(qx, 0, qz)) + .04 - planeY;
+            if (need > lift) lift = need;
+          }
+          if (lift > 0) {
+            const cap = Math.min(lift, .05);
+            p0.y += cap; p1.y += cap; p2.y += cap;
+          }
+        }
         const geometry = new THREE.BufferGeometry();
         geometry.setAttribute('position', new THREE.Float32BufferAttribute(points.flatMap(p => p.toArray()), 3));
         geometry.setAttribute('walkEdge', new THREE.Float32BufferAttribute(edges, 1));
         geometry.setIndex(indices);
         geometry.computeVertexNormals();
         surface(name, group, scenicStone, 'Path', geometry);
-        for (let i = 1; i < centers.length; i++) {
+        for (let i = 1; i < rows.length; i++) {
           cityGround.streets.push({
-            a: centers[i - 1],
-            b: centers[i],
-            width: widths[i],
+            a: rows[i - 1].center,
+            b: rows[i].center,
+            width: rows[i].width,
             group,
             name,
             scenicWalk: true,
@@ -724,25 +782,22 @@
         '珞珈山',
         [[0, 7.6], [0, 10.4], [-1.2, 13.0], [-8.5, 13.4], [-18.5, 14.2], [-30.0, 15.8], [-41.5, 18.0]]
           .map(([x, z]) => plan(wuda, x, z)),
-        24,
         t => THREE.MathUtils.lerp(2.15, 1.85, t)
       );
 
       layScenicWalk(
         '楚天台 · 登台石阶',
         '楚天台',
-        [[0, 12], [0, 18], [0, 24.5], [0, 30], [.35, 34], [.85, 38]]
+        [[0, 14.6], [0, 19.5], [0, 24.8], [0, 30.2], [.35, 34.2], [.85, 38.2]]
           .map(([x, z]) => plan(chutian, x, z)),
-        20,
         t => THREE.MathUtils.lerp(2.25, 1.85, t)
       );
 
       layScenicWalk(
         '宝通禅寺 · 山门石阶',
         '宝通禅寺',
-        [[0, 10], [0, 17], [0, 25.3], [.35, 29.5], [1.1, 34]]
+        [[0, 25.4], [.15, 29.0], [.45, 32.8], [.95, 36.6], [1.45, 40.2]]
           .map(([x, z]) => plan(hongshan, x, z)),
-        18,
         t => THREE.MathUtils.lerp(2.15, 1.90, t)
       );
 
@@ -775,7 +830,7 @@
           if (onLand(p.x, p.z)) shoreControls.push(p);
         }
         const filtered = shoreControls.filter((_, i) => i === 0 || i === shoreControls.length - 1 || i % 2 === 0);
-        layScenicWalk('古琴台 · 临月湖曲径', '古琴台', filtered, 22, 1.36);
+        layScenicWalk('古琴台 · 临月湖曲径', '古琴台', filtered, 1.36);
       }
     }
     buildScenicWalks();

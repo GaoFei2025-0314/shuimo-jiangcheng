@@ -551,8 +551,11 @@
       overflow-y: auto; overscroll-behavior: contain; padding: 6px 0; background: rgba(242,239,230,.98);
       box-shadow: inset 0 1px 0 var(--hair), 0 10px 24px rgba(46,38,28,.16);
     }
-    #map-actions[data-open] #action-menu .ink-text:not([aria-disabled="true"]):not(.season-opt) { display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; font-size: 14px; }
+    #map-actions[data-open]:not(:has([data-painting])) #action-menu .ink-text:not([aria-disabled="true"]):not(.season-opt):not([hidden]) { display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; font-size: 14px; }
     #map-actions[data-open] #action-menu .sep { display: none; }
+    #map-actions:has([data-painting]) #poem-toggle,
+    #map-actions:has([data-painting]) #walk-open,
+    #map-actions:has(#walk-view:not([hidden])) #reset-view { display: none !important; }
     #season-toggle { display: none !important; }
     #season-wrap {
       display: block; padding: 6px 12px 8px; margin: 2px 0;

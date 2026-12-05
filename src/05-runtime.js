@@ -268,17 +268,29 @@
       .to(controls.target, { ...view.target, duration: 2.6, ease: 'power3.inOut' }, 0)
       .fromTo(card, { opacity: 0, y: 8 }, { opacity: 1, y: 0, duration: .45 }, 0);
   }
-  function scenicPose(site, ex, ez, lift, lx, ly, lz) {
-    const e = site.localToWorld(V(ex, 0, ez)), l = site.localToWorld(V(lx, ly, lz));
-    e.y = Math.max(terrainTop(e.x, e.z), l.y - 4) + lift;
-    return [e.toArray(), l.toArray()];
+  function scenicPose(site, ex, ez, horizDist, pitchDeg, lx, ly, lz) {
+    const l = site.localToWorld(V(lx, ly, lz));
+    const raw = site.localToWorld(V(ex, 0, ez));
+    const dir = V(raw.x - l.x, 0, raw.z - l.z).setLength(horizDist);
+    const exW = l.x + dir.x, ezW = l.z + dir.z;
+    const groundY = plantingSurface(exW, ezW) ?? terrainTop(exW, ezW);
+    const eyW = Math.max(groundY + 7.2, l.y + horizDist * Math.tan(THREE.MathUtils.degToRad(pitchDeg)));
+    return [[exW, eyW, ezW], l.toArray()];
   }
+  function scenicWorldPose(tx, ty, tz, dx, dz, pitchDeg) {
+    const horiz = Math.hypot(dx, dz);
+    const ex = tx + dx, ez = tz + dz;
+    const groundY = plantingSurface(ex, ez) ?? terrainTop(ex, ez);
+    const ey = Math.max(groundY + 7.2, ty + horiz * Math.tan(THREE.MathUtils.degToRad(pitchDeg)));
+    return [[ex, ey, ez], [tx, ty, tz]];
+  }
+  const qintaiGroundY = plantingSurface(qintai.position.x, qintai.position.z) ?? terrainTop(qintai.position.x, qintai.position.z);
   const scenicWalkViews = {
-    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicPose(wuda, -34, 46, 12.5, -2, 5.5, 2)],
-    'lake-dyke': ['东湖 · 听涛水杉堤', [xingyin.position.x - 18, LAND_Y + 11.5, xingyin.position.z + 36], [xingyin.position.x + 1, LAND_Y + 4.2, xingyin.position.z - 2]],
-    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 13, 68, 13.5, 0, 10.5, 2)],
-    'qintai-lake': ['古琴台 · 月湖曲岸', [qintai.position.x - 36, terrainTop(qintai.position.x - 36, qintai.position.z - 24) + 10.5, qintai.position.z - 24], [qintai.position.x - 2, terrainTop(qintai.position.x, qintai.position.z) + 3.2, qintai.position.z + 2]],
-    'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 15.0, 0, 13.5, 2)],
+    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicPose(wuda, -34, 46, 50, 15.5, -2, 4.8, 2)],
+    'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x + 1, LAND_Y + 3.8, xingyin.position.z - 2, -21, 42, 15.5)],
+    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 13, 68, 56, 15.5, 0, 8.5, 2)],
+    'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
+    'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 60, 15.5, 0, 10.5, 2)],
   };
   const scenicWalkKeys = new Set(Object.keys(scenicWalkViews));
   const SCENIC_SITE_WALKS = {
@@ -321,7 +333,7 @@
     }
     walkSelect.append(group);
   }
-  let walkReturn, walkColdStart = false, lastWalkKey = 'hy-in', walkHintTimer = null, walkHintFadeTimer = null;
+  let walkReturn, walkColdStart = false, walkHintTimer = null, walkHintFadeTimer = null;
   const seasonToggleEl = document.getElementById('season-toggle');
   const seasonMarkEl = document.getElementById('season-mark');
   const seasonMenuEl = document.getElementById('season-menu');
@@ -408,11 +420,15 @@
       history.replaceState(null, '', location.pathname + location.search + hash);
     }
   }
-  function selectSeason(nextKey, { announce = true } = {}) {
-    if (!seasonCtrl.apply(nextKey)) return false;
+  function applySeasonState(nextKey, { immediate = false, announce = false } = {}) {
+    if (!seasonCtrl.apply(nextKey, { immediate })) return false;
     syncSeasonUI(seasonCtrl.current, { announce });
-    syncUrlHash();
     if (atlas.open) showPlate(plateMode, detailIndex);
+    return true;
+  }
+  function selectSeason(nextKey, { announce = true } = {}) {
+    if (!applySeasonState(nextKey, { announce })) return false;
+    syncUrlHash();
     return true;
   }
   for (const opt of seasonOptions) {
@@ -470,7 +486,6 @@
       mode:cameraMode, bridgeCloseView, fov:lens.fov, minDistance:controls.minDistance, maxDistance:controls.maxDistance,
       pos:camera.position.clone(), target:controls.target.clone()
     };
-    if (!scenicWalkKeys.has(key)) lastWalkKey = key;
     clearTip();
     stopFlight();
     bridgeCloseView='whole'; cameraMode='manual';
@@ -489,10 +504,11 @@
     const desktopPose=walkViews[key].slice(1);
     const [eye,look]=(camera.aspect<.75 && portraitWalkViews[key]) || desktopPose;
     const position=new THREE.Vector3(...eye);
-    const target = scenicWalkKeys.has(key)
+    const isScenic = scenicWalkKeys.has(key);
+    const target = isScenic
       ? new THREE.Vector3(...look)
       : new THREE.Vector3(...look).sub(position).setLength(24).add(position);
-    moveCamera({pos:position,target},false);
+    moveCamera({ pos: position, target, fov: isScenic ? mapFov('core') : undefined }, false);
     controls.enableDamping=!reduce;
     sceneDirty=true;
     syncUrlHash();
@@ -500,27 +516,23 @@
     return true;
   }
   walkSelect.addEventListener('change',()=>{ hideWalkHint(); visitWalk(walkSelect.value); });
+  function resolveHashView(parsed) {
+    return parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : 'core';
+  }
   function restoreWalkFromHash(){
-    const raw = location.hash;
-    const parsed = parseMapHash(raw, VIEWS, walkViews);
-    if (parsed.season !== seasonCtrl.current) {
-      seasonCtrl.apply(parsed.season);
-      syncSeasonUI(seasonCtrl.current, { announce: false });
-    }
+    const parsed = parseMapHash(location.hash, VIEWS, walkViews);
+    applySeasonState(parsed.season, { announce: false });
     if (parsed.walk) {
       if (walkSelect.hidden || walkSelect.value !== parsed.walk) visitWalk(parsed.walk);
       else if (parsed.dirty) syncUrlHash();
       return true;
     }
-    // 先读取新片段再退出街巷，防止 leaveWalk() 把目标 #view= 覆盖回旧景点。
-    const targetView = parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : null;
-    if (targetView && app.state==='ready') {
-      if (!walkSelect.hidden || targetView!==activeView || cameraMode!=='preset') flyTo(targetView);
+    // 先解析目标视角（缺省为 core），与冷启动保持一致；若当前已在同一视角且不在街巷中，保留手动镜头。
+    const targetView = resolveHashView(parsed);
+    if (app.state === 'ready') {
+      if (!walkSelect.hidden || targetView !== activeView) flyTo(targetView);
+      else if (parsed.dirty) syncUrlHash();
       else syncViewState();
-      return false;
-    }
-    if (app.state === 'ready' && /[?#&]view=/.test(raw) && !targetView) {
-      flyTo('core');
       return false;
     }
     if (!walkSelect.hidden) layout.setPainting(false);
@@ -598,7 +610,7 @@
   resetView.addEventListener('click', () => { if (resetView.getAttribute('aria-disabled') !== 'true') flyTo('home'); });
   bridgeWhole.addEventListener('click', () => { if (bridgeCloseView !== 'whole') flyTo(activeView, 'whole'); });
   document.getElementById('walk-open').addEventListener('click', event => {
-    visitWalk(SCENIC_SITE_WALKS[activeView] || lastWalkKey);
+    visitWalk(SCENIC_SITE_WALKS[activeView] || 'hy-in');
     focusWalkSelect(event.detail > 0);
   });
   function turnNorth() {
@@ -666,9 +678,8 @@
   // first time it opens: the backdrop becomes paper, paint settles to a light wash, value
   // steps become ink lines, and the same fibre runs through it. The original shows meanwhile.
   const printedPlates = new Map(), printedUrls = new Map();
-  const plateLinTbl = new Float32Array(256), plateSrgbTbl = new Uint8Array(1025);
+  const plateLinTbl = new Float32Array(256);
   for (let c = 0; c < 256; c++) plateLinTbl[c] = Math.pow(c / 255, 2.2);
-  for (let c = 0; c <= 1024; c++) plateSrgbTbl[c] = Math.round(Math.pow(c / 1024, 1 / 2.2) * 255);
   let atlasPrefetchA = 0, atlasPrefetchB = 0;
   function clearAtlasPrefetch() {
     if (atlasPrefetchA) { clearTimeout(atlasPrefetchA); atlasPrefetchA = 0; }
@@ -739,9 +750,9 @@
             const m2 = L - .1055613458 * a2 - .0638541728 * b2;
             const s2 = L - .0894841775 * a2 - 1.2914855480 * b2;
             const lc = l2 * l2 * l2, mc = m2 * m2 * m2, sc = s2 * s2 * s2;
-            rOut = plateSrgbTbl[Math.min(1024, Math.max(0, (4.0767416621 * lc - 3.3077115913 * mc + .2309699292 * sc) * 1024 + .5) | 0)];
-            gOut = plateSrgbTbl[Math.min(1024, Math.max(0, (-1.2684380046 * lc + 2.6097574011 * mc - .3413193965 * sc) * 1024 + .5) | 0)];
-            bOut = plateSrgbTbl[Math.min(1024, Math.max(0, (-.0041960863 * lc - .7034186147 * mc + 1.7076147010 * sc) * 1024 + .5) | 0)];
+            rOut = Math.pow(Math.min(1, Math.max(0, 4.0767416621 * lc - 3.3077115913 * mc + .2309699292 * sc)), 1 / 2.2) * 255;
+            gOut = Math.pow(Math.min(1, Math.max(0, -1.2684380046 * lc + 2.6097574011 * mc - .3413193965 * sc)), 1 / 2.2) * 255;
+            bOut = Math.pow(Math.min(1, Math.max(0, -.0041960863 * lc - .7034186147 * mc + 1.7076147010 * sc)), 1 / 2.2) * 255;
           }
         }
         // Sobel on value: an ink line wherever the drawing turns.
@@ -918,15 +929,14 @@
   });
   function enterScene() {
     const parsed = parseMapHash(location.hash, VIEWS, walkViews);
-    seasonCtrl.apply(parsed.season, { immediate: true });
-    syncSeasonUI(seasonCtrl.current, { announce: false });
+    applySeasonState(parsed.season, { immediate: true, announce: false });
     if (parsed.walk) {
       walkColdStart = true;
       visitWalk(parsed.walk);
       return;
     }
-    const shared = parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : null;
-    if (shared) {
+    const shared = resolveHashView(parsed);
+    if (shared !== 'core') {
       selectView(shared);
       layoutSignature = ''; refreshLayout(false);
       if (layout.compact) {
@@ -1879,7 +1889,9 @@
     if (laneShadowIdleId !== null || !canPrebakeLaneShadows()) return;
     laneShadowIdleId = hasIdleCallback ? window.requestIdleCallback(prebakeLaneShadowBatch) : setTimeout(prebakeLaneShadowBatch, 16);
   }
+  let laneShadowTimer = 0;
   app.cleanups.push(() => {
+    if (laneShadowTimer) { clearTimeout(laneShadowTimer); laneShadowTimer = 0; }
     cancelLaneShadowPrebake();
     laneShadowSteps = undefined;
     laneShadowPreparation?.contours.geometry.dispose();
@@ -1961,15 +1973,19 @@
     // At walking height, keep the opposite facade solid while a wall touching the camera still dissolves.
     const streetView = laneCloseness * (1 - THREE.MathUtils.smoothstep(camera.position.y-ground, 3.8, 7));
     streetLight.value=1.-THREE.MathUtils.smoothstep(camera.position.y-ground,24,95);
-    let laneShadowPending = false;
     if (!streetContours && streetLight.value>.01 &&
         Math.min(Math.hypot(camera.position.x+218,camera.position.z-36),Math.hypot(camera.position.x+62,camera.position.z-80))<100) {
-      // Split shadow-map baking and 14-material receiver compilation across frames so street entry paints immediately.
+      // Paint the first street frame immediately and yield to DOM/input before baking and compiling lane shadows.
       cancelLaneShadowPrebake();
-      if (!bakedLaneShadows) {
-        advanceLaneShadowBake(performance.now() + 24);
-        laneShadowPending = true;
-      } else {
+      if (!bakedLaneShadows && !laneShadowTimer) {
+        laneShadowTimer = setTimeout(() => {
+          laneShadowTimer = 0;
+          if (streetContours || app.state === 'failed') return;
+          while (!bakedLaneShadows) advanceLaneShadowBake(Infinity);
+          sceneDirty = true;
+          if (frameId === null && !document.hidden) frameId = requestAnimationFrame(frame);
+        }, 80);
+      } else if (bakedLaneShadows) {
         streetContours=activateLaneShadows(bakedLaneShadows);
         bakedLaneShadows=undefined;
         registerProjectedDetail(streetContours,streetContours.geometry.boundingSphere);
@@ -2082,15 +2098,13 @@
       lastPaintAt=now;
       lastPaintMoving=moving;
       lastPaintMotion=motionQuality;
-      samplePaint=!firstPaint && !laneShadowPending;
+      samplePaint=!firstPaint;
       if (ambientOnly) {
         const next = nextAmbientPaintAt + AMBIENT_INTERVAL;
         nextAmbientPaintAt = next > now ? next : now + AMBIENT_INTERVAL;
       }
       if (firstPaint) openingPaintUntil=performance.now()+760;
-      sceneDirty = laneShadowPending;
-    } else if (laneShadowPending) {
-      sceneDirty = true;
+      sceneDirty = false;
     }
     const focusMarks = layout.compact && !['home','core','lake','bridge','yingwuzhou'].includes(activeView) ? .38 : markFarScale;
     overlays.draw(W, H, activeView, uiBlocks, focusMarks, fogU.uFar.value);

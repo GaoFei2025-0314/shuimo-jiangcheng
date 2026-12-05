@@ -73,25 +73,102 @@ test('URL season state normalizes invalid keys and persists across view and scen
   await expect(walk.locator('optgroup[label="小城沙盘斜俯视"] option')).toHaveCount(2);
   await expect(walk.locator('optgroup[label="名胜步道"] option')).toHaveCount(5);
 
-  // Step through all 5 scenic walks and verify camera stays clear above ground.
+  // Verify all 4 scenic trail meshes stay flush with plantingSurface (including shoulderGround) across triangle interiors.
+  const groundFit = await page.evaluate(() => {
+    const { scene, plantingSurface, LAND_Y } = window.__dbg;
+    const names = ['武大 · 樱道石阶', '楚天台 · 登台石阶', '宝通禅寺 · 山门石阶', '古琴台 · 临月湖曲径'];
+    let totalTris = 0;
+    const summary = {};
+    for (const name of names) {
+      const mesh = scene.getObjectByName(name);
+      if (!mesh) return { missing: name };
+      const pos = mesh.geometry.attributes.position, idx = mesh.geometry.index;
+      totalTris += idx.count / 3;
+      let minGap = Infinity, maxGap = -Infinity;
+      for (let i = 0; i < idx.count; i += 3) {
+        const i0 = idx.getX(i), i1 = idx.getX(i + 1), i2 = idx.getX(i + 2);
+        for (const [w0, w1, w2] of [[1, 0, 0], [0, 1, 0], [0, 0, 1], [1 / 3, 1 / 3, 1 / 3], [.5, .25, .25], [.25, .5, .25], [.25, .25, .5]]) {
+          const x = pos.getX(i0) * w0 + pos.getX(i1) * w1 + pos.getX(i2) * w2;
+          const y = pos.getY(i0) * w0 + pos.getY(i1) * w1 + pos.getY(i2) * w2;
+          const z = pos.getZ(i0) * w0 + pos.getZ(i1) * w1 + pos.getZ(i2) * w2;
+          const g = plantingSurface(x, z) ?? LAND_Y;
+          const gap = y - g;
+          if (gap < minGap) minGap = gap;
+          if (gap > maxGap) maxGap = gap;
+        }
+      }
+      summary[name] = { minGap: +minGap.toFixed(4), maxGap: +maxGap.toFixed(4) };
+    }
+    return { totalTris, summary };
+  });
+  expect(groundFit.missing).toBeUndefined();
+  expect(groundFit.totalTris).toBeLessThanOrEqual(3000);
+  for (const [name, { minGap, maxGap }] of Object.entries(groundFit.summary)) {
+    expect(minGap, `${name} minGap`).toBeGreaterThanOrEqual(0.02);
+    expect(maxGap, `${name} maxGap`).toBeLessThanOrEqual(0.18);
+  }
+
+  // Step through all 5 scenic walks and verify camera pitch (12°–22°), distance (35–68), and ground clearance.
   for (const key of ['wuda-arch', 'lake-dyke', 'moshan-steps', 'qintai-lake', 'baotong-steps']) {
     await walk.selectOption(key);
     await expect(page).toHaveURL(new RegExp(`#walk=${key}&season=spring$`));
-    const clearance = await page.evaluate(() => {
-      const { camera, terrainTop } = window.__dbg;
-      return camera.position.y - terrainTop(camera.position.x, camera.position.z);
+    const pose = await page.evaluate(() => {
+      const { camera, controls, plantingSurface, terrainTop } = window.__dbg;
+      const ground = plantingSurface(camera.position.x, camera.position.z) ?? terrainTop(camera.position.x, camera.position.z);
+      const dx = camera.position.x - controls.target.x, dz = camera.position.z - controls.target.z;
+      const dy = camera.position.y - controls.target.y;
+      const horiz = Math.hypot(dx, dz), dist = Math.hypot(horiz, dy);
+      const pitchDeg = Math.atan2(dy, horiz) * 180 / Math.PI;
+      return { clearance: camera.position.y - ground, dist, pitchDeg };
     });
-    expect(clearance, key).toBeGreaterThan(2);
+    expect(pose.clearance, `${key} clearance`).toBeGreaterThan(2);
+    expect(pose.pitchDeg, `${key} pitch`).toBeGreaterThanOrEqual(12);
+    expect(pose.pitchDeg, `${key} pitch`).toBeLessThanOrEqual(22);
+    expect(pose.dist, `${key} dist`).toBeGreaterThanOrEqual(35);
+    expect(pose.dist, `${key} dist`).toBeLessThanOrEqual(68);
   }
 
-  // Escape exits scenic walk back to Wuda and preserves season=spring.
+  // Navigating to #season=snow from scenic walk mode exits walk to core (matching cold-start #season=snow).
+  await walk.selectOption('wuda-arch');
+  await page.evaluate(() => { location.hash = '#season=snow'; });
+  await expect(walk).toBeHidden();
+  await expect(page.locator('#cardTitle')).toHaveText('龟蛇锁大江');
+  await expect(page).toHaveURL(/#season=snow$/);
+
+  // Visiting a non-default riverside lane (hy-door) and returning to an ordinary site still opens hy-in from #walk-open.
+  await page.locator('#b-tower').click();
+  await expect(page).toHaveURL(/#view=tower&season=snow$/);
+  await page.locator('#walk-open').click();
+  await expect(page).toHaveURL(/#walk=hy-in&season=snow$/);
+  await walk.selectOption('hy-door');
+  await expect(page).toHaveURL(/#walk=hy-door&season=snow$/);
   await page.keyboard.press('Escape');
   await expect(walk).toBeHidden();
-  await expect(page).toHaveURL(/#view=wuda&season=spring$/);
+  await page.locator('#walk-open').click();
+  await expect(page).toHaveURL(/#walk=hy-in&season=snow$/);
+  await page.keyboard.press('Escape');
+  await expect(page).toHaveURL(/#view=tower&season=snow$/);
 
-  // Switching landmark views preserves season=spring.
-  await page.locator('#b-tower').click();
-  await expect(page).toHaveURL(/#view=tower&season=spring$/);
+  // Changing only #season= on the same #view= preserves manually adjusted camera position AND updates open atlas plates.
+  const shiftedX = await page.evaluate(() => {
+    const { camera, controls } = window.__dbg;
+    controls.dispatchEvent({ type: 'start' });
+    camera.position.x += 14;
+    controls.update();
+    controls.dispatchEvent({ type: 'end' });
+    return camera.position.x;
+  });
+  await page.locator('#atlas-open').click();
+  await expect(page.locator('#atlas-plate')).toHaveAttribute('data-plate', 'tower:snow');
+  await page.evaluate(() => { location.hash = '#view=tower&season=autumn'; });
+  await expect(page.locator('#atlas-plate')).toHaveAttribute('data-plate', 'tower:autumn');
+  expect(await page.evaluate(() => window.__dbg.camera.position.x)).toBeCloseTo(shiftedX, 3);
+  await page.locator('#atlas-close').click();
+
+  // Navigating from #view=tower to #season=rain resolves to core just like a fresh reload of #season=rain.
+  await page.evaluate(() => { location.hash = '#season=rain'; });
+  await expect(page.locator('#cardTitle')).toHaveText('龟蛇锁大江');
+  await expect(page).toHaveURL(/#season=rain$/);
 
   // Prototype keys sanitize safely without breaking view or season.
   await page.evaluate(() => { location.hash = 'view=constructor&season=snow'; });
@@ -128,6 +205,14 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
     expect(walkBar.x + walkBar.width).toBeLessThanOrEqual(width);
 
     await page.locator('#more-toggle').click();
+    await expect(page.locator('#walk-open')).toBeHidden();
+    await expect(page.locator('#poem-toggle')).toBeHidden();
+    await expect(page.locator('#reset-view')).toBeHidden();
+    const walkSelectOpen = await page.locator('#walk-view').boundingBox();
+    expect(walkSelectOpen.width).toBeGreaterThanOrEqual(110);
+    const wrapBox = await page.locator('#season-wrap').boundingBox();
+    expect(wrapBox.x).toBeGreaterThanOrEqual(0);
+    expect(wrapBox.x + wrapBox.width).toBeLessThanOrEqual(width);
     await page.locator('.season-opt[data-season="snow"]').click();
     await expect(page).toHaveURL(/#walk=hy-in&season=snow$/);
   });
