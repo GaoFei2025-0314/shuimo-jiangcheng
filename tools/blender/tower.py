@@ -6,7 +6,15 @@ import runpy
 import bmesh
 import bpy
 
-from mesh import Part
+from mesh import Part, placement
+
+
+# Repeated ornaments are modelled once and placed as linked duplicates (see Part.instance).
+REPEATS = {}
+
+
+def repeat(kind, location, angle=0.0, scale=(1, 1, 1)):
+    REPEATS.setdefault(kind, []).append(placement(location, angle, scale))
 
 
 def turn(x, y, side):
@@ -128,7 +136,6 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
     tiles = Part(f'{level} - gold glazed roof and field tiles', 'roofGold')
     ridges = Part(f'{level} - rolled hips and sweeping eaves', 'bronze')
     soffit = Part(f'{level} - underside and eave fascia', 'timber')
-    fish = Part(f'{level} - fish-tail ridge ornaments', 'roofGold')
     # Sample straight eave runs more closely across the wide gallery than in a valley.
     # On the storeys, each projecting gallery carries its own roof: its straight front
     # eave stands above the diagonal wings and drops back to them at the valleys.
@@ -181,20 +188,14 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
             path = [point(station, v) for v in rows]
             raised_tile(ridges, path, .12, .15)
             # A short rolled lip, then a glazed fish-tail ornament and two gilt nails up the hip.
-            px, py, pz = path[0]
             length = hypot(x, y)
             dx, dy = x / length, y / length
-            slices = ((-.20, .02, .16), (.04, .17, .15), (.16, .30, .07))
-            verts = [(px + dx*d + cos(k*tau/6)*r, py + dy*d + sin(k*tau/6)*r, pz+h)
-                     for d, h, r in slices for k in range(6)]
-            quads = [(j*6+k, j*6+(k+1)%6, (j+1)*6+(k+1)%6, (j+1)*6+k)
-                     for j in range(len(slices)-1) for k in range(6)]
-            ridges.solid(verts, quads + [tuple(range(len(verts)-6, len(verts)))])
+            repeat('lip', path[0], atan2(dy, dx))
             seat = tuple(p + .22*(q-p) for p, q in zip(path[0], path[1]))
-            fin(fish, (seat[0], seat[1], seat[2] + .08), (dx, dy), FISH, size, .10)
+            repeat('fish', (seat[0], seat[1], seat[2] + .08), atan2(dy, dx), (size, .10, size))
             for f in (.42, .62):
                 stud = tuple(p + f*(q-p) for p, q in zip(path[0], path[1]))
-                ridges.box((stud[0], stud[1], stud[2] + .16), (.11, .11, .11))
+                repeat('stud', (stud[0], stud[1], stud[2] + .16))
         elif field:
             path = [point(station, v) for v in rows[:-1]]
             # Stop the tile before the neck, following the final planar mesh edge.
@@ -203,7 +204,7 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
             raised_tile(tiles, path, .055, .055)
             # A pointed drip tile hangs below the eave at the foot of each rib.
             ex, ey, ez = path[0]
-            tiles.box((ex, ey, ez - .17), (.13, .13, .13), atan2(y, x) + tau/8)
+            repeat('drip', (ex, ey, ez - .17), atan2(y, x) + tau/8)
     if bay_rise:
         # The gallery roof's own main ridge runs along the facade, closed by two ornaments.
         for side in range(4):
@@ -213,9 +214,9 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
             path = [(px, py, pz + .10) for px, py, pz in path]
             raised_tile(ridges, path, .16, .30)
             for end, other in ((path[0], path[1]), (path[-1], path[-2])):
-                fin(fish, (end[0], end[1], end[2] + .18), (end[0]-other[0], end[1]-other[1]),
-                    FISH, size * 1.25, .12)
-    for part in (tiles, ridges, soffit, fish):
+                repeat('fish', (end[0], end[1], end[2] + .18), atan2(end[1]-other[1], end[0]-other[0]),
+                       (size * 1.25, .12, size * 1.25))
+    for part in (tiles, ridges, soffit):
         part.finish()
 
 
@@ -234,7 +235,6 @@ def gallery(level, radius, floor, clear):
     columns = Part(f'{level} - vermilion columns and fretwork', 'vermilion')
     painted = Part(f'{level} - blue-green tie beams', 'glaze')
     interior = Part(f'{level} - recessed screens', 'shadow')
-    brackets = Part(f'{level} - interlocking bracket sets', 'timber')
     panels = Part(f'{level} - ochre window transoms', 'plaster')
     deck.prism(perimeter(radius * 1.055), floor, floor + .29)
     interior.prism(clipped_square(radius * .64, radius * .16), floor + .28, floor + clear)
@@ -265,11 +265,8 @@ def gallery(level, radius, floor, clear):
             r = .19 if level == 1 else .155
             columns.cylinder(cx, cy, floor+.28, top-.18, r, 10)
             deck.cylinder(cx, cy, floor+.28, floor+.48, r*1.35, 10)
-            box(brackets, x, y, top-.44, .52, .50, .24)
             box(painted, x, y, top-.26, .74, .42, .17)
-            brackets.beam(at(x, y, top-.64), at(x, y-.63, top+.08), .21, .23)
-            for sign in (-1, 1):
-                brackets.beam(at(x, y, top-.43), at(x+sign*.43, y, top-.08), .16, .19)
+            repeat('bracket', at(x, y, top), side*tau/4)
 
         if level == 1:
             continue
@@ -286,7 +283,7 @@ def gallery(level, radius, floor, clear):
                 if y0 == y1 or x0 == x1:
                     columns.beam(rail(a, .47), rail((a+b)/2, .89), .072)
                     columns.beam(rail((a+b)/2, .89), rail(b, .47), .072)
-    for part in (deck, columns, painted, interior, brackets, panels):
+    for part in (deck, columns, painted, interior, panels):
         part.finish()
 
 
@@ -448,7 +445,34 @@ def spire(base):
     finial.finish()
 
 
+def ornaments():
+    """One prototype per repeated ornament, placed at every position the storeys recorded."""
+    fish = Part('Roofs - glazed fish-tail ridge ornaments', 'roofGold')
+    fin(fish, (0, 0, 0), (1, 0), FISH, 1, 1)
+    # A short rolled lip at the foot of each hip, before its fish-tail ornament.
+    lip = Part('Roofs - rolled hip lips', 'bronze')
+    slices = ((-.20, .02, .16), (.04, .17, .15), (.16, .30, .07))
+    verts = [(d + cos(k*tau/6)*r, sin(k*tau/6)*r, h) for d, h, r in slices for k in range(6)]
+    quads = [(j*6+k, j*6+(k+1)%6, (j+1)*6+(k+1)%6, (j+1)*6+k)
+             for j in range(len(slices)-1) for k in range(6)]
+    lip.solid(verts, quads + [tuple(range(len(verts)-6, len(verts)))])
+    stud = Part('Roofs - gilt hip nails', 'bronze')
+    stud.box((0, 0, 0), (.11, .11, .11))
+    drip = Part('Roofs - pointed drip tiles', 'roofGold')
+    drip.box((0, 0, 0), (.13, .13, .13))
+    bracket = Part('Galleries - interlocking bracket sets', 'timber')
+    bracket.box((0, 0, -.44), (.52, .50, .24))
+    bracket.beam((0, 0, -.64), (0, -.63, .08), .21, .23)
+    for sign in (-1, 1):
+        bracket.beam((0, 0, -.43), (sign*.43, 0, -.08), .16, .19)
+    # Nails and drip tiles are below a pixel in the city views; draw them only close up.
+    for kind, part, lod in (('fish', fish, None), ('lip', lip, None), ('stud', stud, 'near'),
+                            ('drip', drip, 'near'), ('bracket', bracket, None)):
+        part.instance(REPEATS.pop(kind), lod)
+
+
 def build():
+    REPEATS.clear()
     terrace()
     floors = (2.46, 8.80, 14.08, 19.34, 24.60)
     radii = (8.55, 6.63, 6.04, 5.54, 5.02)
@@ -465,3 +489,4 @@ def build():
     drum(base, base + 1.0, 2.05)
     roof('crown', 3.15, .26, base + .72, 2.35, outline=CROWN, counts=(6, 6))
     spire(base + .72 + 2.35 - .04)
+    ornaments()

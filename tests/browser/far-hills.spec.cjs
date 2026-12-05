@@ -71,7 +71,9 @@ test('far hills fade in the riverside walk and return on leaving it', async ({ p
   await page.locator('#atlas-open').click();
   expect(await hillsOpacity(page)).toBeGreaterThan(.5);
   await page.locator('#atlas-walk').click();
-  await expect.poll(() => hillsOpacity(page)).toBe(0);
+  // Entering a walk before the idle warm-up ends finishes the shaders and street shadows at once,
+  // which takes several seconds on the software renderer.
+  await expect.poll(() => hillsOpacity(page), { timeout: 15000 }).toBe(0);
   await page.keyboard.press('Escape');
   await page.locator('#b-core').click();
   await orbit(page, 15);

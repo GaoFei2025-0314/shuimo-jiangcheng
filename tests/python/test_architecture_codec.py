@@ -3,7 +3,7 @@ import struct
 import unittest
 import zlib
 
-from tools.blender.architecture_codec import encode_architecture
+from tools.blender.architecture_codec import block_size, encode_architecture, split_blocks
 
 
 class ArchitectureCodecTests(unittest.TestCase):
@@ -30,3 +30,23 @@ class ArchitectureCodecTests(unittest.TestCase):
     def test_coordinate_outside_int16_is_rejected(self):
         with self.assertRaisesRegex(ValueError, "int16"):
             encode_architecture({"gate": {"stone": ([32768, 0, 0], [], [0])}})
+
+    def test_instances_and_levels_extend_the_layout_record(self):
+        nail = ([0, 0, 0, 128, 0, 0, 0, 128, 0], [0, 1, 2], [9, 99, 199])
+        packed = encode_architecture({"tower": [
+            {"material": "bronze", "arrays": nail, "transforms": [1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 6, 7] * 2},
+            {"material": "bronze", "arrays": nail, "lod": "near"},
+            {"material": "stone", "arrays": nail, "lod": "far", "transforms": [0.5] * 12},
+        ]})
+        records = packed["layout"][0][1]
+        self.assertEqual(records, [["bronze", 3, 3, 0, 2], ["bronze", 3, 3, 0, 0, 1], ["stone", 3, 3, 0, 1, 2]])
+        raw = zlib.decompress(base64.b64decode(packed["data"]))
+        self.assertEqual(sum(map(block_size, records)), len(raw))
+        self.assertEqual(raw[27:27 + 48], struct.pack("<12f", 1, 0, 0, 0, 1, 0, 0, 0, 1, 5, 6, 7))
+        self.assertEqual(split_blocks(packed)["tower"], (records, raw))
+
+    def test_instances_need_whole_transforms(self):
+        nail = ([0, 0, 0], [], [0])
+        for transforms in ([], [1] * 11):
+            with self.assertRaisesRegex(ValueError, "twelve"):
+                encode_architecture({"gate": [{"material": "stone", "arrays": nail, "transforms": transforms}]})

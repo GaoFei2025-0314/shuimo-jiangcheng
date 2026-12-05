@@ -441,10 +441,15 @@
   function bridgeSilhouette(landmark, index, uniform) {
     const elevation = new THREE.Scene();
     const pigment = bridgeSilhouetteMaterial();
-    for (const part of landmark.children) {
-      if (!part.isMesh) continue;
-      const copy = new THREE.Mesh(part.geometry,pigment);
-      copy.applyMatrix4(part.matrix);
+    const copies = new Map();
+    eachLandmarkCopy(landmark, (part, matrix) => {
+      if (!copies.has(part)) copies.set(part, []);
+      copies.get(part).push(matrix.clone());
+    });
+    for (const [part, matrices] of copies) {
+      const copy = part.isInstancedMesh ? new THREE.InstancedMesh(part.geometry,pigment,matrices.length) : new THREE.Mesh(part.geometry,pigment);
+      if (part.isInstancedMesh) matrices.forEach((matrix, i) => copy.setMatrixAt(i, matrix));
+      else copy.applyMatrix4(matrices[0]);
       elevation.add(copy);
     }
     const box = new THREE.Box3().setFromObject(elevation);

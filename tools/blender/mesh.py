@@ -6,7 +6,7 @@ from math import cos, floor, sin, tau
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
@@ -269,19 +269,46 @@ class Part:
         self.solid(points, [(3, 2, 1, 0), (4, 5, 6, 7),
                             (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
 
-    def finish(self):
-        if not self.faces:
-            return None
+    def _mesh(self):
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata(self.vertices, [], self.faces)
         mesh.materials.append(material(self.key))
         mesh.update()
         if self.key in ("cityRoof", "cityWall", "cityBrick", "cityShade"):
             neighborhood_uv(mesh, self.key)
-        obj = bpy.data.objects.new(self.name, mesh)
+        return mesh
+
+    def _object(self, name, mesh, lod):
+        obj = bpy.data.objects.new(name, mesh)
         bpy.context.collection.objects.link(obj)
         obj["ink_material"] = self.key
+        if lod:
+            # "near" parts are drawn only close to the camera, "far" parts only from a distance.
+            obj["ink_lod"] = lod
         return obj
+
+    def finish(self, lod=None):
+        if not self.faces:
+            return None
+        return self._object(self.name, self._mesh(), lod)
+
+    def instance(self, matrices, lod=None):
+        """Place this prototype as linked duplicates; the web map draws them as one instanced mesh."""
+        if not self.faces or not matrices:
+            return []
+        mesh = self._mesh()
+        objects = []
+        for i, matrix in enumerate(matrices):
+            obj = self._object(f"{self.name} {i + 1:03d}", mesh, lod)
+            obj.matrix_world = matrix
+            objects.append(obj)
+        return objects
+
+
+def placement(location, angle=0.0, scale=(1, 1, 1)):
+    """Blender matrix: scale about the origin, turn about Z, then move to location."""
+    return (Matrix.Translation(location) @ Matrix.Rotation(angle, 4, "Z")
+            @ Matrix.Diagonal((*scale, 1)))
 
 
 def save_project(scene, filepath):

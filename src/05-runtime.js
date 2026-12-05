@@ -147,15 +147,15 @@
   // Follow the curve as well as the straight truss. A single box around both banks
   // would fit a large empty rectangle beside the Hanyang approach.
   const bridgeSlices = new Map(), bridgePoint = new THREE.Vector3();
-  for (const part of bridge.children) {
+  eachLandmarkCopy(bridge, (part, matrix) => {
     const vertices = part.geometry.attributes.position;
     for (let i = 0; i < vertices.count; i++) {
-      bridgePoint.fromBufferAttribute(vertices,i);
+      bridgePoint.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
       const slice = Math.floor(bridgePoint.z / 12);
       if (!bridgeSlices.has(slice)) bridgeSlices.set(slice,new THREE.Box3());
-      bridgeSlices.get(slice).expandByPoint(bridgePoint.applyMatrix4(part.matrixWorld));
+      bridgeSlices.get(slice).expandByPoint(bridgePoint.applyMatrix4(bridge.matrixWorld));
     }
-  }
+  });
   const bridgeBounds = [...bridgeSlices.values()];
   viewBounds.core = [viewBounds.tower, viewBounds.qc, viewBounds.tv, ...bridgeBounds];
   const isFramed = key => layout.compact || (W < H && key === 'home') || (key !== 'home' && key !== 'lake');
@@ -1649,6 +1649,8 @@
       if (!waterU.uTrussInk.value) {
         const compileReflection = shaderCompiler(bakeScene, camera);
         yield () => compileReflection(sample, bridgeSilhouetteMaterial(), activePrint.target);
+        const copies = bridge.getObjectByProperty('isInstancedMesh', true);
+        if (copies) yield () => compileReflection(copies, bridgeSilhouetteMaterial(), activePrint.target);
       }
       if (streetContours) return;
       const shadows = laneShadowShaders();
