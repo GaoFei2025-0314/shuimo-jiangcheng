@@ -834,11 +834,16 @@ test('the tea stall and courtyard entrances meet the riverside lanes at walking 
     const {scene,cityGround} = __dbg;
     const issues = [], ray = new THREE.Raycaster();
     const material = new THREE.MeshBasicMaterial({side:THREE.DoubleSide});
-    // The real core streets (groups 汉口/武昌/汉阳真实街区) carry walkEdge too; this count is the riverfront set.
-    const walks = scene.children.filter(mesh => mesh.geometry?.getAttribute('walkEdge') &&
-      !mesh.userData.landscapeSurface?.group?.endsWith('真实街区'));
+    // The real core streets, scenic landmark walks, and bridge-shore underpasses carry walkEdge too;
+    // scope the count check to the eight riverfront promenades/links/lanes while verifying walkEdge integrity on all.
+    const allWalkEdges = scene.children.filter(mesh => mesh.geometry?.getAttribute('walkEdge'));
+    const riverfrontGroups = new Set([
+      '汉阳两桥滨水岸线', '汉阳大桥桥头接岸步道', '汉阳鹦鹉洲桥头接岸步道', '汉阳滨水通街支巷',
+      '武昌两桥滨水岸线', '武昌大桥桥头接岸步道', '武昌鹦鹉洲桥头接岸步道', '武昌滨水通街支巷'
+    ]);
+    const walks = allWalkEdges.filter(mesh => riverfrontGroups.has(mesh.userData.landscapeSurface?.group));
     if (walks.length !== 8) issues.push('expected two promenades, four bridge links and two cross lanes');
-    for (const walk of walks) {
+    for (const walk of allWalkEdges) {
       const side = walk.geometry.getAttribute('walkEdge');
       const samples = new Set(side.array);
       if (side.count !== walk.geometry.getAttribute('position').count ||

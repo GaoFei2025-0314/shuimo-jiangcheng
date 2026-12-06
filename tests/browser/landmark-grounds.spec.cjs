@@ -421,6 +421,8 @@ test('both Yangtze bridges seat their abutments, anchorages, underpasses and rai
       '鹦鹉洲长江大桥 · 穿桥通道暗膛',
       '鹦鹉洲长江大桥 · 边塔防冲抛石',
       '鹦鹉洲长江大桥 · 沿江穿桥横路',
+      '两桥岸际草青远晕',
+      '两桥岸际熟土赭晕',
       '两桥岸际构造接地墨'
     ];
     const missing = required.filter(r => !names.has(r));
@@ -453,4 +455,59 @@ test('both Yangtze bridges seat their abutments, anchorages, underpasses and rai
     expect(info.minGap, name + ' minGap').toBeGreaterThanOrEqual(0.02);
     expect(info.maxGap, name + ' maxGap').toBeLessThanOrEqual(0.12);
   }
+});
+
+test('Yangtze compound levees, Guishan/Sheshan bluffs and Song-painting washes form a continuous river-to-city section', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const section = await page.evaluate(() => {
+    const { scene, plantingSurface, onLand, LAND_Y } = window.__dbg;
+    const bridge = scene.children.find(o => o.userData.modelKey === 'bridge');
+    bridge.updateMatrixWorld(true);
+
+    // Sample perpendicular across the Wuchang Yangtze riverbank at z = 92 (water -> stepped bench -> levee crest -> city plain).
+    const shoreToe = plantingSurface(-94.5, 92);
+    const lowerBench = plantingSurface(-93.0, 92);
+    const leveeCrest = Math.max(plantingSurface(-88.0, 92), plantingSurface(-87.0, 92), plantingSurface(-86.0, 92));
+    const backSlope = plantingSurface(-84.0, 92);
+    const cityPlain = plantingSurface(-79.5, 92);
+
+    // Sample Hanyang Yangtze riverbank levee crest around z = 40.
+    let hanyangCrest = 0;
+    for (let x = -202; x <= -190; x += .8) {
+      if (onLand(x, 40.1)) hanyangCrest = Math.max(hanyangCrest, plantingSurface(x, 40.1) ?? 0);
+    }
+
+    // Verify Snake Hill's western promontory (蛇山武昌矶山肩) lifts the Wuchang bridgehead approach above 0.75 while staying below lowCourt (4.66).
+    const wuchangShoulder = bridge.localToWorld(new THREE.Vector3(-11, 0, -108));
+    const wuchangShoulderY = plantingSurface(wuchangShoulder.x, wuchangShoulder.z);
+
+    // Verify feathered cross-road alpha tapers to 0 at its outer ends and reaches 1 across the middle.
+    const crossRoad = scene.getObjectByName('鹦鹉洲长江大桥 · 沿江穿桥横路');
+    const alphas = crossRoad?.geometry.getAttribute('walkAlpha')?.array ?? [];
+    let minAlpha = Infinity, maxAlpha = -Infinity;
+    for (const a of alphas) { minAlpha = Math.min(minAlpha, a); maxAlpha = Math.max(maxAlpha, a); }
+
+    return {
+      hasBluffMesh: Boolean(scene.getObjectByName('蛇山武昌矶山肩')),
+      hasLeveeFeather: Boolean(scene.getObjectByName('两江堤脚水墨退晕')),
+      shoreToe, lowerBench, leveeCrest, backSlope, cityPlain, LAND_Y,
+      hanyangCrest, wuchangShoulderY, minAlpha, maxAlpha
+    };
+  });
+  expect(section.hasBluffMesh).toBe(true);
+  expect(section.hasLeveeFeather).toBe(true);
+  expect(section.shoreToe).toBeGreaterThan(0.05);
+  expect(section.lowerBench).toBeGreaterThan(section.shoreToe);
+  expect(section.leveeCrest).toBeGreaterThanOrEqual(1.35);
+  expect(section.leveeCrest).toBeLessThanOrEqual(1.60);
+  expect(section.backSlope).toBeLessThan(section.leveeCrest - 0.15);
+  expect(section.backSlope).toBeGreaterThan(section.LAND_Y + 0.05);
+  expect(section.cityPlain).toBeCloseTo(section.LAND_Y, 2);
+  expect(section.hanyangCrest).toBeGreaterThanOrEqual(1.35);
+  expect(section.hanyangCrest).toBeLessThanOrEqual(1.60);
+  expect(section.wuchangShoulderY).toBeGreaterThan(2.8);
+  expect(section.wuchangShoulderY).toBeLessThan(4.2);
+  expect(section.minAlpha).toBeCloseTo(0, 3);
+  expect(section.maxAlpha).toBeCloseTo(1, 3);
 });
