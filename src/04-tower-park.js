@@ -12,7 +12,7 @@
       col = mix(col, uFog,`);
     const paleStone = inkMat(.43, false, ['#8a7b65', '#e1d1ac']);
     // The west slope's old trail keeps the same packed earth as the street-side 土径 it continues.
-    const trailSoil = inkMat(.23, false, ['#788074', '#a9ad99']);
+    const trailSoil = inkMat(.23, false, ['#867d65', '#b5ae96']);
     const masonry = inkMat(.23, false, ['#6e6657', '#ac9d81']);
     const pond = inkMat(.50, false, ['#536c5d', '#8caa97']);
     tower.updateMatrixWorld(true);

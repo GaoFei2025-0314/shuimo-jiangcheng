@@ -30,7 +30,7 @@
     const stone = inkMat(.30, false, ['#8b826d', '#d9cbb4']);
     const curb = inkMat(.20, false, ['#777362', '#c5b8a2']);
     const terrace = inkMat(.43, false, ['#857b66', '#e2d5bd']);
-    const lakesideGrass = inkMat(.27, false, ['#6d7865', '#aeb49b']);
+    const lakesideGrass = inkMat(.27, false, ['#7a7b61', '#b0ad91']);
     const shoreGrass = lakesideGrass.clone();
     shoreGrass.uniforms = lakesideGrass.uniforms;
     shoreGrass.vertexShader='attribute float wetEdge; varying float vWetEdge;\n'+shoreGrass.vertexShader.replace(
@@ -151,8 +151,8 @@
     }
     connectFootbridges();
     function plantLakeBank() {
-      const wetBank=inkMat(.21,false,['#66786b','#a3ad95']);
-      const toeStone=inkMat(.23,false,['#788074','#b2b5a0']);
+      const wetBank=inkMat(.21,false,['#79765f','#a7a78b']);
+      const toeStone=inkMat(.23,false,['#867d65','#b5b19b']);
       function shoreWindMaterial(material, strength) {
         material.uniforms = { ...material.uniforms, ...weatherU, uWindStrength: { value: strength } };
         material.vertexShader = vegetationWind + `

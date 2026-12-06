@@ -540,8 +540,8 @@
             float ridgeInk = rim * dryRim * smoothstep(.14, .52, rise);
             float sunLift = smoothstep(.54, .86, d) * (1. - cunStroke) * rise * .30;
             col = mix(col, uFog, sunLift);
-            float inkLoad = clamp(cunStroke * .70 + mossDot * .72 + ridgeInk * .52, 0., .68) * closeSoft * cunVis * smoothstep(.6, 2.8, vW.y);
-            col = mix(col, vec3(.25, .28, .27), inkLoad);
+            float inkLoad = clamp(cunStroke * .70 + mossDot * .72 + ridgeInk * .52, 0., .78) * closeSoft * cunVis * smoothstep(.6, 2.8, vW.y);
+            col = mix(col, vec3(.16, .19, .18), inkLoad);
           }
         }
       #endif
@@ -563,7 +563,15 @@
         #ifdef ARCHITECTURE_SHADOW
           float sheltered = 1. - smoothstep(.40, .83, vSky);
           float underside = smoothstep(.10, .85, -n.y);
-          col = mix(col, uInk, uArchShadow * sheltered * (.70 + .30 * underside));
+          col = mix(col, uInk, clamp(uArchShadow * 1.16 * sheltered * (.70 + .30 * underside), 0., .92));
+        #endif
+        #ifndef CITY_DETAIL
+          if (uCun < .5) {
+            float sunFace = smoothstep(.74, .98, dot(n, normalize(uLight)) * .5 + .5);
+            float grazing = 1. - abs(dot(n, normalize(uCam - vW)));
+            float sunRim = sunFace * smoothstep(.35, .85, vSky) * smoothstep(.18, .78, grazing) * (1. - max(uSnow, uRain));
+            col = mix(col, vec3(.78, .66, .48), sunRim * (.09 + .025 * uAutumn));
+          }
         #endif
         #ifdef ARCHITECTURE_WASH
           float focusWash = 0.;
@@ -795,6 +803,9 @@
           // that sink into the paper, feet lost in mist, and drifting cloud bands that
           // leave whole blocks unpainted so the three towns read as clusters, not a grid.
           float farCity = smoothstep(260., 680., vSpan);
+          float mistField = fbm(vW.xz * .0045 + vec2(1.9, 6.3));
+          float mistCoord = (vW.x * .62 + vW.z * .78) * .0055 + mistField * 1.65;
+          float mistBand = smoothstep(.52, .90, .5 + .5 * sin(mistCoord)) * (.45 + .55 * mistField);
           if (farCity > .001) {
             float blot = fbm(vW.xz * .05 + vec2(vW.y * .2));
             float roofFace = smoothstep(.35, .75, n.y);
@@ -802,13 +813,14 @@
             // uInk is each city material's own pale tint, so far roofs take a shared ink, and
             // walls and gaps sink into the town's ground wash rather than lifting to paper.
             vec3 farInk = vec3(.17, .20, .19);
-            vec3 townGround = mix(uFog, vec3(.56, .57, .52), .62);
-            vec3 roofInk = mix(farInk, townGround, .38 + .30 * blot);
+            vec3 townGround = mix(uFog, vec3(.58, .59, .54), .54);
+            vec3 roofInk = mix(farInk, townGround, .42 + .30 * blot);
             vec3 wallWash = mix(townGround, farInk, .06 + .10 * blot + .22 * shaded);
             vec3 painted = mix(wallWash, roofInk, roofFace);
             painted = mix(painted, townGround, (1. - smoothstep(0., 1.4, vCityPosition.y)) * .6);
             float cloud = smoothstep(.54, .68, fbm(vW.xz * .011 + vec2(3.7, 1.3)));
             painted = mix(painted, townGround, cloud * .7);
+            painted = mix(painted, mix(townGround, uFog * .955, .42), mistBand * .62);
             col = mix(col, painted, farCity);
           }
           // 制图综合：画心之外不再逐栋着墨。按屋址取低频噪声，相邻的人家落入同一团块，
@@ -823,7 +835,9 @@
             vec3 gap = mix(uFog, vec3(.56, .57, .52), .24);
             vec3 mass = mix(mix(gap, massInk, .30), mix(gap, massInk, .84), roofFace);
             mass = mix(mass, gap, (1. - smoothstep(.2, 1.8, vCityPosition.y)) * .55);
-            col = mix(col, mix(gap, mass, inMass), massing);
+            vec3 massWash = mix(gap, mass, inMass);
+            massWash = mix(massWash, uFog * .955, mistBand * .55 * smoothstep(.05, .55, massing));
+            col = mix(col, massWash, massing);
           }
         #endif
       #endif
