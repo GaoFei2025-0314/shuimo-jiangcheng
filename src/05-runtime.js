@@ -1894,8 +1894,9 @@
     if (laneShadowTimer) { clearTimeout(laneShadowTimer); laneShadowTimer = 0; }
   }
   function nearLaneCamera() {
-    return !streetContours && streetLight.value > .01 &&
-      Math.min(Math.hypot(camera.position.x + 218, camera.position.z - 36), Math.hypot(camera.position.x + 62, camera.position.z - 80)) < 100;
+    const groundY = plantingSurface(camera.position.x, camera.position.z) ?? 0;
+    return !streetContours && camera.position.y - groundY < 38 && streetLight.value > .01 &&
+      Math.min(Math.hypot(camera.position.x + 218, camera.position.z - 36), Math.hypot(camera.position.x + 62, camera.position.z - 80)) < 78;
   }
   function stepNearLaneShadowBake() {
     laneShadowTimer = 0;
@@ -2001,11 +2002,11 @@
     const streetView = laneCloseness * (1 - THREE.MathUtils.smoothstep(camera.position.y-ground, 3.8, 7));
     streetLight.value=1.-THREE.MathUtils.smoothstep(camera.position.y-ground,24,95);
     if (nearLaneCamera()) {
-      // Paint the first street frame immediately, then advance shadow prep/bake in budgeted slices with error recovery.
       cancelLaneShadowPrebake();
       if (!bakedLaneShadows) {
         if (!laneShadowTimer) laneShadowTimer = setTimeout(stepNearLaneShadowBake, 60);
       } else {
+        cancelNearLaneShadowTimer();
         streetContours=activateLaneShadows(bakedLaneShadows);
         bakedLaneShadows=undefined;
         registerProjectedDetail(streetContours,streetContours.geometry.boundingSphere);

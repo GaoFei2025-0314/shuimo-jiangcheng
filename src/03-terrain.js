@@ -191,7 +191,7 @@
   function cutForApproach(x,z,y) {
     const road = roadAt(x,z);
     if (!road) return y;
-    const cut = 1-THREE.MathUtils.smoothstep(road.distance, approachHalfWidth+1.5,15.5);
+    const cut = 1-THREE.MathUtils.smoothstep(road.distance, approachHalfWidth+1.35, 11.2);
     const top = Math.max(LAND_Y-.12, road.height-.36);
     return y-Math.max(0,y-top)*cut;
   }
@@ -635,12 +635,16 @@
             ink += (strokes*broad+crests*.25)*away*drift.a*(1.-lake);
             ink += dryInk*away*drift.a*(1.-lake);
 
-            vec3 tint = mix(vec3(.64,.66,.56),vec3(.45,.64,.60),drift.b);
-            float pigment = (.32+.26*away+.075*fbm(stream*vec2(.013,.043)))*wet*(1.-lake);
+            vec3 shoalSand = mix(uPaper * vec3(.94, .91, .83), vec3(.73, .72, .62), .52);
+            float shoal = (1. - smoothstep(.02, .27, band)) * smoothstep(-.05, .04, shore) * (1. - lake);
+            base = mix(base, shoalSand, .45 * shoal);
+            vec3 tint = mix(vec3(.63,.66,.56),vec3(.44,.63,.59),drift.b);
+            float pigment = (.30+.28*away+.075*fbm(stream*vec2(.013,.043)))*wet*(1.-lake);
             base = mix(base,tint,pigment);
-            // The main channel runs deeper than its margins, in long uneven washes.
-            float channel = smoothstep(.18,.85,band)*(.62+.38*vnoise(stream*vec2(.006,.03)));
-            base = mix(base,vec3(.33,.44,.42),.38*channel*(1.-lake));
+            // The main channel runs deeper along its thalweg than its shoal margins, sinking the middle of the river.
+            float channel = smoothstep(.16,.84,band)*(.64+.36*vnoise(stream*vec2(.006,.03)));
+            float thalwegCore = smoothstep(.42,.92,band)*(1.-lake);
+            base = mix(base,vec3(.27,.39,.38),(.45*channel+.11*thalwegCore)*(1.-lake));
             // 江心流光留白与马远勾水纹：中泓让出断续纸光，水势以细劲成组波线顺流勾出。
             float shimmer = smoothstep(.38,.86,band)*smoothstep(.47,.79,fbm(current*vec2(.007,.029)));
             paperLight = max(paperLight,.26*shimmer*(1.-lake));
@@ -746,38 +750,83 @@
   water.name = '江湖与雾中平原';
   scene.add(water);
 
-  /* 岸脚接原水线，岸顶接回三镇陆块。分带退入陆侧，桥下江宽不变。 */
+  /* 岸脚接原水线，长江按复式河槽起二级江滩与防洪大堤脊线，堤后以缓背坡顺接三镇街坊；桥下江宽与平面水陆掩膜不变。 */
   function riverBanks() {
     const cap = new Map();
-    // Let the existing lowest stone step pick up the same tide mark as the exposed quay rocks.
+    // Let the lowest stone steps pick up the same tide mark as the exposed quay rocks.
     const dampStone = shoreMaterial(M.bankStone.clone(), M.bankStone.uniforms);
     dampStone.defines.TIDAL_STONE = 1;
+    const leveeFeatherInk = shoreMaterial(M.bankGrass.clone(), M.bankGrass.uniforms);
+    leveeFeatherInk.vertexShader = 'attribute float leveeAlpha; varying float vLeveeAlpha;\n' +
+      leveeFeatherInk.vertexShader.replace('vW = w.xyz;', 'vLeveeAlpha = leveeAlpha; vW = w.xyz;');
+    leveeFeatherInk.fragmentShader = 'varying float vLeveeAlpha;\n' +
+      leveeFeatherInk.fragmentShader.replace('gl_FragColor = vec4(col, 1.);',
+        'gl_FragColor = vec4(col, vLeveeAlpha * (.86 + .14 * vnoise(vW.xz * .52)));');
+    leveeFeatherInk.transparent = true;
+    leveeFeatherInk.depthWrite = false;
+
     const batches = [
       { name: '两江近水石驳岸', material: 'BankStone', ink: dampStone, vertices: [], indices: [] },
       { name: '两江岸坡', material: 'BankGrass', ink: shoreMaterial(M.bankGrass.clone(), M.bankGrass.uniforms), vertices: [], indices: [] },
       { name: '两江分阶近水步道', material: 'Path', ink: shoreMaterial(M.bankPath.clone(), M.bankPath.uniforms), vertices: [], indices: [] }
     ];
-    const profile = [[0, .035], [.15, .17], [.27, .23], [.45, .23],
-      [.52, .43], [.66, .43], [.82, .59], [1, LAND_Y]];
+    const featherVerts = [], featherAlphas = [], featherIndices = [];
+    const hanProfile = [[0, .035], [.15, .18], [.27, .25], [.45, .26],
+      [.53, .46], [.67, .47], [.83, .63], [1, LAND_Y]];
+    const yzProfile = [[0, .030], [.16, .31], [.28, .42], [.48, .45],
+      [.58, .66], [.74, .72], [.88, .88], [1, 1.00]];
     const materialAt = [0, 0, 2, 0, 2, 1, 1];
-    const segments = [[hanNorthBank, 1, 2.65], [hanSouthBank, -1, 2.65],
-      [yangtzeUpperWest, 1, 4.6], [yangtzeLowerWest, 1, 4.6], [yzE, -1, 4.6]];
+    // Landside compound levee profile beyond coastCap: upper Jiangtan grass -> Levee Crest -> Landside Backslope -> LAND_Y.
+    const leveeBands = [[0, 1.00], [.24, 1.37], [.38, 1.48], [.56, 1.46], [.78, 1.05], [1, LAND_Y - .016]];
+    const leveeMatAt = [1, 1, 2, 1, 1];
+    const segments = [[hanNorthBank, 1, 2.65, false], [hanSouthBank, -1, 2.65, false],
+      [yangtzeUpperWest, 1, 4.6, true], [yangtzeLowerWest, 1, 4.6, true], [yzE, -1, 4.6, true]];
     const fade = THREE.MathUtils.smoothstep;
-    for (const [edge, side, width] of segments) {
+    for (const [edge, side, width, isYangtze] of segments) {
+      const profile = isYangtze ? yzProfile : hanProfile;
+      const leveeRows = [];
       const sections = edge.map(([x, z], i) => {
         const a = edge[Math.max(0, i-1)], b = edge[Math.min(edge.length-1, i+1)];
         const tx = b[0]-a[0], tz = b[1]-a[1], len = Math.hypot(tx, tz) || 1;
         const nx = side*tz/len, nz = -side*tx/len;
         const center = Math.hypot((x-AT.bridge.x)*.84, (z-AT.bridge.z)*.72);
         const entry = fade(Math.min(i, edge.length-i-1), 0, 7);
-        const setback = width * entry * (1-fade(center, 302, 720));
-        let w = Math.min(setback, .62*Math.min(Math.hypot(x-a[0], z-a[1]), Math.hypot(b[0]-x, b[1]-z)));
+        const reachWeight = entry * (1-fade(center, 302, 720));
+        const setback = width * reachWeight;
+        const segLimit = Math.min(Math.hypot(x-a[0], z-a[1]), Math.hypot(b[0]-x, b[1]-z));
+        let w = Math.min(setback, .62 * segLimit);
         // Very tight bends can fold parallel offsets back across the water mask.
         while (w > .10 && ![.15, .52, 1].every(t => onLand(x+nx*w*t, z+nz*w*t))) w *= .55;
         if (w <= .10) w = 0;
         const depth = fade(w, 0, .98);
-        const row = profile.map(([t, y]) => [x+nx*w*t, LAND_Y+(y-LAND_Y)*depth, z+nz*w*t]);
-        cap.set(edge[i], [row.at(-1)[0], row.at(-1)[2]]);
+        // Taper the alluvial levee rise cleanly at Qingchuan's natural rocky headland (禹功矶).
+        const qcClear = isYangtze ? fade(Math.hypot(x - AT.qc.x, z - AT.qc.z), 17, 33) : 0;
+        const leveeScale = isYangtze ? depth * reachWeight * qcClear : 0;
+        const row = profile.map(([t, y]) => {
+          const targetY = isYangtze ? THREE.MathUtils.lerp(y * (LAND_Y / 1.00), y, qcClear) : y;
+          return [x+nx*w*t, LAND_Y+(targetY-LAND_Y)*depth, z+nz*w*t];
+        });
+        const capPt = [row.at(-1)[0], row.at(-1)[2]];
+        cap.set(edge[i], capPt);
+
+        if (isYangtze) {
+          let lw = Math.min(8.4 * reachWeight * qcClear, .72 * segLimit);
+          while (lw > .40 && ![.25, .55, .85, 1.08].every(u => onLand(capPt[0]+nx*lw*u, capPt[1]+nz*lw*u))) lw *= .65;
+          if (w <= .10 || lw <= .85 || leveeScale <= .04) {
+            leveeRows.push(null);
+          } else {
+            const lRow = leveeBands.map(([u, y], idx) => [
+              capPt[0] + nx * lw * u,
+              idx === 0 ? row.at(-1)[1] : idx === leveeBands.length - 1 ? LAND_Y - .016 : THREE.MathUtils.lerp(LAND_Y, y, leveeScale),
+              capPt[1] + nz * lw * u
+            ]);
+            lRow.feather = [
+              [capPt[0] + nx * lw * .72, THREE.MathUtils.lerp(LAND_Y, 1.12, leveeScale) + .018, capPt[1] + nz * lw * .72, .38 * leveeScale],
+              [capPt[0] + nx * lw * 1.08, LAND_Y + .016, capPt[1] + nz * lw * 1.08, 0]
+            ];
+            leveeRows.push(lRow);
+          }
+        }
         return row;
       });
       for (let i = 1; i < sections.length; i++) for (let j = 0; j < materialAt.length; j++) {
@@ -786,10 +835,46 @@
         const first = indices.length;
         for (const [a, b, c] of [[0, 1, 2], [1, 3, 2]]) {
           const area = groundTriangle(coastGround, q[a], q[b], q[c]);
+          if (area) groundTriangle(shoulderGround, q[a], q[b], q[c]);
           if (area > 0) indices.push(start+a, start+b, start+c);
           if (area < 0) indices.push(start+a, start+c, start+b);
         }
         if (indices.length > first) for (const point of q) vertices.push(...point);
+      }
+      if (isYangtze) {
+        for (let i = 1; i < leveeRows.length; i++) {
+          const rA = leveeRows[i-1], rB = leveeRows[i];
+          if (!rA || !rB) continue;
+          for (let j = 0; j < leveeMatAt.length; j++) {
+            const q = [rA[j], rB[j], rA[j+1], rB[j+1]];
+            if (!q.every(p => onLand(p[0], p[2]))) continue;
+            const { vertices, indices } = batches[leveeMatAt[j]], start = vertices.length / 3;
+            const first = indices.length;
+            for (const [a, b, c] of [[0, 1, 2], [1, 3, 2]]) {
+              if (!triangleOnLand(q[a], q[b], q[c])) continue;
+              const area = groundTriangle(shoulderGround, q[a], q[b], q[c]);
+              if (area > 0) indices.push(start+a, start+b, start+c);
+              if (area < 0) indices.push(start+a, start+c, start+b);
+            }
+            if (indices.length > first) for (const point of q) vertices.push(...point);
+          }
+          // Soft landside feather melting the levee backslope into Xuan-paper city ground.
+          const fq = [rA.feather[0], rB.feather[0], rA.feather[1], rB.feather[1]];
+          if (fq.every(p => onLand(p[0], p[2]))) {
+            const fStart = featherVerts.length / 3;
+            let fAdded = false;
+            for (const [a, b, c] of [[0, 1, 2], [1, 3, 2]]) {
+              const pa = fq[a], pb = fq[b], pc = fq[c];
+              if (!triangleOnLand(pa, pb, pc)) continue;
+              const area = (pb[2]-pa[2])*(pc[0]-pa[0]) - (pb[0]-pa[0])*(pc[2]-pa[2]);
+              if (Math.abs(area) < 1e-6) continue;
+              if (area > 0) featherIndices.push(fStart+a, fStart+b, fStart+c);
+              else featherIndices.push(fStart+a, fStart+c, fStart+b);
+              fAdded = true;
+            }
+            if (fAdded) for (const p of fq) { featherVerts.push(p[0], p[1], p[2]); featherAlphas.push(p[3]); }
+          }
+        }
       }
     }
     for (const batch of batches) {
@@ -801,6 +886,17 @@
       mesh.userData.landscapeSurface = { group: '三镇河岸', name: batch.name, material: batch.material };
       mesh.raycast = function () {};
       scene.add(mesh);
+    }
+    if (featherIndices.length) {
+      const fGeo = new THREE.BufferGeometry();
+      fGeo.setAttribute('position', new THREE.Float32BufferAttribute(featherVerts, 3));
+      fGeo.setAttribute('leveeAlpha', new THREE.Float32BufferAttribute(featherAlphas, 1));
+      fGeo.setIndex(featherIndices); fGeo.computeVertexNormals();
+      const fMesh = new THREE.Mesh(fGeo, leveeFeatherInk);
+      fMesh.name = '两江堤脚水墨退晕';
+      fMesh.raycast = function () {};
+      scene.add(fMesh);
+      app.cleanups.push(() => { fGeo.dispose(); leveeFeatherInk.dispose(); });
     }
     return cap;
   }
@@ -958,9 +1054,22 @@
       const y = hillRise(h);
       pos[k] = x - pk.x;
       const grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
-      // A seat that fills its footing keeps the hill there even where the shore bank would take over.
+      // A seat that fills its footing keeps the hill there even where the shore bank would take over;
+      // likewise let Guishan's steep bridgehead bluff (away from Qingchuan's low quay) rise cleanly behind the revetment.
       const filled = grade > y+.05;
-      pos[k+1] = (Number.isFinite(coast) && !filled) || !onLand(x,z) ? -.12 : cutForApproach(x,z,cutForInlandRoads(x,z,grade));
+      const bluffKeep = guishan && Math.hypot(x - AT.qc.x, z - AT.qc.z) > 25 && grade > LAND_Y + 1.05;
+      if (!onLand(x, z)) {
+        pos[k+1] = -.12;
+      } else if (Number.isFinite(coast) && !filled) {
+        if (bluffKeep) {
+          const shoreBlend = THREE.MathUtils.smoothstep(coast, .32, .86);
+          pos[k+1] = THREE.MathUtils.lerp(coast - .05, cutForApproach(x, z, cutForInlandRoads(x, z, grade)), shoreBlend);
+        } else {
+          pos[k+1] = -.12;
+        }
+      } else {
+        pos[k+1] = cutForApproach(x,z,cutForInlandRoads(x,z,grade));
+      }
       pos[k+2] = z - pk.z;
       points.push([x, pos[k+1], z]);
     }
@@ -986,6 +1095,58 @@
   const terrainTop = (x, z) => onLand(x, z) ? landSurface(x, z) : 0;
   const reliefAt = (x, z) => Math.max(0, terrainTop(x, z)-LAND_Y);
   const plantingSurface = (x, z) => onLand(x, z) ? Math.max(landSurface(x, z), groundSampler(shoulderGround, x, z)) : null;
+
+  // Restore Snake Hill's western promontory (蛇山武昌矶, west of the coarse 90m SRTM x0 = -60.4 edge)
+  // so the Wuchang bridgehead and railway portal nestle into hillside shoulders below Yellow Crane Tower's west court.
+  (function buildWuchangBridgeBluff() {
+    const rows = 26, cols = 28, vertices = [], points = [], indices = [], raised = [];
+    for (let r = 0; r <= rows; r++) for (let c = 0; c <= cols; c++) {
+      const s = -84 - (r / rows) * 58;          // s in [-84, -142]
+      const u = -25 + (c / cols) * 43;          // u in [-25 (NE toward Tower), +18 (SW flank)]
+      const p = bridgeLocal(u, 0, s);
+      const wx = p.x, wz = p.z, land = onLand(wx, wz);
+      const base = land ? (plantingSurface(wx, wz) ?? LAND_Y) : -.12;
+      let swell = 0;
+      if (land) {
+        const alongRise = THREE.MathUtils.smoothstep(-s, 86, 106) * (1 - THREE.MathUtils.smoothstep(-s, 124, 141));
+        // North-east lobe rises smoothly to meet Yellow Crane Tower's west lower court (< 3.85 so lowCourt 4.66 stays proud).
+        const neLobe = Math.exp(-(((u + 11.5) / 9.2) ** 2) - (((s + 113) / 19.5) ** 2)) * 2.95;
+        // South-west shoulder cradles the approach arches and tapers to 0 before wuhanLink (z >= 16.5).
+        const swClear = 1 - THREE.MathUtils.smoothstep(wz, 11.5, 16.2);
+        const swLobe = Math.exp(-(((u - 9.2) / 6.8) ** 2) - (((s + 108) / 16.5) ** 2)) * 1.55 * swClear;
+        const spine = Math.exp(-((u / 13.5) ** 2)) * alongRise * 1.35 * swClear;
+        swell = Math.min(3.78, LAND_Y + .35 + neLobe + swLobe + spine);
+      }
+      const target = land ? cutForApproach(wx, wz, Math.max(base, swell)) : -.12;
+      const y = land ? Math.max(base - .02, target) : -.12;
+      const pt = [wx, y, wz];
+      points.push(pt); vertices.push(...pt);
+      raised.push(land && y - base > .035);
+    }
+    for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+      const a = r * (cols + 1) + c, b = a + 1, d0 = a + cols + 1, d1 = d0 + 1;
+      for (const [i0, i1, i2] of [[a, d0, b], [b, d0, d1]]) {
+        if (![i0, i1, i2].some(k => raised[k])) continue;
+        const pa = points[i0], pb = points[i1], pc = points[i2];
+        if (!triangleOnLand(pa, pb, pc)) continue;
+        const area = (pb[2] - pa[2]) * (pc[0] - pa[0]) - (pb[0] - pa[0]) * (pc[2] - pa[2]);
+        if (Math.abs(area) < 1e-6) continue;
+        if (area < 0) indices.push(i0, i1, i2); else indices.push(i0, i2, i1);
+      }
+    }
+    if (indices.length) {
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+      geo.setIndex(indices); geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, M.hill);
+      mesh.name = '蛇山武昌矶山肩';
+      mesh.userData.landscapeSurface = { group: '山林', name: mesh.name, material: 'Hills' };
+      mesh.raycast = function () {};
+      registerPlantingSurface(geo);
+      scene.add(mesh);
+      app.cleanups.push(() => geo.dispose());
+    }
+  })();
 
   // Keep a continuous low corridor through the distant washes, including the eastward bend.
   function riverClearance(x, z) {

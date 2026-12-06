@@ -333,7 +333,7 @@
     uniform vec3 uFog, uInk, uPaper, uLight, uCam;
     uniform float uStreetLight, uFovRatio;
     uniform float uNear, uFar, uTone, uRim, uCun, uFoot; uniform vec2 uFade;
-    uniform float uSnow, uSnowLine, uSpring, uAutumn;
+    uniform float uSnow, uSnowLine, uSpring, uAutumn, uRain;
     #ifdef CITY_DETAIL
       varying vec3 vCityPosition;
       varying vec3 vCityNormal;
@@ -405,16 +405,16 @@
         tone = clamp(tone+(fbm(p*.027)-.5)*.15,0.,1.);
       }
       #ifdef TIDAL_STONE
-        // Wicking breaks the damp edge just above the actual water plane (world y = 0).
-        float tideMark = .20+.29*vnoise(vW.xz*1.85);
-        float damp = 1.-smoothstep(tideMark-.17,tideMark+.20,vW.y);
-        float closeStone = 1.-smoothstep(90.,185.,vD);
+        // Wicking breaks the damp edge above the water plane (world y = 0) and rises slightly in misty rain.
+        float tideMark = (.28 + .14 * uRain) + .31 * vnoise(vW.xz * 1.65);
+        float damp = 1. - smoothstep(tideMark - .19, tideMark + .24, vW.y);
+        float closeStone = 1. - smoothstep(135., 310., vD);
         // Exposed bedding follows the same slant across adjacent slabs and breaks at dry patches.
-        vec2 bedding = vec2(dot(vW.xz,vec2(.43,-.90)),dot(vW.xz,vec2(.90,.43)));
-        float broken = vnoise(bedding*vec2(.54,1.1));
-        float seam = abs(fract(bedding.y*.80+vW.y*.95+.34*broken)-.5);
-        float grain = (1.-smoothstep(.022,.125,seam))*smoothstep(.39,.74,broken);
-        tone *= 1.-closeStone*(.37*damp+.35*grain);
+        vec2 bedding = vec2(dot(vW.xz, vec2(.43, -.90)), dot(vW.xz, vec2(.90, .43)));
+        float broken = vnoise(bedding * vec2(.54, 1.1));
+        float seam = abs(fract(bedding.y * .80 + vW.y * .95 + .34 * broken) - .5);
+        float grain = (1. - smoothstep(.022, .125, seam)) * smoothstep(.39, .74, broken);
+        tone *= 1. - closeStone * (.42 * damp + .35 * grain);
       #endif
       if(uRim > .5){                                      // 廓：侧影处落墨，代替硬描边
         float rim = pow(1.0 - abs(dot(n, normalize(uCam - vW))), 1.9);
@@ -871,6 +871,9 @@
         #ifdef WALK_WEAR
           snowCover *= 1. - .72 * smoothstep(.35, .92, abs(vWalkEdge));
         #endif
+        #ifdef TIDAL_STONE
+          snowCover *= smoothstep(.12, .52, vW.y);
+        #endif
         col = mix(col, uFog * .985, snowCover * .88);
       }
       float mist=smoothstep(uNear,uFar,vD);
@@ -900,7 +903,7 @@
     wall: inkMat(.32),   dbl:  inkMat(.08, true),
     hill: inkMat(.30, false, ['#7c8781', '#e7e2d6'], null, { cun: 1 }),
     bankStone: inkMat(.22, false, ['#72786e', '#c2c1aa']),
-    bankGrass: inkMat(.18, false, ['#687967', '#bfc4a8']),
+    bankGrass: inkMat(.20, false, ['#7e7b63', '#cbc5a8']),
     bankPath: inkMat(.36, false, ['#827d70', '#d6cfb8']),
     pine: inkMat(-.08, false, null, [12, 46]),
     sakura: inkMat(.60, false, ['#7f5a55', '#f0dcd6'])

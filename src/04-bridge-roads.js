@@ -8,9 +8,10 @@
     asphalt.vertexShader = 'attribute float deckPigment; varying float vDeckPigment;\n' + asphalt.vertexShader
       .replace('vW = w.xyz;', 'vDeckPigment = deckPigment; vW = w.xyz;');
     asphalt.fragmentShader = 'varying float vDeckPigment; uniform vec3 deckInk, deckPaper;\n' + asphalt.fragmentShader
+      .replace('float soft = .07+.09*uCun;', 'float soft = mix(.07, .18, vDeckPigment) + .09*uCun;')
       .replace('1., uTone),', '1., mix(uTone, .04, vDeckPigment)),')
       .replace('vec3 col = mix(uInk, uPaper, tone);',
-        'vec3 col = mix(mix(uInk, uPaper, tone), mix(deckInk, deckPaper, tone), vDeckPigment);');
+        'vec3 col = mix(mix(uInk, uPaper, tone), mix(deckInk, deckPaper, tone) * .855, vDeckPigment);');
     return asphalt;
   })();
 
@@ -43,7 +44,7 @@
     yingwuzhou.updateMatrixWorld(true);
     const group = '鹦鹉洲长江大桥';
     const lanePaint = inkMat(.04, false, ['#c7c0a9', '#eee5d0']);
-    const grassWash = vergeWash(.23,['#798571','#c1c6a8']);
+    const grassWash = vergeWash(.24,['#807d65','#ccc6aa']);
     const dryWash = vergeWash(.34,['#97896f','#d7ccb3']);
     const toeStone = inkMat(.18, false, ['#71675a', '#ab9c83']);
     const step = .65, run = 50, count = Math.ceil(run / step);
@@ -58,6 +59,7 @@
       const bank = side < 0 ? '汉阳' : '武昌';
       const name = '鹦鹉洲' + bank + '引道';
       const junction = yingwuzhouJunction(side);
+      const rampGround = (x, z) => plantingSurface(x, z) ?? terrainTop(x, z);
       const junctionY = terrainTop(junction.x, junction.z) + .068;
       const smooth = THREE.MathUtils.smoothstep;
       const mix = THREE.MathUtils.lerp;
@@ -65,8 +67,8 @@
         const t = i / count, z = 100 + t * run;
         const center = toWorld(side < 0 ? 0 : 4.8 * smooth(t, .25, .88), side * z);
         const taper = smooth(t, .11, .91);
-        // A cubic starts tangent to the bridge and settles onto the level street.
-        const y = mix(deckY, junctionY, smooth(t, 0, 1)) - .095 * run * t * (1-t) ** 2;
+        // Match the exported main-span deck slope (-0.095 in local z) so quantized lighting never steps across z = ±100.
+        const y = mix(deckY, junctionY, smooth(t, 0, 1)) - (.095 * yingwuzhou.scale.y) * run * t * (1-t) ** 2;
         return { center, y, half: mix(deckEdge, junctionHalf, taper), taper, z };
       });
       const rows = nodes.map((node, i) => {
@@ -133,30 +135,30 @@
         // A stone retaining face embeds in sampled land and disappears into the last grade.
         strip(row => {
           const top = point(row,direction*row.half,row.y);
-          const ground = terrainTop(top[0],top[2]);
+          const ground = rampGround(top[0],top[2]);
           const toe = point(row,direction*(row.half+Math.max(0,row.y-ground)*.36), row.y);
-          toe[1] = Math.min(row.y-.03,terrainTop(toe[0],toe[2])-.035);
+          toe[1] = Math.min(row.y-.03,rampGround(toe[0],toe[2])-.035);
           return direction < 0 ? [toe,top] : [top,toe];
         },0,count,base,baseTris);
 
         // Low grass folds climb partway up the retaining slope and thin into sampled ground.
         const profile = (row, i) => {
           const edge = point(row,direction*row.half,row.y);
-          const rise = Math.max(0,row.y-terrainTop(edge[0],edge[2]));
+          const rise = Math.max(0,row.y-rampGround(edge[0],edge[2]));
           const toe = row.half+rise*.36;
           const wave = .52+.28*Math.sin(i*.42+direction*1.4+side)+.18*Math.cos(i*.19-side);
-          const taper = smooth(i,5,16)*(1-smooth(i,count*.67,count*.83));
+          const taper = smooth(i,2,13)*(1-smooth(i,count*.70,count*.88));
           const toGround = (offset, lift) => {
             const p = point(row,direction*offset,row.y);
-            p[1] = terrainTop(p[0],p[2])+lift;
+            p[1] = rampGround(p[0],p[2])+lift;
             return p;
           };
           const inner = toGround(toe-rise*(.07+.10*wave)*taper,.04);
-          inner[1] += rise*(.20+.32*wave)*taper;
-          const hump = toGround(toe+(.85+.62*wave)*taper,.025+.22*taper);
-          const fringe = toe+(2.1+1.30*wave)*taper;
-          const verge = toGround(fringe,.025);
-          const bare = toGround(fringe+(.55+.33*Math.sin(i*.24+side*direction))*taper,.017);
+          inner[1] += rise*(.22+.32*wave)*taper;
+          const hump = toGround(toe+(.95+.68*wave)*taper,.026+.24*taper);
+          const fringe = toe+(2.55+1.45*wave)*taper;
+          const verge = toGround(fringe,.024);
+          const bare = toGround(fringe+(.85+.42*Math.sin(i*.24+side*direction))*taper,.016);
           return { inner,hump,verge,bare };
         };
         // Bed the riverward end of both banks' ramps in short, staggered granite courses, leaving i=14..24 open for the riverside underpass portal.
@@ -167,7 +169,7 @@
             if (first < 24 && endIdx > 14) continue;
             const sections=[first,endIdx].map((i,end)=>{
               const row=rows[i], edge=point(row,direction*row.half,row.y);
-              const ground=terrainTop(edge[0],edge[2]);
+              const ground=rampGround(edge[0],edge[2]);
               const bottom=ground+.055+course*.43;
               const top=Math.min(bottom+.40+.035*Math.sin(first*1.7+course),row.y-.30);
               if (top<bottom+.20) return null;
@@ -183,11 +185,11 @@
         }
         const heels = rows.map(profile);
         const pair = (a,b) => direction < 0 ? [b,a] : [a,b];
-        const edgeStart = Math.floor(count*.25), edgeEnd = Math.floor(count*.78);
-        const banking = heels.slice(6,edgeEnd+1);
+        const edgeStart = Math.floor(count*.25), edgeEnd = Math.floor(count*.82);
+        const banking = heels.slice(3,edgeEnd+1);
         function washBand(from,to,innerCover,outerCover,positions,indices,coverage) {
           const sections = banking.map((p,i) => {
-            const endFade = smooth(Math.min(i,banking.length-1-i),0,4);
+            const endFade = smooth(Math.min(i,banking.length-1-i),0,6);
             coverage.push(...pair(innerCover*endFade,outerCover*endFade));
             return pair(p[from],p[to]);
           });
@@ -197,6 +199,7 @@
         washBand('hump','verge',.95,.41,grass,grassTris,grassCover);
         washBand('verge','bare',.41,0,earth,earthTris,earthCover);
         for (let first=edgeStart+(direction===side ? 4 : 0);first<edgeEnd;first+=13) {
+          if (first < 25 && first + 5 > 13) continue;
           const ledge = heels.slice(first,Math.min(first+5,edgeEnd)+1);
           if (ledge.length < 3) continue;
           ribbon(ledge.map(({hump,verge},i) => {
@@ -210,7 +213,7 @@
         }
       }
       const pigment = rows.flatMap(row => {
-        const ink = 1 - smooth(row.z,100,150);
+        const ink = 1 - smooth(row.z,101.5,148);
         return [ink,ink];
       });
       show('车行面','ApproachPaving',approachPaving,road,roadTris,pigment);
@@ -232,10 +235,10 @@
         const topY = row.y-deckThickness, topHalf = row.half-.42;
         const bottom = [-1,1].map(direction => {
           const edge = point(row,direction*row.half,row.y);
-          const grade = terrainTop(edge[0],edge[2]);
+          const grade = rampGround(edge[0],edge[2]);
           const flare = i===0 ? .20 : Math.max(0,row.y-grade)*.36;
           const p = point(row,direction*(topHalf+flare),topY);
-          p[1] = Math.min(topY-.10,terrainTop(p[0],p[2])-.12);
+          p[1] = Math.min(topY-.10,rampGround(p[0],p[2])-.12);
           return p;
         });
         return [...bottom,point(row,topHalf,topY),point(row,-topHalf,topY)];
@@ -248,7 +251,7 @@
       const turnStart = count - 8;
       const forward = rows[count].center.clone().sub(rows[count-1].center).normalize();
       const railEnd = rows.findIndex((row,i) => i >= count*.30 &&
-        row.y-terrainTop(row.center.x,row.center.z)<.45);
+        row.y-rampGround(row.center.x,row.center.z)<.45);
       for (const direction of [-1,1]) {
         const walk = row => {
           const outer = mix(encoded(7.15 + .93 / 2), junctionHalf - .06, row.taper);
@@ -444,16 +447,26 @@
     const portalDarkMat = inkMat(.04, false, ['#352f27', '#52493d']);
     const ballastMat = inkMat(.17, false, ['#666155', '#a19886']);
     const railSteelMat = inkMat(.08, false, ['#494742', '#757067']);
-    const undercroftMat = inkMat(.25, false, ['#746f61', '#c6bda6']);
+    const undercroftMat = inkMat(.28, false, ['#787263', '#cbc2ac']);
     undercroftMat.defines = { ...undercroftMat.defines, WALK_WEAR: 1 };
+    undercroftMat.vertexShader = 'attribute float walkAlpha; varying float vWalkAlpha;\n' +
+      undercroftMat.vertexShader.replace('vW = w.xyz;', 'vWalkAlpha = walkAlpha; vW = w.xyz;');
+    undercroftMat.fragmentShader = 'varying float vWalkAlpha;\n' +
+      undercroftMat.fragmentShader.replace('gl_FragColor = vec4(col, 1.);',
+        'gl_FragColor = vec4(col, vWalkAlpha * (1. - .18 * smoothstep(.78, 1., abs(vWalkEdge))) * (.90 + .10 * vnoise(vW.xz * .75)));');
+    undercroftMat.transparent = true;
+    undercroftMat.depthWrite = false;
     const riprapMat = inkMat(.15, false, ['#636b60', '#a5a796']);
     riprapMat.defines = { ...riprapMat.defines, TIDAL_STONE: 1 };
-    const approachGrassWash = vergeWash(.23, ['#798571', '#c1c6a8']);
-    const contactWashMat = vergeWash(.15, ['#4a4539', '#736958']);
+    const approachGrassWash = vergeWash(.24, ['#807d65', '#ccc6aa']);
+    const contactWashMat = vergeWash(.17, ['#4f493d', '#7a705e']);
+    const ochreWashMat = vergeWash(.35, ['#918168', '#d7cab0']);
+    const celadonWashMat = vergeWash(.28, ['#858168', '#d1cbb0']);
     app.cleanups.push(() => {
       graniteMat.dispose(); copingMat.dispose(); portalDarkMat.dispose();
       ballastMat.dispose(); railSteelMat.dispose(); undercroftMat.dispose();
       riprapMat.dispose(); approachGrassWash.dispose(); contactWashMat.dispose();
+      ochreWashMat.dispose(); celadonWashMat.dispose();
     });
 
     const groundAt = (x, z) => onLand(x, z) ? (plantingSurface(x, z) ?? terrainTop(x, z)) : -.28;
@@ -546,14 +559,45 @@
       }
     }
 
-    function flushGeo(pts, idx, withWalkEdge = false, edges = null) {
+    function flushGeo(pts, idx, withWalkEdge = false, edges = null, alphas = null) {
       if (!idx.length) return null;
       const g = new THREE.BufferGeometry();
       g.setAttribute('position', new THREE.Float32BufferAttribute(pts.flatMap(p => p.toArray()), 3));
       if (withWalkEdge && edges) g.setAttribute('walkEdge', new THREE.Float32BufferAttribute(edges, 1));
+      if (alphas) g.setAttribute('walkAlpha', new THREE.Float32BufferAttribute(alphas, 1));
       g.setIndex(idx);
       g.computeVertexNormals();
       return g;
+    }
+
+    const ochrePos = [], ochreCov = [], ochreIdx = [];
+    const celadonPos = [], celadonCov = [], celadonIdx = [];
+    // Multi-ring radial Song-painting ground wash halo (ochre earth -> celadon moss -> paper).
+    function addRadialWashHalo(posArr, covArr, idxArr, cx, cz, alongDir, acrossDir, rInAlong, rInAcross, rOutAlong, rOutAcross, alphaIn, lift = .020) {
+      const segs = 14, first = posArr.length / 3;
+      for (let i = 0; i < segs; i++) {
+        const a = (i / segs) * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a);
+        const wobble = .92 + .08 * Math.sin(a * 3 + cx * .13);
+        const ix = cx + (alongDir.x * ca * rInAlong + acrossDir.x * sa * rInAcross) * wobble;
+        const iz = cz + (alongDir.z * ca * rInAlong + acrossDir.z * sa * rInAcross) * wobble;
+        const ox = cx + (alongDir.x * ca * rOutAlong + acrossDir.x * sa * rOutAcross) * wobble;
+        const oz = cz + (alongDir.z * ca * rOutAlong + acrossDir.z * sa * rOutAcross) * wobble;
+        posArr.push(ix, groundAt(ix, iz) + lift, iz, ox, groundAt(ox, oz) + lift - .003, oz);
+        covArr.push(alphaIn, 0);
+      }
+      const centerIdx = posArr.length / 3;
+      posArr.push(cx, groundAt(cx, cz) + lift + .002, cz);
+      covArr.push(alphaIn * .92);
+      for (let i = 0; i < segs; i++) {
+        const next = (i + 1) % segs;
+        const i0 = first + i * 2, o0 = i0 + 1, i1 = first + next * 2, o1 = i1 + 1;
+        for (const [u, v, w] of [[centerIdx, i0, i1], [i0, o0, o1], [i0, o1, i1]]) {
+          const pu = posArr.slice(u * 3, u * 3 + 3), pv = posArr.slice(v * 3, v * 3 + 3), pw = posArr.slice(w * 3, w * 3 + 3);
+          if (!triangleOnLand(pu, pv, pw)) continue;
+          if ((pv[0] - pu[0]) * (pw[2] - pu[2]) - (pv[2] - pu[2]) * (pw[0] - pu[0]) < 0) idxArr.push(u, v, w);
+          else idxArr.push(u, w, v);
+        }
+      }
     }
 
     // Loft a straight, non-self-intersecting battered wing/retaining wall + overhanging stone coping cap.
@@ -605,15 +649,16 @@
       pushUpTri(copIdx, copPts, cTop, cTop + 1, cTop + 2);
       pushUpTri(copIdx, copPts, cTop, cTop + 2, cTop + 3);
     }
-    // Terrain-hugging 3-rail stone path ribbon (walkEdge = -1, 0, +1) strictly on land.
-    function buildGroundRibbon(ptsOut, idxOut, edgesOut, centerline, width, lift = .048, withContact = false) {
+    // Terrain-hugging 3-rail stone path ribbon (walkEdge = -1, 0, +1) strictly on land, with feathered ends.
+    function buildGroundRibbon(ptsOut, idxOut, edgesOut, alphasOut, centerline, width, lift = .048, withContact = false, featherRatio = .22) {
       const rows = [];
       for (let i = 0; i < centerline.length; i++) {
         const cur = centerline[i];
         const prev = centerline[Math.max(0, i - 1)], next = centerline[Math.min(centerline.length - 1, i + 1)];
         const tx = next.x - prev.x, tz = next.z - prev.z, len = Math.hypot(tx, tz) || 1;
         const nx = -tz / len, nz = tx / len;
-        const w = typeof width === 'function' ? width(i / Math.max(1, centerline.length - 1)) : width;
+        const tNorm = i / Math.max(1, centerline.length - 1);
+        const w = typeof width === 'function' ? width(tNorm) : width;
         const rails = [-1, 0, 1].map(u => {
           const rx = cur.x + nx * u * w * .5, rz = cur.z + nz * u * w * .5;
           if (!onLand(rx, rz)) return null;
@@ -623,9 +668,13 @@
       }
       if (rows.length < 2) return;
       const startIdx = ptsOut.length;
-      for (const r of rows) {
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        const uEnd = Math.min(i, rows.length - 1 - i) / Math.max(1, (rows.length - 1) * featherRatio);
+        const a = featherRatio > 0 ? THREE.MathUtils.smoothstep(Math.min(1, uEnd), 0, 1) : 1;
         ptsOut.push(...r.rails);
         edgesOut.push(-1, 0, 1);
+        if (alphasOut) alphasOut.push(a, a, a);
       }
       for (let i = 1; i < rows.length; i++) {
         for (let c = 0; c < 2; c++) {
@@ -780,7 +829,7 @@
     const wGranitePts = [], wGraniteIdx = [], wCopingPts = [], wCopingIdx = [];
     const wCopingAcc = new Acc(), wGraniteAcc = new Acc();
     const wDarkAcc = new Acc(), wBallastPts = [], wBallastIdx = [], wRailPts = [], wRailIdx = [];
-    const wUndercroftPts = [], wUndercroftIdx = [], wUndercroftEdges = [];
+    const wUndercroftPts = [], wUndercroftIdx = [], wUndercroftEdges = [], wUndercroftAlphas = [];
     const wDeckLocalZ = absS => 14.1 - Math.max(0, absS - 72) * ((14.1 - (11.9 - 82 * .127)) / 82);
     const wDeckWorldY = s => wuhanBridgePt(0, wDeckLocalZ(Math.abs(s)), s).y;
 
@@ -864,6 +913,12 @@
       ].map(p => [p.x, p.z]);
       const courtTop = Math.max(towerBases[0].gBase, towerBases[1].gBase) + .30;
       addSkirtedPlinth(wGranitePts, wGraniteIdx, courtLoop, courtTop, .24);
+      // Song-painting three-ring ground halo around the Wuhan bridgehead compound
+      const bhCenter = wuhanBridgePt(0, 0, sign * 88);
+      const bhAlong = wuhanBridgePt(0, 0, sign * 90).sub(bhCenter).setY(0).normalize();
+      const bhAcross = V(-bhAlong.z, 0, bhAlong.x);
+      addRadialWashHalo(ochrePos, ochreCov, ochreIdx, bhCenter.x, bhCenter.z, bhAlong, bhAcross, 7.5, 11.2, 14.5, 17.8, .44, .021);
+      addRadialWashHalo(celadonPos, celadonCov, celadonIdx, bhCenter.x, bhCenter.z, bhAlong, bhAcross, 11.5, 14.8, 22.5, 25.5, .28, .018);
 
       // 3. 联拱引桥（ay = 84..144）墩座水平勒脚、拱下条石廊底铺地与近岸穿券沿江横路（|s| = 90）
       for (const ay of [84, 96, 108, 120, 132, 144]) {
@@ -892,14 +947,14 @@
 
       // Undercroft stone gallery ribbon running beneath the approach arches (|s| = 83..150)
       const underCenters = Array.from({ length: 24 }, (_, i) => wuhanBridgePt(0, 0, sign * (83 + i * 2.9)));
-      buildGroundRibbon(wUndercroftPts, wUndercroftIdx, wUndercroftEdges, underCenters, 5.2, .045, true);
+      buildGroundRibbon(wUndercroftPts, wUndercroftIdx, wUndercroftEdges, wUndercroftAlphas, underCenters, 5.2, .045, true, .14);
 
       // Cross-arch riverside roadway threading cleanly through the first clear coastal arch bay (|s| = 90)
-      const crossArchCenters = Array.from({ length: 19 }, (_, i) => {
-        const u = -18 + i * 2;
+      const crossArchCenters = Array.from({ length: 23 }, (_, i) => {
+        const u = -22 + i * 2;
         return wuhanBridgePt(u, 0, sign * 90 + Math.sin(u * .09) * .8);
       });
-      buildGroundRibbon(wUndercroftPts, wUndercroftIdx, wUndercroftEdges, crossArchCenters, u => THREE.MathUtils.lerp(2.8, 3.2, Math.sin(u * Math.PI)), .055, true);
+      buildGroundRibbon(wUndercroftPts, wUndercroftIdx, wUndercroftEdges, wUndercroftAlphas, crossArchCenters, u => THREE.MathUtils.lerp(2.7, 3.25, Math.sin(u * Math.PI)), .055, false, .26);
 
       // 4. 下层京广铁路延伸（自 |s| = 106.6 盲端接出，双轨碎石道床 + 石砌高架/路堑挡墙 + 山麓八字洞门）
       const railStartS = 106.6, railEndS = sign < 0 ? 129.5 : 123.5;
@@ -1066,7 +1121,7 @@
     emitAcc('武汉长江大桥 · 铁路涵洞暗膛', wGroup, 'Masonry', portalDarkMat, wDarkAcc);
     emitMesh('武汉长江大桥 · 京广线碎石道床', wGroup, 'Path', ballastMat, flushGeo(wBallastPts, wBallastIdx));
     emitMesh('武汉长江大桥 · 京广线双轨', wGroup, 'Masonry', railSteelMat, flushGeo(wRailPts, wRailIdx));
-    emitMesh('武汉长江大桥 · 联拱廊下与穿券铺地', wGroup, 'Path', undercroftMat, flushGeo(wUndercroftPts, wUndercroftIdx, true, wUndercroftEdges));
+    emitMesh('武汉长江大桥 · 联拱廊下与穿券铺地', wGroup, 'Path', undercroftMat, flushGeo(wUndercroftPts, wUndercroftIdx, true, wUndercroftEdges, wUndercroftAlphas));
     emitMesh('武汉长江大桥 · 引道坡脚收分挡墙', wGroup, 'BankStone', M.bankStone, flushGeo(wApproachWallPts, wApproachWallIdx));
     if (wApproachGrassIdx.length) {
       const gg = new THREE.BufferGeometry();
@@ -1083,7 +1138,7 @@
     const yGranitePts = [], yGraniteIdx = [], yCopingPts = [], yCopingIdx = [];
     const yCopingAcc = new Acc(), yGraniteAcc = new Acc();
     const yDarkAcc = new Acc(), yRipPts = [], yRipIdx = [];
-    const yUndercroftPts = [], yUndercroftIdx = [], yUndercroftEdges = [];
+    const yUndercroftPts = [], yUndercroftIdx = [], yUndercroftEdges = [], yUndercroftAlphas = [];
     const yDeckBase = yingwuzhou.position.y + (Math.round((7.70 - (100 - 71.5) * .095) * 128) / 128);
 
     for (const side of [-1, 1]) {
@@ -1160,6 +1215,12 @@
         addSkirtedPlinth(yGranitePts, yGraniteIdx, cPts, cTop, .22);
         addContactSkirt(cPts, .85, .64);
       }
+      // Song-painting three-ring ground halo around the Yingwuzhou anchorage & levee compound
+      const yhCenter = yPt(0, 0, side * 98);
+      const yhAlong = yPt(0, 0, side * 100).sub(yhCenter).setY(0).normalize();
+      const yhAcross = V(-yhAlong.z, 0, yhAlong.x);
+      addRadialWashHalo(ochrePos, ochreCov, ochreIdx, yhCenter.x, yhCenter.z, yhAlong, yhAcross, 8.2, 11.8, 15.8, 18.8, .42, .021);
+      addRadialWashHalo(celadonPos, celadonCov, celadonIdx, yhCenter.x, yhCenter.z, yhAlong, yhAcross, 12.2, 15.5, 23.5, 26.5, .26, .018);
       // Overland approach pier plinth collars (z = ±97.2 and Wuchang z = +83)
       for (const [pz, pw] of [[97.2, 13.1], ...(side > 0 ? [[83, 12.8]] : [])]) {
         const pLoop = anchChamfer(0, side * pz, pw * .5 + .55, 2.05, .42);
@@ -1187,9 +1248,10 @@
       const tPortal = (portalZ - 100) / 50;
       const portalShiftX = side < 0 ? 0 : 4.8 * THREE.MathUtils.smoothstep(tPortal, .25, .88);
       const junction = yingwuzhouJunction(side);
+      const rampGround = (x, z) => plantingSurface(x, z) ?? terrainTop(x, z);
       const junctionY = terrainTop(junction.x, junction.z) + .068;
       const rampYAtPortal = THREE.MathUtils.lerp(yDeckBase, junctionY, THREE.MathUtils.smoothstep(tPortal, 0, 1))
-        - .095 * 50 * tPortal * (1 - tPortal) ** 2;
+        - (.095 * yingwuzhou.scale.y) * 50 * tPortal * (1 - tPortal) ** 2;
       const rampHalfAtPortal = THREE.MathUtils.lerp(7.735, 5.2, THREE.MathUtils.smoothstep(tPortal, .11, .91));
       const pCenter = yPt(portalShiftX, 0, side * portalZ);
       const pAhead = yPt(portalShiftX, 0, side * (portalZ + 2));
@@ -1214,12 +1276,12 @@
             yGraniteAcc.box(.58, lintelTop - foot, .58, jamb.x, (lintelTop + foot) * .5, jamb.z, rampYaw);
           }
         }
-        // Cross-underpass paved carriageway threading from riverward side to inland side
-        const crossPts = Array.from({ length: 17 }, (_, i) => {
-          const d = -14.5 + i * 1.8125;
+        // Cross-underpass paved carriageway threading from riverward side to inland side, feathered into ground at both ends
+        const crossPts = Array.from({ length: 21 }, (_, i) => {
+          const d = -18 + i * 1.8;
           return pCenter.clone().addScaledVector(acrossDir, d);
         });
-        buildGroundRibbon(yUndercroftPts, yUndercroftIdx, yUndercroftEdges, crossPts, 3.35, .055, true);
+        buildGroundRibbon(yUndercroftPts, yUndercroftIdx, yUndercroftEdges, yUndercroftAlphas, crossPts, 3.35, .055, false, .26);
       }
     }
 
@@ -1229,14 +1291,19 @@
     emitAcc('鹦鹉洲长江大桥 · 台院压顶条石', yGroup, 'BankStone', copingMat, yCopingAcc);
     emitAcc('鹦鹉洲长江大桥 · 穿桥通道暗膛', yGroup, 'Masonry', portalDarkMat, yDarkAcc);
     emitMesh('鹦鹉洲长江大桥 · 边塔防冲抛石', yGroup, 'ShoreStone', riprapMat, flushGeo(yRipPts, yRipIdx));
-    emitMesh('鹦鹉洲长江大桥 · 沿江穿桥横路', yGroup, 'Path', undercroftMat, flushGeo(yUndercroftPts, yUndercroftIdx, true, yUndercroftEdges));
+    emitMesh('鹦鹉洲长江大桥 · 沿江穿桥横路', yGroup, 'Path', undercroftMat, flushGeo(yUndercroftPts, yUndercroftIdx, true, yUndercroftEdges, yUndercroftAlphas));
 
-    if (contactIdx.length) {
+    for (const [label, posA, covA, idxA, matKey, matObj] of [
+      ['两桥岸际草青远晕', celadonPos, celadonCov, celadonIdx, 'BankGrass', celadonWashMat],
+      ['两桥岸际熟土赭晕', ochrePos, ochreCov, ochreIdx, 'Path', ochreWashMat],
+      ['两桥岸际构造接地墨', contactPos, contactCov, contactIdx, 'Path', contactWashMat]
+    ]) {
+      if (!idxA.length) continue;
       const cg = new THREE.BufferGeometry();
-      cg.setAttribute('position', new THREE.Float32BufferAttribute(contactPos, 3));
-      cg.setAttribute('vergeCover', new THREE.Float32BufferAttribute(contactCov, 1));
-      cg.setIndex(contactIdx);
+      cg.setAttribute('position', new THREE.Float32BufferAttribute(posA, 3));
+      cg.setAttribute('vergeCover', new THREE.Float32BufferAttribute(covA, 1));
+      cg.setIndex(idxA);
       cg.computeVertexNormals();
-      emitMesh('两桥岸际构造接地墨', '两桥岸际构造', 'Path', contactWashMat, cg);
+      emitMesh(label, '两桥岸际构造', matKey, matObj, cg);
     }
   }

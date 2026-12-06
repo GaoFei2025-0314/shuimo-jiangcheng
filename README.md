@@ -1,6 +1,6 @@
 # 水墨江城
 
-> 更新时间：2026-12-05 · 版本：v1.3
+> 更新时间：2026-12-06 · 版本：v1.4
 
 一张可交互的三维武汉城图，Three.js 手写 NPR 水墨渲染，输出为单文件 HTML。
 
@@ -89,8 +89,8 @@ src/
   vegetation.gen.js  Blender 烘焙的树木三级网格、着色和笔触属性、纸花小枝锚点
   streets.gen.js     由 tools/blender/streets.py 生成的三处核心区 OpenStreetMap 街块数据：路线、屋基、院墙、门头、路灯、广场与行道树点（routes/lots/walls/gates/lamps/plazas/verges；勿手改）
   02-landmarks.js    加载景点网格与材质，构建江上舟船
-  03-terrain.js      两江河道、湖、山体（读 geodata.gen.js）与由此推出的三镇陆块、水纹图与江面 Shader
-  04-bridge-roads.js 两桥共用的桥面设色、鹦鹉洲两岸引道与街坊，以及两桥桥岸土木交界构造（桥头堡/锚碇台基、八字翼墙、穿券横路、京广线路堑洞门、条石驳岸与抛石护坦）
+  03-terrain.js      两江河道、湖、山体（读 geodata.gen.js）、长江复式江滩与防洪大堤横断面、龟蛇临江山肩、水纹图与江面深泓浅滩 Shader
+  04-bridge-roads.js 两桥桥面色阶连续过渡、鹦鹉洲两岸引道与街坊，以及两桥桥岸土木交界与三环宋画水晕（台基踏道、八字翼墙、羽化穿券横路、京广线洞门、湿墨驳岸与抛石护坦）
   04-districts.js    三镇街廊、连接两桥的岸上道路、街旁房舍与景点连接线
   04-streets.js      核心区经纬框、步行保护圈、网格街坊遮罩与紧排几何；读取 streets.gen.js 的真实街块
   04-landmark-grounds.js  听涛两桥、北馆前庭与蛇山登楼石阶
