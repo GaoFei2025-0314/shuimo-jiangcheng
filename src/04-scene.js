@@ -2289,12 +2289,12 @@
   }
 
   function dressRiverfrontGround(lots) {
-    const meadow=vergeWash(.40,['#758068','#b4b895']);
+    const meadow=vergeWash(.40,['#7e8064','#b8b590']);
     const earth=vergeWash(.47,['#9c9079','#c8baa1']);
-    const moss=vergeWash(.24,['#596750','#9c9f7b']);
+    const moss=vergeWash(.24,['#6a6b50','#a4a079']);
     const field=vergeWash(.34,['#918972','#c2b69a']);
     const courtEdge=vergeWash(.45,['#85816e','#bfb198']);
-    const shoreEdge=vergeWash(.36,['#717d65','#afa98b']);
+    const shoreEdge=vergeWash(.36,['#7d7e62','#afa98b']);
     field.fragmentShader=field.fragmentShader.replace('vec4(col, vVergeCover *',`vec4(col *
       (1. + (vnoise(vW.xz*12.1)-.5)*.105 + (vnoise(vW.xz*2.49)-.5)*.09), vVergeCover *`);
     const grass=inkMat(.47,true,['#627057','#9f9e76']);
@@ -3899,9 +3899,9 @@
               : placeMassing(lx, lz, lotYaw, scale, hScale);
             if (ok) builtBlock++;
           }
-          if (builtBlock >= 1 && rng() < (village ? .45 : .10)) {
+          if (builtBlock >= 1 && rng() < (village ? .55 : .24)) {
             const tx = bx + (rng() - .5) * 9, tz = bz + (rng() - .5) * 9;
-            if (Math.hypot(tx, tz) > 350 && clearOfSites(tx, tz, -6)) cityGround.verges.push({ x: tx, z: tz });
+            if (Math.hypot(tx, tz) > 230 && clearOfSites(tx, tz, -6)) cityGround.verges.push({ x: tx, z: tz });
           }
         }
       }
@@ -3923,7 +3923,7 @@
     const streets = streetsMesh.mesh(inkMat(.42, false, ['#b3a895', '#dfd8c7']), false);
     streets.name = 'City streets';
     scene.add(streets);
-    const earthPath = inkMat(.23, false, ['#788074', '#a9ad99']);
+    const earthPath = inkMat(.23, false, ['#867d65', '#b5ae96']);
     for (const { name, group, material, earthy, riverfront, edged, tiles } of districtPaving.values()) {
       const base=earthy ? earthPath : material==='BankStone' ? M.bankStone : M.bankPath;
       const mesh=tiles.mesh(edged ? riverfrontPavingInk(base,true,true) : riverfront ? riverfrontPavingInk(base,true) : base,false);

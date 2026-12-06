@@ -4,7 +4,7 @@
     const width = 2400, height = 260, turn = 2 * Math.PI;
     element.replaceChildren();
     const footAlpha = Uint8ClampedArray.from({length: height}, (_, y) =>
-      255 * (1 - THREE.MathUtils.smoothstep(y, height * .60, height - 1)));
+      255 * (1 - THREE.MathUtils.smoothstep(y, height * .58, height - 1)));
     function normalizeSeason(cfg) {
       return {
         washScale: Number.isFinite(cfg?.washScale) ? cfg.washScale : 1,
@@ -44,7 +44,7 @@
       element.append(node);
       return { ink, node, crest, dryBuf, cloudYBuf, cloudMaskBuf, speed, url: null, top: 0, shift: 0, tile: width };
     }
-    function paintBand(band, cfg, gen) {
+    function paintBand(band, cfg, gen, sync = false) {
       const canvas = document.createElement('canvas');
       canvas.width = width; canvas.height = height;
       const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(width, height);
@@ -76,6 +76,13 @@
         }
       }
       ctx.putImageData(pixels, 0, 0);
+      if (sync) {
+        const prev = band.url;
+        band.url = null;
+        node.style.backgroundImage = 'url(' + canvas.toDataURL('image/png') + ')';
+        if (prev) URL.revokeObjectURL(prev);
+        return;
+      }
       // 轮廓在首帧前可查询，PNG 编码交给浏览器；失败清理或新卷覆盖后迟到的回调不再创建 URL。
       canvas.toBlob(blob => {
         if (!blob || disposed || gen !== paintGen) return;
@@ -123,6 +130,25 @@
         const gen = ++paintGen;
         for (const band of bands) paintBand(band, currentSeason, gen);
         return true;
+      },
+      setSeasonSync(cfg) {
+        if (disposed) return false;
+        const next = normalizeSeason(cfg);
+        const same = next.washScale === currentSeason.washScale &&
+            next.ochre === currentSeason.ochre &&
+            next.ridgeBlank === currentSeason.ridgeBlank &&
+            next.cloudGain === currentSeason.cloudGain;
+        currentSeason = next;
+        pendingFarHillsSeason = next;
+        const gen = ++paintGen;
+        if (!same || bands.some(b => !b.node.style.backgroundImage || b.node.style.backgroundImage.includes('blob:'))) {
+          for (const band of bands) paintBand(band, currentSeason, gen, true);
+        }
+        return true;
+      },
+      resetAngle() {
+        previousAngle = undefined;
+        angle = 0;
       },
       ridgeTopAt(x) {
         if (!opacity) return Infinity;

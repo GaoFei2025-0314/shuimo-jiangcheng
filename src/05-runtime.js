@@ -25,7 +25,7 @@
     watertower: orbit(AT.watertower, 12, 95, 38, 15),
     museum:     orbit(AT.museum, 6, 150, 146, 20),
     honglou:    orbit(AT.honglou, terrainTop(AT.honglou.x, AT.honglou.z) + 7, 120, 34, 19),
-    yingwuzhou: orbit(AT.yingwuzhou, 14, 300, -24, 8),
+    yingwuzhou: orbit(AT.yingwuzhou, 16, 320, -22, 6),
     guiyuan:    orbit(AT.guiyuan, 5, 135, 18, 22),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
@@ -50,6 +50,8 @@
     qintai:     '相传春秋时俞伯牙在此鼓琴，钟子期听出「高山流水」，二人结为知音。台在龟山西麓，临月湖。'
   };
   const COPY = Object.fromEntries(Object.entries(COPY_TEXT).map(([k, text]) => [k, [SITE_NAMES[k].title, text]]));
+  const captureMode = /[?&]capture=1\b/.test(location.search);
+  if (captureMode) document.body.setAttribute('data-capture', '');
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
   let reduce = motionPreference.matches, sceneDirty = true;
   let gestureActive = false, inputPending = false;
@@ -237,6 +239,13 @@
       // Along the river, keep the pavilion and gate framed below the Guishan podium.
       view.pos.y -= 3.0;
       view.target.y -= 3.0;
+    }
+    if (key === 'yingwuzhou' && !layout.compact && W >= H) {
+      // Slightly wider step-back and upward tilt keep the Guishan TV Tower spire cleanly inside the scroll frame.
+      const back = view.pos.clone().sub(view.target).normalize();
+      view.pos.addScaledVector(back, 120);
+      view.pos.y += 2;
+      view.target.y += 44;
     }
     return view;
   }
@@ -1077,10 +1086,10 @@
   }
   function refreshLayout(refit = true) {
     const measured = layout.measure(W, H);
-    safeRect = measured.rect; uiBlocks = measured.blocks; layoutDirty = false;
+    safeRect = measured.rect; uiBlocks = captureMode ? [] : measured.blocks; layoutDirty = false;
     overlays.invalidate();
     sceneDirty = true; // 字体或控件可改变避让区域，即使安全区四边不动。
-    const framed = isFramed(activeView);
+    const framed = !captureMode && isFramed(activeView);
     // 竖幅全城把三镇放在导览与题头之间，给横贯画幅的江面留出纵深。
     const portraitOverview = activeView === 'home' && W < H;
     const signature = [framed, portraitOverview, W, H, ...Object.values(safeRect)].join(',');
@@ -1468,8 +1477,9 @@
           #endif
           vec3 color=clamp(original.rgb/max(original.a,.01),0.,1.);
           #ifdef CONTOUR
-            if(kuwahara>0. && surfaceDepth>0. && uFocusStrength>0.){
-              float abstraction=focusWashAt(surfaceAt.xz)*kuwahara;
+            if(kuwahara>0. && surfaceDepth>0.){
+              float farBlur=uFocusStrength<=.01 ? smoothstep(560.,1180.,surfaceDepth*fovRatio)*.26 : 0.;
+              float abstraction=max(uFocusStrength>0. ? focusWashAt(surfaceAt.xz) : 0., farBlur)*kuwahara;
               if(abstraction>.02) color=mix(color,abstractAt(where),abstraction);
             }
           #endif
@@ -1484,7 +1494,7 @@
               max(paperValue(where+y*reach),paperValue(where-y*reach)))-l;
             float nib=smoothstep(.035,.23,edge)*(.29+.32*grain1);
             float lift=smoothstep(.26,.82,l);
-            float tone=clamp(l*.95 + .16*lift-.088*(1.-lift),0.,1.);
+            float tone=clamp(l*.95 + .16*lift-.135*(1.-lift),0.,1.);
             vec3 halfInk=mix(ink,paper,.36);
             vec3 shade=mix(ink,halfInk,smoothstep(.02,.53,tone));
             vec3 pigment=mix(shade,paper,smoothstep(.37,.94,tone));
@@ -1508,7 +1518,11 @@
             settled=mix(settled,settled*paper/max(lightness(paper),.01),.20);
             settled=mix(settled,paper,.07*smoothstep(.45,.9,l));
             float fibre=paperGrain(2.,vec2(9.2,1.4))*.6+paperGrain(9.,vec2(4.4,8.8))*.4;
-            settled*=1.+.045*(fibre-.5);
+            float laidWeave=sin(gl_FragCoord.y*.92)*.32+(grain(gl_FragCoord.xy*vec2(.06,.34))-.5)*.36;
+            float rimL=(paperValue(where+x*1.8)+paperValue(where-x*1.8)+paperValue(where+y*1.8)+paperValue(where-y*1.8))*.25;
+            float washEdge=smoothstep(.018,.095,rimL-l)*(1.-smoothstep(.76,.95,l));
+            settled*=1.+.045*(fibre-.5)-.014*laidWeave;
+            settled=mix(settled,settled*.90,washEdge*.28);
             color=mix(color,settled,aerial);
           }
           if(palette>.001){
@@ -1516,11 +1530,17 @@
             color=mix(color,qianjiang(color),palette);
           }
           #ifdef CONTOUR
+            if(surfaceDepth>0.){
+              float deepMask=smoothstep(.61,.24,lightness(color))*(1.-smoothstep(460.,920.,surfaceDepth*fovRatio));
+              color=mix(color,pow(max(color,0.),vec3(1.88)),deepMask*.46);
+            }
             if(uMassing>0. && surfaceDepth>0. && uFocusStrength>0.){
               // 三值稿：画心压深一层墨，画心之外退向纸色，让最深的墨只留在主景上。
               float away=focusWashAt(surfaceAt.xz);
               float load=(1.-away)*uFocusStrength*uMassing;
-              color=mix(color,pow(color,vec3(1.75)),load*.42);
+              float shadeMask=(1.-away)*uFocusStrength*smoothstep(.60,.24,lightness(color));
+              color=mix(color,pow(color,vec3(1.86)),load*.52);
+              color=mix(color,pow(max(color,0.),vec3(1.92)),shadeMask*.46);
               color=mix(color,paper,away*uMassing*.24);
             }
           #endif
@@ -1536,7 +1556,8 @@
               float fade=(1.-smoothstep(mist.x,mist.y*.86,depth))*(1.-smoothstep(300.,720.,depth*fovRatio));
               float rhythm=paperGrain(28.,vec2(7.));
               float w=lineWidth*(.72+.92*rhythm)*mix(1.,.78,focusWash);
-              vec2 dx=x*w, dy=y*w;
+              float wobble=(grain(gl_FragCoord.xy*.042+vec2(4.1,9.7))-.5)*1.15;
+              vec2 dx=x*w+vec2(0.,wobble*pixel.y), dy=y*w+vec2(wobble*pixel.x,0.);
               float bendX=here*2.-nearness(where+dx)-nearness(where-dx);
               float bendY=here*2.-nearness(where+dy)-nearness(where-dy);
               float jump=max(bendX,bendY)/here;
@@ -1556,7 +1577,8 @@
                 #endif
                 float dry=smoothstep(.16,.54,paperGrain(19.,vec2(2.3,6.1)));
                 float bristle=mix(.38+.62*dry,.78+.22*dry,press);
-                contour*=fade*bristle*mix(1.,.24,focusWash);
+                float lightBreak=mix(.46,1.,smoothstep(.18,.66,grain(gl_FragCoord.xy*.024+vec2(5.2,1.8))));
+                contour*=fade*bristle*mix(1.,.13,focusWash)*mix(lightBreak,1.,smoothstep(.45,.85,press));
                 float shade=1.-smoothstep(.32,.84,l);
                 float load=mix(.70,.96,clamp(press*.65+shade*.45,0.,1.));
                 color=mix(color,ink*mix(.88,.72,press),contour*load);
@@ -1693,8 +1715,9 @@
       sheet.dispose(); material.dispose(); maskMaterial.dispose();
     });
     function render(street,aerial,motionQuality) {
-      const pass=motionQuality ? motionPrint : stillPrint;
-      const multisample=!motionQuality && renderer.capabilities.isWebGL2 && (reduce || !slowRaster);
+      const effectiveMotion = captureMode ? false : motionQuality;
+      const pass=effectiveMotion ? motionPrint : stillPrint;
+      const multisample=!effectiveMotion && renderer.capabilities.isWebGL2 && (captureMode || reduce || !slowRaster);
       const masked=depthReady && hasCloseFoliage;
       if (Boolean(activePrint?.target?.stencilBuffer)!==masked) {
         // Enable the mask only when it can preserve nearby brush contours.
@@ -1715,7 +1738,7 @@
       const {target}=pass;
       renderer.getDrawingBufferSize(drawingSize);
       // Keep the multisampled print within a GPU memory budget a phone can still afford.
-      const ratio=Math.min(1,Math.sqrt(4200000/(drawingSize.x*drawingSize.y)));
+      const ratio=captureMode ? 1 : Math.min(1,Math.sqrt(4200000/(drawingSize.x*drawingSize.y)));
       const width=Math.max(1,Math.round(drawingSize.x*ratio)), height=Math.max(1,Math.round(drawingSize.y*ratio));
       if (width!==target.width || height!==target.height) disposeMask(pass);
       target.setSize(width,height);
@@ -1731,7 +1754,7 @@
       u.fovRatio.value=camU.uFovRatio.value;
       u.strength.value=street;
       u.aerial.value=aerial;
-      u.kuwahara.value=motionQuality ? 0 : 1;
+      u.kuwahara.value=effectiveMotion ? 0 : 1;
       // About 1.35 CSS pixels of line regardless of device pixel ratio or render scale.
       u.lineWidth.value=Math.max(1,1.35*target.width/Math.max(1,W));
       u.clip.value.set(camera.near,camera.far);
@@ -1752,7 +1775,7 @@
       } finally { renderer.setRenderTarget(null); }
       renderer.render(page,lens);
     }
-    return { render, warmShaders, get multisample() { return (activePrint?.target?.samples ?? 0) > 0; } };
+    return { render, warmShaders, get multisample() { return (activePrint?.target?.samples ?? 0) > 0; }, get drawingSize() { return { width: activePrint?.target?.width ?? 0, height: activePrint?.target?.height ?? 0 }; } };
   }
   let inkPrinter;
   let renderScale=1, slowFrames=0, fastFrames=0;
@@ -1766,8 +1789,9 @@
   const previousCameraOrientation = camera.quaternion.clone();
   const IDLE_AFTER = 1000, AMBIENT_INTERVAL = 1000 / 30;
   let lastActivityAt = -Infinity, nextAmbientPaintAt = -Infinity;
-  const fullPixelRatio=()=>Math.min(window.devicePixelRatio||1,2);
+  const fullPixelRatio=()=>captureMode ? (window.devicePixelRatio||1) : Math.min(window.devicePixelRatio||1,2);
   function paintScale(now,motionQuality,pixelRatio) {
+    if (captureMode) return 1;
     if (reduce) {
       samplePaint=false;
       slowFrames=fastFrames=stillSamples=0;
@@ -1949,21 +1973,37 @@
     try {
       renderFrame(now);
       if (app.state === 'loading') app.ready();
-      else {
+      else if (!captureMode) {
         scheduleShaderWarmup();
         scheduleLaneShadowPrebake();
       }
     } catch (error) { console.error('Map rendering failed:', error); app.fail('三维画面已中断，请重新加载。'); }
-    if (app.state !== 'failed') frameId = requestAnimationFrame(frame);
+    if (app.state !== 'failed' && !captureMode) frameId = requestAnimationFrame(frame);
   }
-  function renderFrame(now) {
-    if (!reduce && now<openingPaintUntil) return;
+  function renderFrame(now, cap) {
+    const capturing = captureMode && Boolean(cap);
+    if (!captureMode && !reduce && now<openingPaintUntil) return;
     if (layoutDirty) refreshLayout();
+    if (capturing) {
+      controls.enableDamping = false;
+      if (cap.activeView) { activeView = cap.activeView; cameraMode = 'manual'; }
+      if (cap.season) {
+        seasonCtrl.apply(cap.season, { immediate: true });
+        farHills.setSeasonSync(SEASONS[seasonCtrl.current].farHills);
+      }
+      if (cap.pos) camera.position.set(cap.pos.x, cap.pos.y, cap.pos.z);
+      if (cap.target) controls.target.set(cap.target.x, cap.target.y, cap.target.z);
+      if (typeof cap.fov === 'number') { lens.fov = camera.fov = cap.fov; }
+      if (typeof cap.poem === 'boolean') document.body.toggleAttribute('data-capture-poem', cap.poem);
+    }
     // Motion follows the wall clock even when WebGL misses multiple display intervals.
-    const flying = !!flight;
-    if (flight) flight.time(Math.max(0,(now-flightStart)/1000));
-    const delta = clock.getDelta();
-    if (!reduce) sceneTime += Math.min(delta, .1);
+    const flying = !capturing && !!flight;
+    if (!capturing && flight) flight.time(Math.max(0,(now-flightStart)/1000));
+    if (capturing && typeof cap.time === 'number') sceneTime = cap.time;
+    else {
+      const delta = clock.getDelta();
+      if (!reduce) sceneTime += Math.min(delta, .1);
+    }
     const t = sceneTime;
     weatherU.uTime.value = t;
     mistMats.forEach(m => m.uniforms.uTime.value = t);
@@ -1996,6 +2036,7 @@
       }
     }
     clearance = Math.min(clearance, 7 - 4.8 * laneCloseness);
+    if (capturing && typeof cap.minClearance === 'number') clearance = Math.min(clearance, cap.minClearance);
     const floorY = ground + clearance;
     if (camera.position.y < floorY) camera.position.y = floorY;
     // At walking height, keep the opposite facade solid while a wall touching the camera still dissolves.
@@ -2074,7 +2115,9 @@
     // 只有全城是总览。两江与各景点都有画心：画心之外的街坊聚成团块、退向纸色，
     // 手动拉到很远时才恢复整城均匀的墨色。
     const broadPreset = activeView === 'home';
-    const overview = THREE.MathUtils.smoothstep(eqFocus, broadPreset ? 150 : 600, broadPreset ? 300 : 1000);
+    const overview = (capturing && typeof cap.overview === 'number')
+      ? cap.overview
+      : THREE.MathUtils.smoothstep(eqFocus, broadPreset ? 150 : 600, broadPreset ? 300 : 1000);
     const focusInner = Math.max(18, eqFocus * .2) + overview * 600;
     const focusOuter = focusInner + Math.max(50, eqFocus * .45);
     cityFocus.uFocus.value.copy(controls.target);
@@ -2082,7 +2125,7 @@
     cityFocus.uFocusStrength.value = (walkSelect.hidden ? 1 - streetView : 0) * (1 - overview);
     // Reduced motion freezes the water, wind, boats and birds. Repaint the geometry on a
     // camera or layout change; keyboard focus and labels still update independently.
-    if (sceneDirty) fitSunToSky(streetView);
+    if (sceneDirty || captureMode) fitSunToSky(streetView);
     const moving=!!flight || sceneDirty;
     if (moving || gestureActive || inputPending) {
       lastActivityAt = now;
@@ -2090,7 +2133,7 @@
       inputPending = false;
     }
     const ambientOnly = !reduce && now - lastActivityAt >= IDLE_AFTER;
-    const firstPaint=!reduce && app.state==='loading';
+    const firstPaint=!captureMode && !reduce && app.state==='loading';
     const translation = camera.position.distanceTo(previousCameraPosition) / Math.max(1, focusDistance);
     const rotation = camera.quaternion.angleTo(previousCameraOrientation);
     if ((translation > 1e-5 || rotation > 1e-5) && tip.style.opacity !== '0') clearTip();
@@ -2099,8 +2142,8 @@
     // H / (2 * tan(fov / 2)) converts radians to CSS pixels near the view center.
     // Use the larger estimate because orbiting often couples translation and rotation.
     const motionPx = Math.max(translation, rotation) * (.5 * H * camera.projectionMatrix.elements[5]);
-    if (!reduce && !firstPaint && (gestureActive || flying || motionPx >= VISIBLE_MOTION_PX)) lastMoveAt=now;
-    const motionQuality=!reduce && !firstPaint && now-lastMoveAt<650;
+    if (!captureMode && !reduce && !firstPaint && (gestureActive || flying || motionPx >= VISIBLE_MOTION_PX)) lastMoveAt=now;
+    const motionQuality=captureMode ? false : (!reduce && !firstPaint && now-lastMoveAt<650);
     const pixelRatio=fullPixelRatio();
     // Present a real opening frame before queuing full-size animated buffers.
     const scale=firstPaint ? .60 : paintScale(now,motionQuality,pixelRatio);
@@ -2110,9 +2153,9 @@
     // Leave time for pointer/DOM updates on slow rasterizers once the full-size still is restored.
     const idleInterval=ambientOnly && renderScale<.85 && scale===1 ? 1200 : 0;
     const ambientDue = !ambientOnly || now >= nextAmbientPaintAt;
-    const readyToPaint=now>=nextPaintAt && (paintDirty || ambientDue);
-    if (reduce ? sceneDirty || paintDirty : readyToPaint &&
-        (moving || paintDirty || now-lastPaintAt>=idleInterval)) {
+    const readyToPaint=captureMode ? true : (now>=nextPaintAt && (paintDirty || ambientDue));
+    if (captureMode || (reduce ? sceneDirty || paintDirty : readyToPaint &&
+        (moving || paintDirty || now-lastPaintAt>=idleInterval))) {
       if (resolutionDirty) renderer.setDrawingBufferSize(W,H,ratio);
       prepareBridgeReflections();
       updateLandscapeVisibility();
@@ -2121,7 +2164,7 @@
       lastPaintAt=now;
       lastPaintMoving=moving;
       lastPaintMotion=motionQuality;
-      samplePaint=!firstPaint;
+      samplePaint=!captureMode && !firstPaint;
       if (ambientOnly) {
         const next = nextAmbientPaintAt + AMBIENT_INTERVAL;
         nextAmbientPaintAt = next > now ? next : now + AMBIENT_INTERVAL;
@@ -2129,8 +2172,10 @@
       if (firstPaint) openingPaintUntil=performance.now()+760;
       sceneDirty = false;
     }
-    const focusMarks = layout.compact && !['home','core','lake','bridge','yingwuzhou'].includes(activeView) ? .38 : markFarScale;
-    overlays.draw(W, H, activeView, uiBlocks, focusMarks, fogU.uFar.value);
+    if (!captureMode) {
+      const focusMarks = layout.compact && !['home','core','lake','bridge','yingwuzhou'].includes(activeView) ? .38 : markFarScale;
+      overlays.draw(W, H, activeView, uiBlocks, focusMarks, fogU.uFar.value);
+    }
   }
   const inputEvents = ['pointerdown', 'pointermove', 'pointerup', 'wheel', 'keydown', 'focusin', 'click', 'scroll'];
   for (const type of inputEvents) document.addEventListener(type, noteInput, { capture: true, passive: true });
@@ -2151,4 +2196,23 @@
     farHills, season: seasonCtrl, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
     LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
     CORE_AREAS, CORE_BOXES, CORE_WALK_POINTS, coreAreaAt, inGuard, STREETS
+  };
+  if (captureMode) window.__capture = {
+    AT, VIEWS, SEASONS, terrainTop, plantingSurface, camera, controls, scene, farHills,
+    get printMSAA() { return inkPrinter?.multisample ?? false; },
+    get printSize() { return inkPrinter?.drawingSize ?? { width: 0, height: 0 }; },
+    async warmup() {
+      await document.fonts.ready;
+      if (inkPrinter) {
+        pendingShaders ||= inkPrinter.warmShaders();
+        for (const job of pendingShaders) job();
+        pendingShaders = undefined;
+        shaderWarmupState = 'complete';
+      }
+      farHills.resetAngle();
+    },
+    async step(spec) {
+      renderFrame(0, spec);
+      await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    }
   };

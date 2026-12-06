@@ -173,7 +173,7 @@
 
     // Two low folds follow the toe of each slope, with short gravel exposures.
     // Adapt every ring to the existing grade so the edges settle into the ground.
-    const vergeSoil=vergeWash(.30,['#858e7a','#d5d2b6']);
+    const vergeSoil=vergeWash(.30,['#89876e','#d3ccb0']);
     const vergeGravel=vergeWash(.34,['#a29b86','#dcd3bb']);
     const vergeOutline=[.95,1.05,.98,.87,.98,.91,.78,.82,1.06,.99,.90,1.02,.97,.86,.90];
     function slopeVerge(group,name,material,ink,x,z,yaw,length,width,relief,clear=()=>true) {
@@ -274,7 +274,7 @@
       return point.addScaledVector(outside, 1.90*Math.sign(outside.x)*landward);
     };
     const treadInk=inkMat(.25,false,['#74796c','#aca58c']);
-    const shoreGrass=vergeWash(.18,['#687769','#bec0a3']);
+    const shoreGrass=vergeWash(.18,['#75775f','#bcb898']);
     const shoreHeight=p=>plantingSurface(p.x,p.z) ?? LAND_Y;
     function landingSteps(group,name,frame,walkEdge,width,stone) {
       const foot=frame.shore.clone().lerp(frame.cap,.61);

@@ -219,8 +219,9 @@
           const support = plantingSurface(x, z);
           if (support === null || support < LAND_Y + .22) continue;
           const small = i % 5 !== 0;
-          plant(species, x, z, small ? .38 + rng() * .27 : .81 + rng() * .20,
-            small ? .16 + rng() * .22 : .65 + rng() * .24, rng);
+          const sp = species === 'mixed' ? (rng() < .42 ? 'pine' : 'broadleaf') : species;
+          plant(sp, x, z, small ? .42 + rng() * .34 : .86 + rng() * .24,
+            small ? .28 + rng() * .30 : .70 + rng() * .26, rng);
         }
       }
     }
@@ -251,12 +252,15 @@
     slopeGrove(AT.tower, 0x15cd84a3, [
       [-22, 2, 11, 5.2], [-17.5, 10, 8, 5.1], [3.2, 23.8, 9, 4.9],
       [-31, -12, 8, 8.5], [-42, 2, 8, 10], [-29, 15, 10, 8.4],
-      [-21, 22, 9, 6.4], [-34, 24, 6, 5.5], [18, -19, 6, 6.1], [29, 13, 8, 7.3]
-    ]);
+      [-21, 22, 9, 6.4], [-34, 24, 6, 5.5], [18, -19, 6, 6.1], [29, 13, 8, 7.3],
+      [-39, -3, 7, 6.2], [-25, -16, 6, 5.4]
+    ], 'mixed');
     slopeGrove(AT.chutian, 0x88731bf, [
       [-16, 13, 7, 7.5], [20, 13, 9, 9.3], [-12, 30, 7, 6.9], [11, 30, 7, 5.1]
     ], 'pine');
-    slopeGrove(AT.tv, 0x855733e, [[-19, -11, 8, 7.3], [-19, 13, 6, 6.8], [-36, 14, 8, 8.2]], 'pine');
+    slopeGrove(AT.tv, 0x855733e, [
+      [-19, -11, 8, 7.5], [-19, 13, 6, 7.0], [-36, 14, 8, 8.4], [-8, -15, 5, 5.8]
+    ], 'pine');
 
     // 武大樱花大道：双列交错、小组连续，道路口与斋舍前留白。
     {
@@ -287,15 +291,22 @@
 
     // 连片林冠沿坡脊聚合，林缘以小树断续过渡。
     const priorityHills = ['蛇山', '龟山', '磨山', '珞珈山', '洪山'];
+    const lockHills = ['蛇山', '龟山'];
     function dressHill(h, seed, spacing, density, pineRatio, crown = 1) {
       if (!h) return;
       const rng = seeded(seed);
-      for (let x0 = h.x0 + spacing / 2; x0 < h.x1; x0 += spacing) {
+      const lock = lockHills.includes(h.name);
+      const xStart = h.name === '蛇山' ? h.x0 - 14 : h.x0;
+      for (let x0 = xStart + spacing / 2; x0 < h.x1; x0 += spacing) {
         for (let z0 = h.z0 + spacing / 2; z0 < h.z1; z0 += spacing) {
           const x = x0 + (rng() - .5) * spacing * .95, z = z0 + (rng() - .5) * spacing * .95;
-          const high = sampleField(h.f, x, z);
+          let high = sampleField(h.f, x, z);
+          if (lock) {
+            const surf = plantingSurface(x, z);
+            if (surf !== null) high = Math.max(high, surf - LAND_Y);
+          }
           // Fine 30 m surveys keep narrower slopes; let their woods reach further down the foot.
-          const foot = Math.abs(h.f.dx) > 4 ? 2.4 : 1.2;
+          const foot = lock ? 1.15 : (Math.abs(h.f.dx) > 4 ? 2.4 : 1.2);
           if (high < foot) continue;
           const clusters = .54 + .23 * Math.sin(x * .064 + z * .037)
             + .21 * Math.cos(z * .147 - x * .031) + .13 * Math.sin(x * .175 + z * .118);
@@ -310,11 +321,10 @@
       }
     }
     // 龟蛇二山锁江：林冠更密、松更多、冠更大，从两江远景看是两片连绵的深色山林。
-    const lockHills = ['蛇山', '龟山'];
     for (const [index, name] of priorityHills.entries()) {
       const lock = lockHills.includes(name);
-      dressHill(HILL[name], 0x34862303 + index * 13201, lock ? 2.9 : name === '珞珈山' ? 5.6 : 5.25, lock ? 1.9 : 1,
-        lock ? .64 : name === '磨山' || name === '珞珈山' ? .32 : .54, lock ? 1.38 : 1);
+      dressHill(HILL[name], 0x34862303 + index * 13201, lock ? 2.85 : name === '珞珈山' ? 5.6 : 5.25, lock ? 1.92 : 1,
+        lock ? .66 : name === '磨山' || name === '珞珈山' ? .32 : .54, lock ? 1.48 : 1);
     }
     HILLS.filter(h => !priorityHills.includes(h.name)).forEach((h, i) =>
       dressHill(h, 0x5de1108 + 1729 * i, Math.abs(h.f.dx) > 4 ? 8.3 : 7, .69, .44));
@@ -1028,7 +1038,7 @@
   function plantLaneVerge() {
     const leafInk=inkMat(.34,true,['#606d51','#a4a473']);
     const stalkInk=inkMat(.37,true,['#736d4f','#b7a476']);
-    const ink=vergeWash(.34,['#6f7a5e','#a5a788']);
+    const ink=vergeWash(.34,['#7b7d5e','#a9a585']);
     const rootSoil=vergeWash(.46,['#726d55','#a39c7e']);
     const rootInk=inkMat(.37,false,['#5e5846','#8f8065']);
     const paths=[...cityGround.streets,...cityGround.courtyardPaths];

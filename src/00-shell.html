@@ -88,14 +88,14 @@
   }
   .mark .plate {
     display: flex; flex-direction: column; align-items: center;
-    padding: 6px 4px 7px; background: var(--paper); color: inherit;
-    border: 1px solid #a29e90; border-top: 3px solid var(--cinnabar);
+    padding: 6px 4px 7px; background: rgba(242,239,230,.88); color: inherit;
+    border: 1px solid rgba(162,158,144,.65); border-top: 2px solid var(--cinnabar);
     font-size: 15px; line-height: 1.22;
     transition: background .2s, color .2s, border-color .2s;
   }
   .mark .stem { width: 1px; height: 20px; background: var(--ink-faint); }
   .mark .dot { width: 5px; height: 5px; margin-top: -3px; border-radius: 50%; background: var(--cinnabar); }
-  .mark.quiet .plate { color: var(--ink-soft); border-color: #c3bdae; border-top-color: #aaa290; }
+  .mark.quiet .plate { color: var(--ink-soft); border-color: rgba(195,189,174,.55); border-top-color: rgba(170,162,144,.72); }
   .mark.quiet .stem { background: #aaa595; }
   .mark.quiet .dot { background: #918775; }
   .mark:focus-visible .plate {
@@ -352,7 +352,7 @@
   #dock {
     left: max(16px, 3vw); right: max(16px, 3vw); bottom: max(16px, 3vh);
     display: grid;
-    grid-template-columns: minmax(250px, 340px) minmax(0, 1fr) auto;
+    grid-template-columns: minmax(275px, 384px) minmax(0, 1fr) auto;
     grid-template-areas: "card nav tools" "hint hint .";
     align-items: end; gap: 4px 24px;
     pointer-events: none;
@@ -360,12 +360,12 @@
   /* 纸色卷轴：上缘一道发丝线，下方实底，地图里的道路不再从说明文字下穿过。 */
   #dock::before {
     content: ""; position: absolute; z-index: -1; pointer-events: none;
-    inset: -34px -5vw -5vh;
+    inset: -16px -5vw -5vh;
     background:
-      linear-gradient(to right, transparent 4%, rgba(31,30,27,.16) 22%, rgba(31,30,27,.16) 78%, transparent 96%) 0 26px / 100% 1px no-repeat,
-      linear-gradient(to bottom, transparent, rgba(242,239,230,.6) 14px, var(--wash) 27px, var(--paper) 80px);
+      linear-gradient(to right, transparent 4%, rgba(31,30,27,.14) 22%, rgba(31,30,27,.14) 78%, transparent 96%) 0 12px / 100% 1px no-repeat,
+      linear-gradient(to bottom, transparent, rgba(242,239,230,.52) 10px, rgba(242,239,230,.78) 26px, var(--paper) 64px);
   }
-  #card { grid-area: card; max-width: 350px; pointer-events: auto; padding: 12px 16px 12px 0; min-height: 80px; }
+  #card { grid-area: card; max-width: 384px; pointer-events: auto; padding: 12px 16px 12px 0; min-height: 80px; }
   .card-heading { display: flex; align-items: center; gap: 8px; }
   .panel-toggle { display: none; }
   #bridge-whole { margin-left: auto; color: var(--ink-soft); letter-spacing: .14em; padding-inline: 6px; --ink-inset: 6px; }
@@ -373,7 +373,7 @@
   #bridge-whole:not([hidden]) + #atlas-open { margin-left: 0; }
   #atlas-open .arrow { display: inline-block; margin-left: .3em; letter-spacing: 0; transition: transform .3s; }
   #card h2 {
-    margin: 0 0 6px; font: 400 clamp(25px, 2.8vw, 33px)/1.1 var(--brush); letter-spacing: .12em;
+    margin: 0 0 6px; font: 400 clamp(23px, 2.25vw, 30px)/1.12 var(--brush); letter-spacing: .09em;
     text-shadow: 0 0 12px var(--paper);
   }
   #card h2::after {
@@ -516,19 +516,23 @@
   button:disabled { cursor: default; }
   [hidden] { display: none !important; }
 
+  @media (min-width: 861px) and (min-height: 501px) {
+    #card h2 { white-space: nowrap; }
+  }
   @media (max-width: 1180px) {
-    #dock { grid-template-columns: minmax(240px, 320px) minmax(0, 1fr) auto; column-gap: 18px; }
+    #dock { grid-template-columns: minmax(265px, 360px) minmax(0, 1fr) auto; column-gap: 18px; }
     #nav { gap: 0 12px; }
     #nav button { font-size: 16px; padding: 7px 7px 9px; --ink-inset: 7px; }
   }
   /* 再窄时说明卡、导览与罗盘挤不进一行：罗盘比例尺让位，不另起一行。 */
   @media (max-width: 1100px) {
     #tools { display: none; }
-    #dock { grid-template-columns: minmax(240px, 330px) minmax(0, 1fr); grid-template-areas: "card nav" "hint hint"; }
+    #dock { grid-template-columns: minmax(270px, 370px) minmax(0, 1fr); grid-template-areas: "card nav" "hint hint"; }
   }
   @media (max-width: 860px) {
     #dock { grid-template-columns: minmax(0, 1fr); grid-template-areas: "card" "nav" "hint"; }
     #card { max-width: none; }
+    #card h2 { text-wrap: balance; }
   }
   @media (max-width: 640px), (max-height: 500px) {
     #title { left: max(16px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); max-width: calc(100% - 144px); }
@@ -649,6 +653,18 @@
     #atlas img.turning { animation: none; }
     body[data-entered] :is(#labels, #marks, #title, #poem, #dock, #sound) { transition: none; }
   }
+  body[data-capture] { cursor: none !important; }
+  body[data-capture] :is(#labels, #marks, #title, #sound, #map-actions, #dock, #walk-hint, #tip, #err, #atlas) {
+    display: none !important; opacity: 0 !important; pointer-events: none !important;
+  }
+  body[data-capture] #poem {
+    opacity: 0 !important; transition: none !important; animation: none !important; pointer-events: none !important;
+  }
+  body[data-capture][data-capture-poem] #poem,
+  body[data-capture][data-capture-poem] #poem :is(p, .seal),
+  body[data-capture][data-capture-poem] #poem::before { opacity: 1 !important; }
+  body[data-capture] :is(#stage, #far-hills, .far-hill, #sun) { animation: none !important; transition: none !important; }
+  body[data-capture][data-state="ready"] #stage { opacity: 1 !important; }
 </style>
 <body data-state="loading">
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
