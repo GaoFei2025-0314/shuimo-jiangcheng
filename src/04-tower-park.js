@@ -3,13 +3,13 @@
     const group = '黄鹤楼公园西区';
     const result = { assets: [], assetBounds: [], surfaces: [], paths: [], courts: [], plantBeds: [], bounds: new THREE.Box3(), axis: {} };
     const flagstone = inkMat(.37, false, ['#827561', '#d2be9f']);
-    flagstone.fragmentShader=flagstone.fragmentShader.replace('col = mix(col, uFog,', `
+    flagstone.fragmentShader=flagstone.fragmentShader.replace('col = mix(col, uFog, mist);', `
       vec2 paving = vec2(dot(vW.xz, vec2(.984,-.179)), dot(vW.xz, vec2(.179,.984))) / vec2(1.15,.73);
       paving.x += mod(floor(paving.y),2.) * .5;
       vec2 halves = abs(fract(paving)-.5);
       float joint = smoothstep(.474,.50,max(halves.x,halves.y));
       col *= 1. - joint * .074 * (1.-smoothstep(38.,110.,vD));
-      col = mix(col, uFog,`);
+      col = mix(col, uFog, mist);`);
     const paleStone = inkMat(.43, false, ['#8a7b65', '#e1d1ac']);
     // The west slope's old trail keeps the same packed earth as the street-side 土径 it continues.
     const trailSoil = inkMat(.23, false, ['#867d65', '#b5ae96']);

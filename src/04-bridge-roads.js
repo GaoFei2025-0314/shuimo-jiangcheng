@@ -5,13 +5,19 @@
       deckInk: architectureMaterials.deck.uniforms.uInk,
       deckPaper: architectureMaterials.deck.uniforms.uPaper,
     };
-    asphalt.vertexShader = 'attribute float deckPigment; varying float vDeckPigment;\n' + asphalt.vertexShader
-      .replace('vW = w.xyz;', 'vDeckPigment = deckPigment; vW = w.xyz;');
-    asphalt.fragmentShader = 'varying float vDeckPigment; uniform vec3 deckInk, deckPaper;\n' + asphalt.fragmentShader
-      .replace('float soft = .07+.09*uCun;', 'float soft = mix(.07, .18, vDeckPigment) + .09*uCun;')
+    asphalt.vertexShader = 'attribute float deckPigment; attribute float jointSky; varying float vDeckPigment; varying float vJointSky;\n' + asphalt.vertexShader
+      .replace('vW = w.xyz;', 'vDeckPigment = deckPigment; vJointSky = jointSky; vW = w.xyz;');
+    asphalt.fragmentShader = 'varying float vDeckPigment; varying float vJointSky; uniform vec3 deckInk, deckPaper;\n' + asphalt.fragmentShader
       .replace('1., uTone),', '1., mix(uTone, .04, vDeckPigment)),')
-      .replace('vec3 col = mix(uInk, uPaper, tone);',
-        'vec3 col = mix(mix(uInk, uPaper, tone), mix(deckInk, deckPaper, tone) * .855, vDeckPigment);');
+      .replace('vec3 col = kmMix(uPaper, uInk, 1. - tone);',
+        `vec3 deckCol = kmMix(deckPaper, deckInk, 1. - tone) * mix(.62, 1., vJointSky);
+        if (uCun < .5) {
+          float sunFace = smoothstep(.74, .98, dot(n, normalize(uLight)) * .5 + .5);
+          float grazing = 1. - abs(dot(n, normalize(uCam - vW)));
+          float sunRim = sunFace * smoothstep(.35, .85, vJointSky) * smoothstep(.18, .78, grazing) * (1. - max(uSnow, uRain));
+          deckCol = mix(deckCol, vec3(.78, .66, .48), sunRim * (.09 + .025 * uAutumn));
+        }
+        vec3 col = mix(kmMix(uPaper, uInk, 1. - tone), deckCol, vDeckPigment);`);
     return asphalt;
   })();
 
@@ -42,6 +48,27 @@
 
   function buildYingwuzhouRoads(route, reservePath, lot) {
     yingwuzhou.updateMatrixWorld(true);
+    const ywzDeck = yingwuzhou.children.find(n => n.material === architectureMaterials.deck && !n.isInstancedMesh);
+    ywzDeck?.updateMatrixWorld(true);
+    const ywzDeckPos = ywzDeck?.geometry.getAttribute('position');
+    const ywzDeckSky = ywzDeck?.geometry.getAttribute('skyVisibility');
+    function ywzJointSky(row) {
+      if (!ywzDeckPos || !ywzDeckSky) return [.92, .92];
+      const pt = V(0, 0, 0), hits = [];
+      const alongX = -row.nz, alongZ = row.nx;
+      for (let i = 0; i < ywzDeckPos.count; i++) {
+        pt.fromBufferAttribute(ywzDeckPos, i).applyMatrix4(ywzDeck.matrixWorld);
+        const dx = pt.x - row.center.x, dz = pt.z - row.center.z;
+        if (Math.abs(pt.y - row.y) > .08 || Math.abs(dx * alongX + dz * alongZ) > .15) continue;
+        hits.push({ off: dx * row.nx + dz * row.nz, sky: ywzDeckSky.getX(i) / 255 });
+      }
+      hits.sort((a, b) => a.off - b.off);
+      if (hits.length < 2 || hits.at(-1).off - hits[0].off < 1) return [.92, .92];
+      const a = hits[0], b = hits.at(-1), span = b.off - a.off;
+      return [-row.half, row.half].map(off =>
+        THREE.MathUtils.lerp(a.sky, b.sky, THREE.MathUtils.clamp((off - a.off) / span, 0, 1))
+      );
+    }
     const group = '鹦鹉洲长江大桥';
     const lanePaint = inkMat(.04, false, ['#c7c0a9', '#eee5d0']);
     const grassWash = vergeWash(.24,['#807d65','#ccc6aa']);
@@ -102,11 +129,12 @@
         }
         indices.push(last,last+1,last+2,last,last+2,last+3);
       }
-      function show(label, material, ink, vertices, indices, pigment, cover) {
+      function show(label, material, ink, vertices, indices, pigment, cover, skyAttr) {
         const shape = new THREE.BufferGeometry();
         shape.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
         if (pigment) shape.setAttribute('deckPigment',new THREE.Float32BufferAttribute(pigment,1));
         if (cover) shape.setAttribute('vergeCover',new THREE.Float32BufferAttribute(cover,1));
+        if (skyAttr) shape.setAttribute('jointSky',new THREE.Float32BufferAttribute(skyAttr,1));
         if (ink.defines?.ARCHITECTURE_AO) {
           shape.setAttribute('skyVisibility',new THREE.BufferAttribute(new Float32Array(vertices.length/3).fill(.92),1));
         }
@@ -164,7 +192,7 @@
         // Bed the riverward end of both banks' ramps in short, staggered granite courses, leaving i=14..24 open for the riverside underpass portal.
         for (let course=0;course<4;course++) {
           const stop=34-course*6+(direction>0?2:0);
-          for (let first=1+(course%2)*2;first+3<=stop;first+=5) {
+          for (let first=3+(course%2)*2;first+3<=stop;first+=5) {
             const endIdx = Math.min(stop, first + 5);
             if (first < 24 && endIdx > 14) continue;
             const sections=[first,endIdx].map((i,end)=>{
@@ -216,7 +244,9 @@
         const ink = 1 - smooth(row.z,101.5,148);
         return [ink,ink];
       });
-      show('车行面','ApproachPaving',approachPaving,road,roadTris,pigment);
+      const [skyL, skyR] = ywzJointSky(rows[0]);
+      const jointSky = rows.flatMap(() => [skyL, skyR]);
+      show('车行面','ApproachPaving',approachPaving,road,roadTris,pigment,null,jointSky);
       show('坡脚挡面','BankStone',M.bankStone,base,baseTris);
       if (courses.length) show('临江端错缝石护脚','ShoreStone',M.bankStone,courses,courseTris);
       show('坡脚草土','BankGrass',grassWash,grass,landOnly(grass,grassTris),null,grassCover);
@@ -232,7 +262,7 @@
         y:deckY+.095*reach/yingwuzhou.scale.z,
       };
       const abutmentSections = [bridgeSeat,rows[1]].map((row,i) => {
-        const topY = row.y-deckThickness, topHalf = row.half-.42;
+        const topY = row.y-deckThickness, topHalf = row.half-.04;
         const bottom = [-1,1].map(direction => {
           const edge = point(row,direction*row.half,row.y);
           const grade = rampGround(edge[0],edge[2]);
@@ -252,6 +282,9 @@
       const forward = rows[count].center.clone().sub(rows[count-1].center).normalize();
       const railEnd = rows.findIndex((row,i) => i >= count*.30 &&
         row.y-rampGround(row.center.x,row.center.z)<.45);
+      const rectangle = (row,x,y,half,height) => [
+        point(row,x-half,y),point(row,x+half,y),point(row,x+half,y+height),point(row,x-half,y+height),
+      ];
       for (const direction of [-1,1]) {
         const walk = row => {
           const outer = mix(encoded(7.15 + .93 / 2), junctionHalf - .06, row.taper);
@@ -273,18 +306,15 @@
         const railRows = rows.slice(0,lastRail+1);
         const railX = row => direction*mix(encoded(7.63),junctionHalf-.14,row.taper);
         const drop = i => smooth(i/lastRail,.68,1)*.47;
-        const rectangle = (row,x,y,half,height) => [
-          point(row,x-half,y),point(row,x+half,y),point(row,x+half,y+height),point(row,x-half,y+height),
-        ];
         for (const height of [.29,.99]) {
-          solid(railRows.map((row,i) => rectangle(row,railX(row),row.y+height-.055-
+          solid(railRows.map((row,i) => rectangle(row,railX(row),row.y+height-.11-
             drop(i)*(height>.5 ? 1 : .13),.065,.11)),rails,railTris);
         }
         const posts = railRows.filter((_,i) => i%3===1 && i<lastRail-1);
         posts.push(railRows.at(-1));
         for (const row of posts) {
           const i = railRows.indexOf(row);
-          const top = row.y+.99-drop(i);
+          const top = row.y+.97-drop(i);
           const bottom = row.y+mix(encoded(.15),.045,smooth(row.z,140,150))-.04;
           solid([-.066,.066].map(along => rectangle({
             ...row, center:row.center.clone().add(V(-row.nz*along,0,row.nx*along)),
@@ -341,6 +371,16 @@
       for (let bar=-9;bar<=9;bar++) {
         const x = bar*.43;
         strip(row => [point(row,x-.13,row.y+.018),point(row,x+.13,row.y+.018)],count-5,count-3,marks,markTris);
+      }
+      const medianRailRows = rows.slice(0, 11);
+      solid(medianRailRows.map((row, i) => rectangle(row, 0, row.y + mix(.67, .06, smooth(i / 10, 0, 1)), .040, .09)), rails, railTris);
+      for (const i of [0, 4, 8]) {
+        const row = medianRailRows[i];
+        const bottom = row.y + .04;
+        const top = row.y + mix(.67, .06, smooth(i / 10, 0, 1)) + .07;
+        solid([-.052, .052].map(along => rectangle({
+          ...row, center: row.center.clone().add(V(-row.nz * along, 0, row.nx * along)),
+        }, 0, bottom, .044, top - bottom)), rails, railTris);
       }
       show('引桥步道护栏','SuspensionOrange',architectureMaterials.suspensionOrange,rails,railTris);
       show('路缘与人行道','BankStone',M.bankStone,walks,walkTris);
@@ -444,7 +484,7 @@
 
     const graniteMat = inkMat(.24, false, ['#787262', '#cbc0aa']);
     const copingMat = inkMat(.41, false, ['#867d68', '#e1d5bd']);
-    const portalDarkMat = inkMat(.04, false, ['#352f27', '#52493d']);
+    const portalDarkMat = inkMat(.12, false, ['#433d34', '#696053']);
     const ballastMat = inkMat(.17, false, ['#666155', '#a19886']);
     const railSteelMat = inkMat(.08, false, ['#494742', '#757067']);
     const undercroftMat = inkMat(.28, false, ['#787263', '#cbc2ac']);
@@ -1236,11 +1276,11 @@
 
       // 3. z = ±100 外八字桥台翼墙、挡墙挑出压顶条石与 |z| = 112 沿江穿桥框构门洞及横街
       for (const sx of [-1, 1]) {
-        const pIn = yPt(sx * 7.65, 0, side * 99.8);
-        const pOut = yPt(sx * 11.4, 0, side * 104.2);
+        const pIn = yPt(sx * 7.55, 0, side * 100.3);
+        const pOut = yPt(sx * 10.55, 0, side * 99.2);
         if (!onLand(pIn.x, pIn.z) || !onLand(pOut.x, pOut.z)) continue;
-        const topIn = yDeckBase - .46, topOut = groundAt(pOut.x, pOut.z) + .68;
-        addSlopedWingWall(yGranitePts, yGraniteIdx, yCopingPts, yCopingIdx, pIn, topIn, pOut, topOut, .48);
+        const topIn = yDeckBase - .46, topOut = groundAt(pOut.x, pOut.z) + .42;
+        addSlopedWingWall(yGranitePts, yGraniteIdx, yCopingPts, yCopingIdx, pIn, topIn, pOut, topOut, .42);
       }
 
       // Framed riverside cross-underpass portal (沿江穿桥框构门洞) at z = ±112 + cross street ribbon
@@ -1263,16 +1303,17 @@
         const clearH = lintelTop - gPortal;
         for (const sx of [-1, 1]) {
           const outDist = rampHalfAtPortal + Math.max(0, rampYAtPortal - gPortal) * .36 + .08;
-          const faceCenter = pCenter.clone().addScaledVector(acrossDir, sx * outDist);
+          const darkCenter = pCenter.clone().addScaledVector(acrossDir, sx * (outDist - .06));
+          const frameCenter = pCenter.clone().addScaledVector(acrossDir, sx * (outDist + .10));
           const foot = gPortal - .20;
-          // Dark shadow opening recessed just proud of the sloped retaining face
-          yDarkAcc.box(.22, clearH - .22, 4.2, faceCenter.x, gPortal + (clearH - .22) * .5, faceCenter.z, rampYaw);
+          // Dark shadow opening recessed behind the stone jamb & lintel frame
+          yDarkAcc.box(.22, clearH - .22, 4.2, darkCenter.x, gPortal + (clearH - .22) * .5, darkCenter.z, rampYaw);
           // Stone lintel beam & coping cornice over the portal mouth
-          yGraniteAcc.box(.56, .34, 5.35, faceCenter.x, lintelTop - .05, faceCenter.z, rampYaw);
-          yCopingAcc.box(.68, .13, 5.55, faceCenter.x, lintelTop + .15, faceCenter.z, rampYaw);
+          yGraniteAcc.box(.56, .34, 5.35, frameCenter.x, lintelTop - .05, frameCenter.z, rampYaw);
+          yCopingAcc.box(.68, .13, 5.55, frameCenter.x, lintelTop + .15, frameCenter.z, rampYaw);
           // Paired stone jamb piers framing left & right of the underpass opening
           for (const sideAlong of [-2.35, 2.35]) {
-            const jamb = faceCenter.clone().add(V(Math.sin(rampYaw) * sideAlong, 0, Math.cos(rampYaw) * sideAlong));
+            const jamb = frameCenter.clone().add(V(Math.sin(rampYaw) * sideAlong, 0, Math.cos(rampYaw) * sideAlong));
             yGraniteAcc.box(.58, lintelTop - foot, .58, jamb.x, (lintelTop + foot) * .5, jamb.z, rampYaw);
           }
         }

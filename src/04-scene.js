@@ -40,13 +40,11 @@
     const carriageMaterial=approachPaving.clone();
     carriageMaterial.uniforms=approachPaving.uniforms;
     // Begin with the baked deck's slope lighting, then ease into the city pavement wash.
-    const deckLightVaryings='varying float vJointSky; varying vec3 vJointNormal;\n';
-    carriageMaterial.vertexShader='attribute float jointSky; attribute vec3 jointNormal;\n'+deckLightVaryings+
+    carriageMaterial.vertexShader='attribute vec3 jointNormal; varying vec3 vJointNormal;\n'+
       carriageMaterial.vertexShader.replace('vDeckPigment = deckPigment;',
-        'vJointSky = jointSky; vJointNormal = jointNormal; vDeckPigment = deckPigment;');
-    carriageMaterial.fragmentShader=deckLightVaryings+carriageMaterial.fragmentShader
-      .replace('vec3 n = normalize(vN);','vec3 n = normalize(mix(vN, vJointNormal, smoothstep(.83,1.,vDeckPigment)));')
-      .replace('mix(deckInk, deckPaper, tone),','mix(deckInk, deckPaper, tone) * mix(.62,1.,vJointSky),');
+        'vJointNormal = jointNormal; vDeckPigment = deckPigment;');
+    carriageMaterial.fragmentShader='varying vec3 vJointNormal;\n'+carriageMaterial.fragmentShader
+      .replace('vec3 n = normalize(vN);','vec3 n = normalize(mix(vN, vJointNormal, smoothstep(.83,1.,vDeckPigment)));');
     const sidewalkMaterial=inkMat(.35,false,['#7d796a','#cfc5af']);
     const paintedMaterial=inkMat(.62,false,['#b6a891','#e9dcbf']);
     const carriageHalf=(5.47-1.14/2)*bridgeScale, sidewalkWidth=1.14*bridgeScale;
@@ -634,8 +632,8 @@
     stone.uniforms=base.uniforms;
     if (worn) stone.defines={...base.defines,WALK_WEAR:1};
     if (slabs) { stone.defines={...stone.defines,CORE_SLABS:1}; stone.extensions.derivatives=true; }
-    stone.fragmentShader=stone.fragmentShader.replace('vec3 col = mix(uInk, uPaper, tone);',`
-      vec3 col = mix(uInk, uPaper, tone);
+    stone.fragmentShader=stone.fragmentShader.replace('vec3 col = kmMix(uPaper, uInk, 1. - tone);',`
+      vec3 col = kmMix(uPaper, uInk, 1. - tone);
       float quartz = vnoise(vW.xz*29.4) - .5;
       float streak = vnoise(vW.xz*vec2(2.1,5.8)) - .5;
       float patina = vnoise(vW.xz*.73);
@@ -733,8 +731,8 @@
       colors[key].uniforms.uMaterialAtlas={value:fabricAtlas};
     }
     const courtStone=colors.Masonry;
-    courtStone.fragmentShader=courtStone.fragmentShader.replace('vec3 col = mix(uInk, uPaper, tone);',`
-      vec3 col = mix(uInk, uPaper, tone);
+    courtStone.fragmentShader=courtStone.fragmentShader.replace('vec3 col = kmMix(uPaper, uInk, 1. - tone);',`
+      vec3 col = kmMix(uPaper, uInk, 1. - tone);
       float lime = fbm(vec2(vW.x-vW.z,vW.y*.72)*1.25);
       float splash = 1.-smoothstep(.76,1.20,vW.y+.12*(lime-.5));
       col *= 1.-(1.-smoothstep(29.,63.,vD))*(.12*lime+.14*splash);`);
@@ -878,7 +876,7 @@
     ].map(([key,tone,tint])=>{
       const ink=inkMat(tone,false,tint);
       // Stipple into the baked roof over the mid range without changing depth order.
-      ink.fragmentShader=ink.fragmentShader.replace('void main() {',`void main() {
+      ink.fragmentShader=ink.fragmentShader.replace('void main(){',`void main(){
         if (vD > 24.) {
           vec2 p = mod(floor(gl_FragCoord.xy), 4.);
           vec2 q = floor(p * .5);
@@ -887,8 +885,8 @@
           if (smoothstep(24., 39., vD) >= (b + .5) / 16.) discard;
         }
       `);
-      ink.fragmentShader=ink.fragmentShader.replace('vec3 col = mix(uInk, uPaper, tone);',`
-        vec3 col = mix(uInk, uPaper, tone);
+      ink.fragmentShader=ink.fragmentShader.replace('vec3 col = kmMix(uPaper, uInk, 1. - tone);',`
+        vec3 col = kmMix(uPaper, uInk, 1. - tone);
         float clayGrain = (vnoise(vW.xz * 16.) - .5) * .105;
         float clayWear = (vnoise(vW.xz * 3.6) - .5) * .115;
         col *= 1. + (clayGrain + clayWear) * (1. - smoothstep(20., 40., vD));

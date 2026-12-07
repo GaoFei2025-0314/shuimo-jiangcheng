@@ -339,8 +339,8 @@
       }
     }
     const riversideStone=inkMat(.19,false,['#716d5b','#b8ac92']);
-    riversideStone.fragmentShader=riversideStone.fragmentShader.replace('vec3 col = mix(uInk, uPaper, tone);',
-      'vec3 col = mix(uInk, uPaper, tone) * (1. - .23 * smoothstep(.05,.85,-n.y));');
+    riversideStone.fragmentShader=riversideStone.fragmentShader.replace('vec3 col = kmMix(uPaper, uInk, 1. - tone);',
+      'vec3 col = kmMix(uPaper, uInk, 1. - tone) * (1. - .23 * smoothstep(.05,.85,-n.y));');
     const furnitureContact={positions:[],coverage:[],indices:[]};
     function contactWash(frame,center,along,across,strength) {
       const {positions,coverage,indices}=furnitureContact, first=positions.length/3, sides=12;
