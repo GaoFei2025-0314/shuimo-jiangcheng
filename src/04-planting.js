@@ -900,6 +900,13 @@
           #endif
           mat3 basis = mat3(instanceMatrix);
           vec3 scaled = normal / vec3(dot(basis[0], basis[0]), dot(basis[1], basis[1]), dot(basis[2], basis[2]));
+          #ifndef TREE_BARK
+            if (crownCenter.y > 0.) {
+              // Normal Transfer：用树冠代理球法线软化碎叶受光，同时保留松针叶丛深墨层次
+              vec3 proxyN = normalize(sprig - crownCenter + vec3(0., .32, 0.));
+              scaled = normalize(mix(scaled, proxyN, .42));
+            }
+          #endif
           // Bark and foliage share a shear so branch tips stay inside their lobes.
           vec2 wind = windAt(root) * windResponse;
           float bendHeight = max(sprig.y - .28, 0.) * .255;
@@ -914,11 +921,11 @@
           vDistance = -view.z;
           gl_Position = projectionMatrix * view;
         }`,
-      fragmentShader: brushFragment + `
+      fragmentShader: brushFragment + PIGMENT_KM + HEIGHT_MIST + `
         uniform vec3 uLight, uFog;
         uniform vec2 uLeafLineRange;
         uniform float uNear, uFar, uBrushSamples, uBrushPixelScale;
-        uniform float uSpring, uAutumn, uSnow;
+        uniform float uSpring, uAutumn, uSnow, uRain;
         varying vec3 vTint, vNormal, vWorld, vSprig;
         varying vec2 vTreeMeta;
         varying float vDistance;
@@ -941,10 +948,10 @@
           #ifndef TREE_BARK
             float nearCrown = 1.-smoothstep(140.,480.,vDistance);
             float bloom = smoothstep(.035,.22,vTint.r-vTint.g);
-            vec3 shadowInk = mix(vec3(.105,.25,.184),vec3(.34,.205,.19),bloom);
-            vec3 shadow = mix(vTint*.76,shadowInk,.54);
-            vec3 middle = vTint*.94;
-            vec3 sunlit = vTint*1.025+mix(vec3(.126,.102,.052),vec3(.112,.074,.045),bloom);
+            vec3 shadowInk = mix(vec3(.095,.22,.165),vec3(.31,.19,.18),bloom);
+            vec3 shadow = kmGlaze(vTint*.66,shadowInk,.80);
+            vec3 middle = vTint*.85;
+            vec3 sunlit = vTint*.96+mix(vec3(.088,.070,.036),vec3(.078,.052,.032),bloom);
             float broad = vnoise(vWorld.xz*.33+vSprig.y*.59);
             float band = light+(broad-.5)*.20*nearCrown;
             pigment = mix(shadow,middle,smoothstep(.26,.57,band));
@@ -995,7 +1002,8 @@
               }
             }
           #endif
-          gl_FragColor = vec4(mix(pigment,uFog,smoothstep(uNear,uFar,vDistance)),mix(1.,coverage,uBrushSamples));
+          float treeMist = heightMist(vWorld, vDistance, uNear, uFar, uSnow, uRain);
+          gl_FragColor = vec4(mix(pigment,uFog,treeMist),mix(1.,coverage,uBrushSamples));
         }`
     });
     plantMaterial.userData.windVegetation = true;

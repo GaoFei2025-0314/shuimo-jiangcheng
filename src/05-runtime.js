@@ -1329,7 +1329,7 @@
     const drawingSize = new THREE.Vector2();
     const material = new THREE.ShaderMaterial({
       defines:depthReady ? {CONTOUR:1} : {},
-      uniforms:{drawing:{value:null},depthMap:{value:null},pixel:{value:new THREE.Vector2()},
+      uniforms:{drawing:{value:null},depthMap:{value:null},tensorMap:{value:null},pixel:{value:new THREE.Vector2()},
         leafMask:{value:null},leafLineRange:{value:leafLineRange},
         strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},spread:{value:.001},fovRatio:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
@@ -1350,7 +1350,7 @@
             worldRay=(uCameraWorld*vec4(ray/-ray.z,0.)).xyz;
           #endif
         }`,
-      fragmentShader:`uniform sampler2D drawing,depthMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth,spread,fovRatio;
+      fragmentShader:PIGMENT_KM + `uniform sampler2D drawing,depthMap,tensorMap;uniform vec2 pixel,clip,mist;uniform float strength,aerial,lineWidth,spread,fovRatio;
         uniform vec3 paper,ink;varying vec2 where;
         float lightness(vec3 color){return dot(color,vec3(.26,.59,.15));}
         float paperValue(vec2 uv){
@@ -1388,24 +1388,35 @@
             return smoothstep(0.,1.,t)*uFocusStrength;
           }
           uniform float kuwahara;
-          // 画心之外的抽象：四象限 Kuwahara，取方差最小的一格均值，碎屋抹成色块而轮廓不散。
+          // Structure-Tensor Anisotropic Kuwahara：沿主特征切向拉伸椭圆扇区，方差加权平滑收笔。
           vec3 abstractAt(vec2 uv){
-            vec3 mean[4]; float spread2[4];
+            vec4 tf=texture2D(tensorMap,uv);
+            vec2 t=tf.xy*2.-1.;
+            float tl=length(t);
+            t=tl>.05 ? t/tl : vec2(1.,0.);
+            vec2 n=vec2(-t.y,t.x);
+            float aniso=tf.z;
+            float major=(1.+1.15*aniso)*1.50;
+            float minor=1.50/(1.+.85*aniso);
+            vec3 acc=vec3(0.);
+            float wSum=0.;
             for(int q=0;q<4;q++){
               vec2 dir=vec2(q==0||q==3 ? -1. : 1., q<2 ? -1. : 1.);
               vec3 sum=vec3(0.); float sum2=0.;
-              for(int j=0;j<4;j++) for(int i=0;i<4;i++){
-                vec4 s=texture2D(drawing,uv+dir*vec2(float(i),float(j))*pixel*1.6);
+              for(int j=0;j<3;j++) for(int i=0;i<3;i++){
+                vec2 off=(t*(dir.x*float(i)*major)+n*(dir.y*float(j)*minor))*pixel;
+                vec4 s=texture2D(drawing,uv+off);
                 vec3 c=s.rgb/max(s.a,.01);
                 sum+=c; float v=dot(c,vec3(.26,.59,.15)); sum2+=v*v;
               }
-              mean[q]=sum/16.;
-              float m=dot(mean[q],vec3(.26,.59,.15));
-              spread2[q]=sum2/16.-m*m;
+              vec3 mean=sum/9.;
+              float m=dot(mean,vec3(.26,.59,.15));
+              float var=max(0.,sum2/9.-m*m);
+              float w=1./(1.+1800.*var*var);
+              acc+=mean*w;
+              wSum+=w;
             }
-            vec3 best=mean[0]; float low=spread2[0];
-            for(int q=1;q<4;q++) if(spread2[q]<low){low=spread2[q];best=mean[q];}
-            return best;
+            return acc/max(wSum,1e-4);
           }
         #endif
         // Pigment and dry-brush grain belong to the painted surface, not to the glass in front
@@ -1478,7 +1489,7 @@
           vec3 color=clamp(original.rgb/max(original.a,.01),0.,1.);
           #ifdef CONTOUR
             if(kuwahara>0. && surfaceDepth>0.){
-              float farBlur=uFocusStrength<=.01 ? smoothstep(560.,1180.,surfaceDepth*fovRatio)*.26 : 0.;
+              float farBlur=uFocusStrength<=.01 ? smoothstep(380.,900.,surfaceDepth*fovRatio)*.36 : 0.;
               float abstraction=max(uFocusStrength>0. ? focusWashAt(surfaceAt.xz) : 0., farBlur)*kuwahara;
               if(abstraction>.02) color=mix(color,abstractAt(where),abstraction);
             }
@@ -1489,40 +1500,40 @@
           // 地图视角的街巷墨量为零，跳过对颜色没有贡献的四次采样与纤维噪声。
           if(strength>0.){
             float grain1=paperGrain(5.3,vec2(0.)),grain2=paperGrain(25.,vec2(3.1,5.7));
-            float reach=1.05+1.4*grain2;
+            float reach=1.05+1.3*grain2;
             float edge=max(max(paperValue(where+x*reach),paperValue(where-x*reach)),
               max(paperValue(where+y*reach),paperValue(where-y*reach)))-l;
-            float nib=smoothstep(.035,.23,edge)*(.29+.32*grain1);
+            float nib=smoothstep(.055,.26,edge)*(.22+.26*grain1);
             float lift=smoothstep(.26,.82,l);
-            float tone=clamp(l*.95 + .16*lift-.135*(1.-lift),0.,1.);
-            vec3 halfInk=mix(ink,paper,.36);
-            vec3 shade=mix(ink,halfInk,smoothstep(.02,.53,tone));
-            vec3 pigment=mix(shade,paper,smoothstep(.37,.94,tone));
-            pigment+=(color-vec3(l))*(.71+.33*smoothstep(.08,.32,chroma));
+            float tone=clamp(l*.95 + .15*lift-.12*(1.-lift),0.,1.);
+            vec3 shade=kmMix(paper,ink,1.-tone);
+            vec3 pigment=shade+(color-vec3(l))*(.74+.32*smoothstep(.08,.32,chroma));
             pigment+=vec3(.022,.025,.023)*(grain1-.5)*smoothstep(.06,.29,l)*(1.-smoothstep(.77,.96,l));
-            pigment=mix(pigment,ink,nib*(1.-smoothstep(.74,.94,l)));
-            float amount=strength*(.89-.70*smoothstep(.59,.94,l));
+            pigment=kmMix(pigment,ink,nib*.55*(1.-smoothstep(.70,.92,l)));
+            float amount=strength*(.86-.68*smoothstep(.59,.94,l));
             color=mix(color,pigment,amount);
-            // Let paper show through broad midtones while leaving a broken ink edge at the folds.
+            // Let paper show through broad midtones while keeping folds soft and broken.
             float wash=smoothstep(.08,.39,l)*(1.-smoothstep(.72,.94,l));
-            color=mix(color,paper,wash*strength*(.095+.035*grain2));
-            color=mix(color,ink,nib*strength*.93*(1.-smoothstep(.68,.97,l)));
+            color=mix(color,paper,wash*strength*(.10+.04*grain2));
+            color=kmMix(color,ink,nib*strength*.42*(1.-smoothstep(.65,.94,l)));
           }
 
           if(aerial>.001){
-            // Mineral wash: gilt, brick and steel keep their hue at the strength of a light
-            // colour laid over ink, and every value sinks a little into the warm paper.
+            // Mineral wash + Two-stage Lavis edge darkening & granulation over world-anchored paper.
             l=lightness(color);
             float vivid=smoothstep(.10,.42,chroma);
             vec3 settled=vec3(l)+(color-vec3(l))*mix(.80,.52,vivid);
             settled=mix(settled,settled*paper/max(lightness(paper),.01),.20);
             settled=mix(settled,paper,.07*smoothstep(.45,.9,l));
             float fibre=paperGrain(2.,vec2(9.2,1.4))*.6+paperGrain(9.,vec2(4.4,8.8))*.4;
-            float laidWeave=sin(gl_FragCoord.y*.92)*.32+(grain(gl_FragCoord.xy*vec2(.06,.34))-.5)*.36;
+            float laidWeave=surfaceDepth>0.
+              ? (paperGrain(1.9,vec2(0.,4.7))-.5)*.68
+              : sin(gl_FragCoord.y*.92)*.32+(grain(gl_FragCoord.xy*vec2(.06,.34))-.5)*.36;
             float rimL=(paperValue(where+x*1.8)+paperValue(where-x*1.8)+paperValue(where+y*1.8)+paperValue(where-y*1.8))*.25;
-            float washEdge=smoothstep(.018,.095,rimL-l)*(1.-smoothstep(.76,.95,l));
-            settled*=1.+.045*(fibre-.5)-.014*laidWeave;
-            settled=mix(settled,settled*.90,washEdge*.28);
+            float washEdge=smoothstep(.014,.090,rimL-l)*(1.-smoothstep(.76,.96,l));
+            float granulate=smoothstep(.35,.78,paperGrain(7.5,vec2(1.7,8.3)))*(1.-smoothstep(.58,.92,l));
+            settled*=1.+.045*(fibre-.5)-.014*laidWeave-.042*granulate;
+            settled=kmMix(settled,settled*.76,washEdge*.44);
             color=mix(color,settled,aerial);
           }
           if(palette>.001){
@@ -1531,16 +1542,16 @@
           }
           #ifdef CONTOUR
             if(surfaceDepth>0.){
-              float deepMask=smoothstep(.61,.24,lightness(color))*(1.-smoothstep(460.,920.,surfaceDepth*fovRatio));
-              color=mix(color,pow(max(color,0.),vec3(1.88)),deepMask*.46);
+              float deepMask=smoothstep(.64,.24,lightness(color))*(1.-smoothstep(480.,950.,surfaceDepth*fovRatio));
+              color=mix(color,pow(max(color,0.),vec3(1.94)),deepMask*.54);
             }
             if(uMassing>0. && surfaceDepth>0. && uFocusStrength>0.){
               // 三值稿：画心压深一层墨，画心之外退向纸色，让最深的墨只留在主景上。
               float away=focusWashAt(surfaceAt.xz);
               float load=(1.-away)*uFocusStrength*uMassing;
-              float shadeMask=(1.-away)*uFocusStrength*smoothstep(.60,.24,lightness(color));
-              color=mix(color,pow(color,vec3(1.86)),load*.52);
-              color=mix(color,pow(max(color,0.),vec3(1.92)),shadeMask*.46);
+              float shadeMask=(1.-away)*uFocusStrength*smoothstep(.64,.24,lightness(color));
+              color=mix(color,pow(color,vec3(1.88)),load*.58);
+              color=mix(color,pow(max(color,0.),vec3(1.94)),shadeMask*.52);
               color=mix(color,paper,away*uMassing*.24);
             }
           #endif
@@ -1554,19 +1565,29 @@
               // Past a few hundred units a house is only a few pixels wide; outlining it there
               // turns the far shore to grit, so the contour gives way to the wash.
               float fade=(1.-smoothstep(mist.x,mist.y*.86,depth))*(1.-smoothstep(300.,720.,depth*fovRatio));
+              if(uFocusStrength<=.01) fade*=1.-.72*smoothstep(170.,360.,depth*fovRatio);
               float rhythm=paperGrain(28.,vec2(7.));
-              float w=lineWidth*(.72+.92*rhythm)*mix(1.,.78,focusWash);
-              float wobble=(grain(gl_FragCoord.xy*.042+vec2(4.1,9.7))-.5)*1.15;
-              vec2 dx=x*w+vec2(0.,wobble*pixel.y), dy=y*w+vec2(wobble*pixel.x,0.);
-              float bendX=here*2.-nearness(where+dx)-nearness(where-dx);
-              float bendY=here*2.-nearness(where+dy)-nearness(where-dy);
-              float jump=max(bendX,bendY)/here;
-              // 笔锋提按：大落差的外廓与飞檐加宽重按，细微内折轻提飞白、尖收断笔。
-              vec2 dxW=dx*1.42, dyW=dy*1.42;
-              float jumpWide=max(here*2.-nearness(where+dxW)-nearness(where-dxW),
-                here*2.-nearness(where+dyW)-nearness(where-dyW))/here;
+              float w=lineWidth*(.72+.86*rhythm)*mix(1.,.78,focusWash);
+              // ETF 切向引导的 FDoG 轮廓：沿局部结构切向做 3-tap 连笔平滑，沿法向提取深度跃变，消掉锯齿碎点。
+              vec4 tf=texture2D(tensorMap,where);
+              vec2 t=tf.xy*2.-1.;
+              float tl=length(t);
+              t=tl>.05 ? t/tl : vec2(1.,0.);
+              vec2 nDir=vec2(-t.y,t.x);
+              float wobble=(paperGrain(24.,vec2(4.1,9.7))-.5)*.85;
+              vec2 stepN=nDir*pixel*w+t*wobble*pixel*.35;
+              vec2 stepT=t*pixel*(w*1.12);
+              float c1=nearness(where+stepT), c2=nearness(where-stepT);
+              float cMid=(here*2.+c1+c2)*.5;
+              float nP=(nearness(where+stepN)+nearness(where+stepN+stepT)+nearness(where+stepN-stepT))/3.;
+              float nM=(nearness(where-stepN)+nearness(where-stepN+stepT)+nearness(where-stepN-stepT))/3.;
+              float jump=(cMid-nP-nM)/here;
+              vec2 stepNW=stepN*1.45;
+              float jumpWide=(here*2.-nearness(where+stepNW)-nearness(where-stepNW))/here;
               float press=smoothstep(.016,.095,max(jump,jumpWide*.82));
-              float contour=max(smoothstep(.004,.022,jump),smoothstep(.026,.085,jumpWide)*.78*rhythm);
+              // Lost-and-Found Edges：近景街巷与高光墙面收轻内折细线，外廓飞檐维持焦墨提按
+              float innerFloor=mix(.0045,.011,strength);
+              float contour=max(smoothstep(innerFloor,.024,jump),smoothstep(.026,.085,jumpWide)*.78*rhythm);
               if(contour>0.){
                 #ifdef LEAF_CONTOUR
                   if(depth<leafLineRange.y && texture2D(leafMask,where).r>.5){
@@ -1576,12 +1597,13 @@
                   }
                 #endif
                 float dry=smoothstep(.16,.54,paperGrain(19.,vec2(2.3,6.1)));
-                float bristle=mix(.38+.62*dry,.78+.22*dry,press);
-                float lightBreak=mix(.46,1.,smoothstep(.18,.66,grain(gl_FragCoord.xy*.024+vec2(5.2,1.8))));
-                contour*=fade*bristle*mix(1.,.13,focusWash)*mix(lightBreak,1.,smoothstep(.45,.85,press));
+                float bristle=mix(.36+.64*dry,.78+.22*dry,press);
+                float lightBreak=mix(.38,1.,smoothstep(.18,.68,paperGrain(40.,vec2(5.2,1.8))));
+                float lostEdge=mix(1.,mix(.35,1.,press),strength);
+                contour*=fade*bristle*lostEdge*mix(1.,.13,focusWash)*mix(lightBreak,1.,smoothstep(.42,.85,press));
                 float shade=1.-smoothstep(.32,.84,l);
-                float load=mix(.70,.96,clamp(press*.65+shade*.45,0.,1.));
-                color=mix(color,ink*mix(.88,.72,press),contour*load);
+                float load=mix(.68,.95,clamp(press*.65+shade*.45,0.,1.));
+                color=kmMix(color,ink*mix(.90,.74,press),contour*load);
               }
             }
           #endif
@@ -1610,6 +1632,62 @@
     });
     const sheet=new THREE.PlaneGeometry(2,2), page=new THREE.Scene(), lens=new THREE.Camera();
     const print=new THREE.Mesh(sheet,material);print.frustumCulled=false;page.add(print);
+    const tensorMaterial=new THREE.ShaderMaterial({
+      defines:depthReady ? {CONTOUR:1} : {},
+      uniforms:{drawing:{value:null},depthMap:{value:null},pixel:{value:new THREE.Vector2()},clip:{value:new THREE.Vector2(1,9000)}},
+      vertexShader:'varying vec2 where;void main(){where=uv;gl_Position=vec4(position.xy,0.,1.);}',
+      fragmentShader:`uniform sampler2D drawing;uniform vec2 pixel;varying vec2 where;
+        #ifdef CONTOUR
+          uniform sampler2D depthMap;uniform vec2 clip;
+          float nearness(vec2 uv){
+            float z=texture2D(depthMap,uv).r;
+            if(z>=.99999) return 0.;
+            return (clip.y-z*(clip.y-clip.x))/(clip.x*clip.y);
+          }
+        #endif
+        float lumAt(vec2 uv){
+          vec4 s=texture2D(drawing,uv);
+          vec3 c=mix(vec3(.949,.937,.902),s.rgb/max(s.a,.01),s.a);
+          return dot(c,vec3(.26,.59,.15));
+        }
+        vec2 gradSignal(vec2 uv){
+          float v=lumAt(uv);
+          #ifdef CONTOUR
+            return vec2(v,nearness(uv)*6.5);
+          #else
+            return vec2(v,0.);
+          #endif
+        }
+        void main(){
+          vec3 J=vec3(0.);
+          for(int k=0;k<5;k++){
+            vec2 o=k==0?vec2(0.):k==1?vec2(-1.,0.):k==2?vec2(1.,0.):k==3?vec2(0.,-1.):vec2(0.,1.);
+            float w=k==0?.4:.15;
+            vec2 c=where+o*pixel*1.8;
+            vec2 gx=(gradSignal(c+vec2(pixel.x,0.))-gradSignal(c-vec2(pixel.x,0.)))*.5;
+            vec2 gy=(gradSignal(c+vec2(0.,pixel.y))-gradSignal(c-vec2(0.,pixel.y)))*.5;
+            J.x+=w*(gx.x*gx.x+.8*gx.y*gx.y);
+            J.y+=w*(gx.x*gy.x+.8*gx.y*gy.y);
+            J.z+=w*(gy.x*gy.x+.8*gy.y*gy.y);
+          }
+          float trace=J.x+J.z;
+          float disc=sqrt(max(0.,(J.x-J.z)*(J.x-J.z)+4.*J.y*J.y));
+          float l1=.5*(trace+disc), l2=.5*(trace-disc);
+          vec2 gVec=vec2(J.y,l1-J.x);
+          if(dot(gVec,gVec)<1e-8) gVec=vec2(l1-J.z,J.y);
+          vec2 gDir=dot(gVec,gVec)>1e-8 ? normalize(gVec) : vec2(0.,1.);
+          vec2 t=vec2(-gDir.y,gDir.x);
+          float aniso=(l1-l2)/(l1+l2+1e-4);
+          gl_FragColor=vec4(t*.5+.5,aniso,clamp(sqrt(l1)*1.4,0.,1.));
+        }`,
+      depthTest:false,depthWrite:false,blending:THREE.NoBlending
+    });
+    const tensorPage=new THREE.Scene(), tensorPrint=new THREE.Mesh(sheet,tensorMaterial);
+    tensorPrint.frustumCulled=false;tensorPage.add(tensorPrint);
+    function makeTensorTarget(width,height) {
+      return new THREE.WebGLRenderTarget(width,height,{format:THREE.RGBAFormat,type:THREE.UnsignedByteType,
+        minFilter:THREE.LinearFilter,magFilter:THREE.LinearFilter,depthBuffer:false,stencilBuffer:false});
+    }
     const maskMaterial=new THREE.ShaderMaterial({
       vertexShader:'void main(){gl_Position=vec4(position.xy,0.,1.);}',
       fragmentShader:'void main(){gl_FragColor=vec4(1.);}',
@@ -1698,10 +1776,16 @@
       maskTarget.dispose();
       pass.maskTarget=undefined;
     }
+    function disposeTensor(pass) {
+      if (!pass.tensorTarget) return;
+      pass.tensorTarget.dispose();
+      pass.tensorTarget=undefined;
+    }
     function disposeTarget(pass) {
       const {target}=pass;
       if (!target) return;
       disposeMask(pass);
+      disposeTensor(pass);
       // r128 已登记的目标会级联 dispose，先摘下深度附件，确保只释放一次。
       const depth = target.depthTexture;
       target.depthTexture = null;
@@ -1712,7 +1796,7 @@
     // renderer.dispose 会清空纹理句柄，先归还印版及其附件。
     app.cleanups.unshift(() => {
       disposeTarget(stillPrint); disposeTarget(motionPrint);
-      sheet.dispose(); material.dispose(); maskMaterial.dispose();
+      sheet.dispose(); material.dispose(); maskMaterial.dispose(); tensorMaterial.dispose();
     });
     function render(street,aerial,motionQuality) {
       const effectiveMotion = captureMode ? false : motionQuality;
@@ -1742,11 +1826,15 @@
       const width=Math.max(1,Math.round(drawingSize.x*ratio)), height=Math.max(1,Math.round(drawingSize.y*ratio));
       if (width!==target.width || height!==target.height) disposeMask(pass);
       target.setSize(width,height);
+      const tensorW=Math.max(1,width>>1), tensorH=Math.max(1,height>>1);
+      if (!pass.tensorTarget) pass.tensorTarget=makeTensorTarget(tensorW,tensorH);
+      else if (pass.tensorTarget.width!==tensorW || pass.tensorTarget.height!==tensorH) pass.tensorTarget.setSize(tensorW,tensorH);
       if (masked && !pass.maskTarget) pass.maskTarget=makeMaskTarget(width,height,target.depthTexture);
-      const {maskTarget}=pass;
+      const {maskTarget,tensorTarget}=pass;
       const u=material.uniforms;
       u.drawing.value=target.texture;
       u.depthMap.value=target.depthTexture;
+      u.tensorMap.value=tensorTarget.texture;
       u.leafMask.value=maskTarget?.texture ?? null;
       u.pixel.value.set(1/target.width,1/target.height);
       // World size of one print pixel per unit of view depth, for the surface-anchored grain.
@@ -1754,7 +1842,7 @@
       u.fovRatio.value=camU.uFovRatio.value;
       u.strength.value=street;
       u.aerial.value=aerial;
-      u.kuwahara.value=effectiveMotion ? 0 : 1;
+      u.kuwahara.value=effectiveMotion ? .55 : 1;
       // About 1.35 CSS pixels of line regardless of device pixel ratio or render scale.
       u.lineWidth.value=Math.max(1,1.35*target.width/Math.max(1,W));
       u.clip.value.set(camera.near,camera.far);
@@ -1772,6 +1860,13 @@
           try { renderer.render(maskPage,lens); }
           finally { renderer.autoClear=autoClear; }
         }
+        const tu=tensorMaterial.uniforms;
+        tu.drawing.value=target.texture;
+        tu.depthMap.value=target.depthTexture;
+        tu.pixel.value.set(1/target.width,1/target.height);
+        tu.clip.value.set(camera.near,camera.far);
+        renderer.setRenderTarget(tensorTarget);
+        renderer.render(tensorPage,lens);
       } finally { renderer.setRenderTarget(null); }
       renderer.render(page,lens);
     }
@@ -1987,9 +2082,40 @@
     if (capturing) {
       controls.enableDamping = false;
       if (cap.activeView) { activeView = cap.activeView; cameraMode = 'manual'; }
-      if (cap.season) {
+      if (cap.seasonBlend && SEASONS[cap.seasonBlend.from] && SEASONS[cap.seasonBlend.to]) {
+        const fromS = SEASONS[cap.seasonBlend.from];
+        const toS = SEASONS[cap.seasonBlend.to];
+        const p = THREE.MathUtils.clamp(cap.seasonBlend.t, 0, 1);
+        const lerpS = (a, b, k) => a + (b - a) * k;
+        seasonU.uSnow.value = lerpS(fromS.snow, toS.snow, p);
+        seasonU.uSnowLine.value = lerpS(fromS.snowLine, toS.snowLine, p);
+        seasonU.uRain.value = lerpS(fromS.rain, toS.rain, p);
+        seasonU.uFlakes.value = lerpS(fromS.flakes, toS.flakes, p);
+        seasonU.uWaterInk.value = lerpS(fromS.waterInk, toS.waterInk, p);
+        seasonU.uSpring.value = lerpS(fromS.spring, toS.spring, p);
+        seasonU.uAutumn.value = lerpS(fromS.autumn, toS.autumn, p);
+        seasonU.uFogGain.value = lerpS(fromS.fogGain, toS.fogGain, p);
+        seasonU.uSunOpacity.value = lerpS(fromS.sunOpacity, toS.sunOpacity, p);
+        const qp = Math.round(p * 8) / 8;
+        farHills.setSeasonSync({
+          washScale: lerpS(fromS.farHills.washScale, toS.farHills.washScale, qp),
+          ochre: lerpS(fromS.farHills.ochre, toS.farHills.ochre, qp),
+          ridgeBlank: lerpS(fromS.farHills.ridgeBlank, toS.farHills.ridgeBlank, qp),
+          cloudGain: lerpS(fromS.farHills.cloudGain, toS.farHills.cloudGain, qp)
+        });
+      } else if (cap.season) {
         seasonCtrl.apply(cap.season, { immediate: true });
-        farHills.setSeasonSync(SEASONS[seasonCtrl.current].farHills);
+        const sCfg = SEASONS[seasonCtrl.current];
+        seasonU.uSnow.value = sCfg.snow;
+        seasonU.uSnowLine.value = sCfg.snowLine;
+        seasonU.uRain.value = sCfg.rain;
+        seasonU.uFlakes.value = sCfg.flakes;
+        seasonU.uWaterInk.value = sCfg.waterInk;
+        seasonU.uSpring.value = sCfg.spring;
+        seasonU.uAutumn.value = sCfg.autumn;
+        seasonU.uFogGain.value = sCfg.fogGain;
+        seasonU.uSunOpacity.value = sCfg.sunOpacity;
+        farHills.setSeasonSync(sCfg.farHills);
       }
       if (cap.pos) camera.position.set(cap.pos.x, cap.pos.y, cap.pos.z);
       if (cap.target) controls.target.set(cap.target.x, cap.target.y, cap.target.z);

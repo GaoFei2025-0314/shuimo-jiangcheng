@@ -31,37 +31,48 @@
       for (let x = 0; x < width; x++) {
         // 长卷主次峰包络：三段错落的主山脉之间留出低平山口，破除等高锯齿感。
         const macro = .5 + .5 * noise(x, 3, 9 + layer * 2);
-        const env = .38 + .92 * Math.pow(macro, 1.35);
-        const raw = 86 - 14 * (env - .5) + env * ((22 + 9 * layer) * noise(x, 6, 1) + 15 * noise(x, 17, 2))
-          + (5 + 2 * env) * noise(x, 39, 3) + 2.8 * noise(x, 89, 4) + 1.3 * noise(x, 361, 5);
+        const env = .34 + .96 * Math.pow(macro, 1.45);
+        const asym = .4 * noise(x + 90, 5, 11 + layer);
+        const raw = 88 - 16 * (env - .5) + env * ((23 + 9 * layer) * noise(x, 6, 1) + 15 * noise(x, 17, 2) + 7 * asym)
+          + (5 + 2 * env) * noise(x, 39, 3) + 2.6 * noise(x, 89, 4) + 1.2 * noise(x, 361, 5);
         crest[x] = THREE.MathUtils.clamp(raw, 34, 138);
-        dryBuf[x] = .45 + .55 * noise(x, 811, 6);
-        cloudYBuf[x] = crest[x] + 26 + 18 * noise(x, 5, 13);
-        cloudMaskBuf[x] = layer > 0 ? Math.max(0, noise(x, 4, 17) + .25) : 0;
+        dryBuf[x] = .42 + .58 * (.5 + .5 * noise(x, 811, 6));
+        cloudYBuf[x] = crest[x] + 24 + 19 * noise(x, 5, 13);
+        cloudMaskBuf[x] = layer > 0 ? Math.max(0, noise(x, 4, 17) + .30) : Math.max(0, noise(x, 3, 21) * .55);
       }
       const node = document.createElement('div');
       node.className = 'far-hill'; node.dataset.layer = layer;
       element.append(node);
-      return { ink, node, crest, dryBuf, cloudYBuf, cloudMaskBuf, speed, url: null, top: 0, shift: 0, tile: width };
+      return { layer, ink, node, crest, dryBuf, cloudYBuf, cloudMaskBuf, speed, url: null, top: 0, shift: 0, tile: width };
     }
     function paintBand(band, cfg, gen, sync = false) {
       const canvas = document.createElement('canvas');
       canvas.width = width; canvas.height = height;
       const ctx = canvas.getContext('2d'), pixels = ctx.createImageData(width, height);
-      const { ink, crest, dryBuf, cloudYBuf, cloudMaskBuf, node } = band;
+      const { layer, ink, crest, dryBuf, cloudYBuf, cloudMaskBuf, node } = band;
       const { washScale, ochre, ridgeBlank, cloudGain } = cfg;
-      const rDrop = 211 - 46 * ochre, gDrop = 209 - 18 * ochre, bDrop = 203 + 22 * ochre;
+      // 远岫空气透视：最远一层微带花青冷雾，近一层渐暖入浅绛墨色
+      const coolShift = (2 - layer) * 8;
+      const rDrop = 211 - 46 * ochre + coolShift, gDrop = 209 - 18 * ochre + coolShift * .35, bDrop = 203 + 22 * ochre - coolShift * .7;
       for (let x = 0; x < width; x++) {
         const c = crest[x], edge = Math.floor(c), dry = dryBuf[x];
+        const slope = crest[(x + 4) % width] - crest[(x - 4 + width) % width];
+        const shadeGain = 1 + THREE.MathUtils.clamp(slope * .035, -.14, .24);
         const cloudY = cloudYBuf[x], cloudMask = cloudMaskBuf[x];
         for (let y = edge; y < height; y++) {
           const depth = THREE.MathUtils.clamp((y - c) / (height * .6 - c), 0, 1);
-          let wash = ink * washScale * (1 - THREE.MathUtils.smoothstep(depth, 0, 1));
-          // 山脊飞白重墨，山腰断续横云（云断）。
-          if (y <= edge + 1) wash = Math.min(.42 * washScale, wash * (1.32 + .28 * dry));
+          // 顺山势斜向水墨晕染，避免垂直纯梯度感
+          const diag = .5 + .5 * Math.sin(x * .065 - y * .135 + 2.8 * dry);
+          const bodyTexture = .88 + .22 * diag * (1 - depth * .6);
+          let wash = ink * washScale * shadeGain * bodyTexture * (1 - THREE.MathUtils.smoothstep(depth, 0, 1));
+          // 山脊飞白重墨（向阳断笔、背阴连笔），山腰断续横云（云断）。
+          if (y <= edge + 1) {
+            const spineDry = THREE.MathUtils.clamp((dry - .15) * 1.25 + (slope > 0 ? .22 : -.08), .35, 1.35);
+            wash = Math.min(.42 * washScale, wash * (1.28 + .32 * dry) * spineDry);
+          }
           if (cloudMask > 0) {
-            const bandMask = Math.exp(-(((y - cloudY) / 13) ** 2)) * Math.min(1, cloudMask);
-            wash *= Math.max(0, 1 - .56 * cloudGain * bandMask);
+            const bandMask = Math.exp(-(((y - cloudY) / 14) ** 2)) * Math.min(1, cloudMask);
+            wash *= Math.max(0, 1 - .62 * cloudGain * bandMask);
           }
           if (ridgeBlank > 0 && depth < .22) {
             const snowCap = 1 - THREE.MathUtils.smoothstep(depth, 0, .22);
@@ -69,9 +80,9 @@
           }
           wash = THREE.MathUtils.clamp(wash, 0, 1);
           const i = (y * width + x) * 4;
-          pixels.data[i] = Math.min(242, 242 - rDrop * wash);
-          pixels.data[i + 1] = Math.min(239, 239 - gDrop * wash);
-          pixels.data[i + 2] = Math.min(230, 230 - bDrop * wash);
+          pixels.data[i] = Math.max(0, Math.min(242, 242 - rDrop * wash));
+          pixels.data[i + 1] = Math.max(0, Math.min(239, 239 - gDrop * wash));
+          pixels.data[i + 2] = Math.max(0, Math.min(230, 230 - bDrop * wash));
           pixels.data[i + 3] = y === edge ? (1 - (c - edge)) * 255 * dry : footAlpha[y];
         }
       }
