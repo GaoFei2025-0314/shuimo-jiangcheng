@@ -405,6 +405,7 @@
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices,3));
     geometry.setIndex(indices); geometry.computeVertexNormals();
+    attachHillFlow(geometry);
     const bank = new THREE.Mesh(geometry,M.hill);
     bank.name = site.userData.name+' · 山肩';
     bank.userData.landscapeSurface = { group: '山林', name: bank.name, material: 'Hills' };

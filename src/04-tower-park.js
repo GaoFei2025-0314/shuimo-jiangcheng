@@ -109,6 +109,7 @@
         }
       }
       const bank=faces(name+' · 台缘草土收坡','Hills',M.hill,bankPoints,indices,false);
+      attachHillFlow(bank.geometry);
       registerPlantingSurface(bank.geometry);
     }
 

@@ -418,7 +418,7 @@
       uniforms: waterU,
       vertexShader: `varying vec3 vW; varying float vD;
         void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: NOISE + plainWash + shoreWash + `
+      fragmentShader: NOISE + (typeof PIGMENT_KM === 'string' ? PIGMENT_KM : '') + (typeof HEIGHT_MIST === 'string' ? HEIGHT_MIST : '') + plainWash + shoreWash + `
         uniform vec3 uFog, uInk, uPaper; uniform float uNear, uFar, uTime, uPlainRadius;
         uniform vec2 uWindDirection, uBoats[6]; uniform vec4 uBoatWake[6];
         uniform vec4 uCutwaterRow, uCutwaterFlow, uQuaySpurs[3];
@@ -581,7 +581,7 @@
           float lake = f.a;
           float wet = max(lake,smoothstep(-.12,.035,shore))*inR;
 
-          float haze = smoothstep(uNear,uFar,vD);
+          float haze = heightMist(vW, vD, uNear, uFar, 0., uRain);
           // The mapped downstream reach runs east into paper, before the mask ends.
           float riverFade = (1.-lake)*smoothstep(${downstreamFade},p.x);
           vec3 ground = mix(uPaper,plainWash(uFog,p),surveyMargin(p));
@@ -640,14 +640,14 @@
             base = mix(base, shoalSand, .45 * shoal);
             vec3 tint = mix(vec3(.63,.66,.56),vec3(.44,.63,.59),drift.b);
             float pigment = (.30+.28*away+.075*fbm(stream*vec2(.013,.043)))*wet*(1.-lake);
-            base = mix(base,tint,pigment);
+            base = kmGlaze(base,tint,pigment*.82);
             // The main channel runs deeper along its thalweg than its shoal margins, sinking the middle of the river.
             float channel = smoothstep(.16,.84,band)*(.64+.36*vnoise(stream*vec2(.006,.03)));
             float thalwegCore = smoothstep(.42,.92,band)*(1.-lake);
-            base = mix(base,vec3(.27,.39,.38),(.45*channel+.11*thalwegCore)*(1.-lake));
+            base = kmGlaze(base,vec3(.30,.43,.42),(.52*channel+.13*thalwegCore)*(1.-lake));
             // 江心流光留白与马远勾水纹：中泓让出断续纸光，水势以细劲成组波线顺流勾出。
-            float shimmer = smoothstep(.38,.86,band)*smoothstep(.47,.79,fbm(current*vec2(.007,.029)));
-            paperLight = max(paperLight,.26*shimmer*(1.-lake));
+            float shimmer = smoothstep(.36,.84,band)*smoothstep(.45,.78,fbm(current*vec2(.007,.029)));
+            paperLight = max(paperLight,.31*shimmer*(1.-lake));
             float maWave = smoothstep(.88,.992,sin(aw*.46+3.2*vnoise(current*vec2(.016,.048))))
                          * smoothstep(.42,.76,vnoise(current*vec2(.038,.09)));
             ink += maWave*.14*away*drift.a*(1.-lake)*(1.-smoothstep(420.,1100.,vD));
@@ -691,11 +691,11 @@
               lakeInk += .12*littoral*shoreRipples*smoothstep(.32,.70,fbm(p*.075))*lakeDetail;
             }
             float lakeWash = lake*wet*(.145+.032*vnoise(p*.009))+.27*littoral*(.75+.5*vnoise(p*.02));
-            base = mix(base,vec3(.43,.57,.57),lakeWash);
-            paperLight = max(paperLight,.24*smoothstep(.24,.66,band)*smoothstep(.45,.77,vnoise(wind*vec2(.011,.016)))*lake);
+            base = kmGlaze(base,vec3(.44,.58,.58),lakeWash*.88);
+            paperLight = max(paperLight,.28*smoothstep(.24,.66,band)*smoothstep(.44,.76,vnoise(wind*vec2(.011,.016)))*lake);
             ink += lakeInk*lake;
           }
-          vec3 col = mix(base,uInk,wet*ink);
+          vec3 col = kmMix(base,uInk,wet*ink);
           col = mix(col,uPaper,wet*paperLight);
           if(lake<.05 && vD<420. && uCam.y<175.){
             float weight = wet*(1.-smoothstep(240.,420.,vD))*(1.-.38*smoothstep(30.,85.,uCam.y))*(1.-smoothstep(90.,175.,uCam.y));
@@ -1082,8 +1082,23 @@
         groundTriangle(hillGround, p, q, r);
       }
     }
+    const hillFlow = new Float32Array(cols * rows * 3);
+    const stepX = f.dx / SUB, stepZ = f.dz / SUB;
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const yAt = (ii, jj) => pos[(Math.min(rows - 1, Math.max(0, jj)) * cols + Math.min(cols - 1, Math.max(0, ii))) * 3 + 1];
+      const yC = yAt(i, j), yL = yAt(i - 1, j), yR = yAt(i + 1, j), yD = yAt(i, j - 1), yU = yAt(i, j + 1);
+      const hx = (yR - yL) / (2 * stepX), hz = (yU - yD) / (2 * stepZ);
+      const fx = -hx, fz = -hz, fl = Math.hypot(fx, fz);
+      const lap = (yL + yR + yD + yU) * .25 - yC;
+      const k = (j * cols + i) * 3;
+      hillFlow[k] = fl > 1e-4 ? fx / fl : 0;
+      hillFlow[k + 1] = fl > 1e-4 ? fz / fl : 1;
+      hillFlow[k + 2] = THREE.MathUtils.clamp(-lap / .32, 0, 1);
+    }
     const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    g.setAttribute('hillFlow', new THREE.BufferAttribute(hillFlow, 3));
+    g.setIndex(idx); g.computeVertexNormals();
     const mesh = new THREE.Mesh(g, M.hill); mesh.position.set(pk.x, 0, pk.z);
     mesh.name = t.name || '城郊低岭';
     mesh.userData.landscapeSurface = { group: '山林', name: mesh.name, material: 'Hills' };
@@ -1138,6 +1153,7 @@
       const geo = new THREE.BufferGeometry();
       geo.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
       geo.setIndex(indices); geo.computeVertexNormals();
+      if (typeof attachHillFlow === 'function') attachHillFlow(geo);
       const mesh = new THREE.Mesh(geo, M.hill);
       mesh.name = '蛇山武昌矶山肩';
       mesh.userData.landscapeSurface = { group: '山林', name: mesh.name, material: 'Hills' };
