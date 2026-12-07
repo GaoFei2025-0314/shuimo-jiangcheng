@@ -87,7 +87,8 @@ test('river strokes drift gently while planting sways at a fixed city camera', a
       target.dispose();
     }
   });
-  expect(changed.riverGlance).toBeLessThan(150);
+  expect(changed.riverGlance).toBeGreaterThan(80);
+  expect(changed.riverDrift).toBeGreaterThan(changed.riverGlance);
   expect(changed.riverDrift).toBeGreaterThan(300);
   expect(changed.planting).toBeGreaterThan(60);
 });
