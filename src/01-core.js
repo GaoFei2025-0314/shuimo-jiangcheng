@@ -378,6 +378,9 @@
       #ifdef ARCHITECTURE_SHADOW
         uniform float uArchShadow;
       #endif
+      #ifdef LANDMARK_BOUNCE
+        uniform float uArchReflect;
+      #endif
       #ifdef ARCHITECTURE_WASH
         varying vec2 vFocusOffset;
         varying vec2 vHouse;
@@ -466,6 +469,15 @@
       float d = dot(n, normalize(uLight)) * .5 + .5;
       // 山体受天光漫射，背阴陡坡不压成死黑块面。
       d = mix(d, .58 + .30 * clamp(n.y, 0., 1.), .46 * uCun);
+      #if defined(ARCHITECTURE_AO) && defined(LANDMARK_BOUNCE)
+        // 近中景建筑受天空漫射与台基/重檐地面反光补亮，远景总览保持焦墨画眼对比。
+        float closeBounce = 1. - smoothstep(135., 240., vD);
+        float skyFill = .5 + .5 * n.y;
+        float groundBounce = smoothstep(-.15, .85, -n.y);
+        float wallBounce = (1. - abs(n.y)) * (.5 + .5 * dot(n, normalize(vec3(-uLight.x, .35, -uLight.z))));
+        float indirect = mix(.36, .62, skyFill) * .52 + groundBounce * .34 + wallBounce * .24;
+        d = mix(d, max(d, indirect * (.72 + .28 * vSky)), closeBounce);
+      #endif
       float blot = fbm(vW.xz * .32 + vW.y * .45) * .28 + fbm(vW.xy * 1.8 + vW.z) * .1;
       float hatch = sin((vW.x + vW.z) * 2.6 + vW.y * 3.5 + fbm(vW.xz * .7) * 7.0) * .5 + .5;
       float t = d + (blot - .17) - smoothstep(.72, 1., hatch) * .1 * (1. - d);
@@ -474,7 +486,11 @@
       float lv = smoothstep(.24, .24 + soft, t) + smoothstep(.42, .42 + soft, t)
                + smoothstep(.60, .60 + soft, t) + smoothstep(.78, .78 + soft, t);
       float tone = mix(.16, .93, lv / 4.0);
-      tone -= (1. - smoothstep(0., 9., vW.y)) * .09;
+      #if defined(ARCHITECTURE_AO) && defined(LANDMARK_BOUNCE)
+        tone -= (1. - smoothstep(0., 9., vW.y)) * mix(.09, .035, closeBounce);
+      #else
+        tone -= (1. - smoothstep(0., 9., vW.y)) * .09;
+      #endif
       tone = clamp(mix(clamp(tone, 0., 1.), 1., uTone), 0., 1.);
       tone = mix(1., tone, .18 + .82 * near);
 
@@ -659,7 +675,11 @@
       #endif
       if(uCun > .5) col = mix(uFog * .948, col, smoothstep(.74, 4.3, vW.y));
       #ifdef ARCHITECTURE_AO
-        col *= mix(.62, 1., vSky);
+        #ifdef LANDMARK_BOUNCE
+          col *= mix(mix(.62, .72, closeBounce), 1., vSky);
+        #else
+          col *= mix(.62, 1., vSky);
+        #endif
         #ifdef BRIDGE_PAINT
           // Near the observer the bridge picks up the broken colour of the surrounding print.
           float bridgeNear = 1.-smoothstep(24.,68.,vD);
@@ -675,7 +695,33 @@
         #ifdef ARCHITECTURE_SHADOW
           float sheltered = 1. - smoothstep(.40, .83, vSky);
           float underside = smoothstep(.10, .85, -n.y);
-          col = mix(col, uInk, clamp(uArchShadow * 1.16 * sheltered * (.70 + .30 * underside), 0., .92));
+          #ifdef LANDMARK_BOUNCE
+            col = mix(col, uInk, clamp(uArchShadow * mix(1.16, .72, closeBounce) * sheltered * (.70 + .30 * underside), 0., mix(.92, .62, closeBounce)));
+          #else
+            col = mix(col, uInk, clamp(uArchShadow * 1.16 * sheltered * (.70 + .30 * underside), 0., .92));
+          #endif
+        #endif
+        #ifdef LANDMARK_BOUNCE
+          if (closeBounce > .001) {
+            vec3 viewDir = normalize(uCam - vW);
+            vec3 lightDir = normalize(uLight);
+            float ndv = abs(dot(n, viewDir));
+            float fresnel = pow(1. - ndv, 2.2);
+            float shadeMask = 1. - smoothstep(.38, .82, dot(n, lightDir) * .5 + .5);
+            float eaveUp = smoothstep(-.10, .85, -n.y);
+            // 1. 台基与重檐暖色漫反射回光（浅石与金瓦向上反光）
+            vec3 warmBounce = vec3(.78, .71, .58);
+            float bounceAmt = (eaveUp * .26 + shadeMask * (1. - abs(n.y)) * .19) * (1. - .35 * uRain) * closeBounce;
+            col = mix(col, max(col, col * .58 + warmBounce * .42), bounceAmt);
+            // 2. 天光与江雾菲涅尔掠射反射（拉开暗部转折与体面）
+            vec3 skyReflect = mix(uFog, vec3(.86, .84, .76), .35);
+            float rimRefl = fresnel * (.12 + .15 * smoothstep(.20, .85, vSky)) * (1. - .25 * uRain) * closeBounce;
+            col = mix(col, skyReflect, rimRefl);
+            // 3. 琉璃瓦、彩漆与铜饰柔和镜面高光
+            vec3 halfVec = normalize(lightDir + viewDir);
+            float spec = pow(max(0., dot(n, halfVec)), 18.) * smoothstep(.22, .80, vSky) * (1. - max(uSnow, uRain) * .6);
+            col = mix(col, vec3(.93, .87, .74), spec * uArchReflect * closeBounce);
+          }
         #endif
         #ifndef CITY_DETAIL
           if (uCun < .5) {

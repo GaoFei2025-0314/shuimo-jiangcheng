@@ -57,21 +57,30 @@
     finish.defines = { ...base.defines, BRIDGE_PAINT: 1 };
     bridgeFinishes[key] = finish;
   }
-  const towerFinishes = Object.fromEntries(Object.entries({
-    vermilion: ['#7c4c3e', '#c6886a'],
-    timber: ['#5c473c', '#b48063'],
-    glaze: ['#4c685e', '#99ab97'],
-    shadow: ['#524d42', '#827a66'],
-    roofGold: architectureTints.roofGold
-  }).map(([key, tint]) => {
-    const material = inkMat(.04, true, tint);
-    material.defines = { ARCHITECTURE_AO: 1 };
-    if (shelteredInk[key]) {
-      material.defines.ARCHITECTURE_SHADOW = 1;
-      material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' ? .55 : .45) };
-    }
-    return [key, material];
-  }));
+  const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_stupa', 'park_cranes']);
+  const bounceLandmarks = new Set([...sheshanCompound, 'qc', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
+  const landmarkReflect = {
+    roofGold: .32, bronze: .36, glaze: .28,
+    vermilion: .20, timber: .13, shadow: .06, ink: .08
+  };
+  const liftedTints = {
+    vermilion: ['#704539', '#bc8266'],
+    timber: ['#574338', '#ad7b60'],
+    glaze: ['#476257', '#94a792'],
+    shadow: ['#4a463d', '#7b7461']
+  };
+  const landmarkFinishes = Object.fromEntries(
+    ['vermilion', 'timber', 'glaze', 'shadow', 'ink', 'roofGold', 'bronze'].map(key => {
+      const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
+      material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
+      material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .08 };
+      if (shelteredInk[key]) {
+        material.defines.ARCHITECTURE_SHADOW = 1;
+        material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' ? .68 : .60) };
+      }
+      return [key, material];
+    })
+  );
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
   function decodeWords(data, Type) {
@@ -133,7 +142,11 @@
       }
       const indexed = new THREE.BufferGeometry();
       indexed.setAttribute('position', new THREE.BufferAttribute(coordinates, 3));
-      const sky = name === 'tower' ? Uint8Array.from(light, v => Math.min(255, Math.round(72 + v * 0.72))) : light;
+      const sky = sheshanCompound.has(name)
+        ? Uint8Array.from(light, v => Math.min(255, Math.round(64 + v * 0.75)))
+        : bounceLandmarks.has(name)
+          ? Uint8Array.from(light, v => Math.min(255, Math.round(42 + v * 0.84)))
+          : light;
       indexed.setAttribute('skyVisibility', new THREE.BufferAttribute(sky, 1, true));
       indexed.setIndex(new THREE.BufferAttribute(triangles, 1));
       let geometry;
@@ -163,7 +176,7 @@
       let material = architectureMaterials[key];
       if (kind === 'apartment' && key === 'cityShade') material = apartmentWindow;
       if ((name === 'bridge' || name === 'yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
-      if (name === 'tower' && towerFinishes[key]) material = towerFinishes[key];
+      if (bounceLandmarks.has(name) && landmarkFinishes[key]) material = landmarkFinishes[key];
       return { geometry, material, key, level, transforms };
     });
   }

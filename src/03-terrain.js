@@ -557,7 +557,7 @@
           // Filter along the projected elevation so narrow rails soften into the same wash.
           // A low-frequency lateral drift leaves the reflected tower body continuous.
           vec2 band=waterAt*vec2(.047,.082);
-          float drift=uTime*.016;
+          float drift=uTime*.38;
           float wash=vnoise(band+vec2(drift*.16,0.));
           float ripple=sin(waterAt.y*.61+waterAt.x*.14+drift+2.1*wash);
           uv+=vec2(ripple*(.10+.24*uv.y),.09*ripple)/bounds.xy;
@@ -595,7 +595,7 @@
           vec3 base = uPaper;
           float ink = 0.;
           float paperLight = 0.;
-          float ambientDriftTime = uTime / 6.;
+          float ambientDriftTime = uTime * .48;
           if(lake<.999){
             vec4 drift = texture2D(uDrift,clamp(uv,.0015,.9985));
             float station = dot(drift.rg,word)*6500.;
@@ -611,7 +611,7 @@
             float crests = 0., dryInk = 0.;
             if(fineDetail>0.){
               // 低机位放大近岸细笔，放慢细纹漂移，宽笔水势仍沿原流速推进。
-              float fineDriftTime = ambientDriftTime / 7.;
+              float fineDriftTime = ambientDriftTime * .55;
               float fineStation = station-fineDriftTime*13.;
               vec2 ripples = vec2(aw+.16*fineStation, fineStation-.24*aw)*vec2(.073,.061);
               crests = brokenCrest(ripples)*(.46+.54*group)*fineDetail;
@@ -687,7 +687,7 @@
               vec2 ripples = vec2(wind.x+.11*wind.y,wind.y-.08*wind.x)*vec2(.097,.14);
               lakeInk += brokenCrest(ripples)*(.30+.70*wash)*.23*lakeDetail*smoothstep(.018,.21,band);
               float warp = 4.4*vnoise(wind*vec2(.008,.029));
-              float shoreRipples = smoothstep(.86,.99,sin(p.y*2.2+warp+ambientDriftTime*.25));
+              float shoreRipples = smoothstep(.86,.99,sin(p.y*2.2+warp+ambientDriftTime*.85));
               lakeInk += .12*littoral*shoreRipples*smoothstep(.32,.70,fbm(p*.075))*lakeDetail;
             }
             float lakeWash = lake*wet*(.145+.032*vnoise(p*.009))+.27*littoral*(.75+.5*vnoise(p*.02));
