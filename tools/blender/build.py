@@ -32,14 +32,25 @@ for module in (mesh, landmarks, neighborhood, tower_park, trees, architecture_co
 
 # Blender is Z-up; the web map is Y-up. Points map (x, y, z) -> (x, z, -y).
 Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
-# 64-sample Fibonacci-lattice cosine-weighted hemisphere directions around +Y.
+# 64-sample Fibonacci sky-dome rays spanning low lateral gallery elevations (y in [0.12, 0.97]).
 _GOLDEN = pi * (3.0 - sqrt(5.0))
-HEMI_RAYS = [
-    Vector((sqrt(max(0.0, 1.0 - (i + 0.5) / 64.0)) * cos(_GOLDEN * i),
-            sqrt((i + 0.5) / 64.0),
-            sqrt(max(0.0, 1.0 - (i + 0.5) / 64.0)) * sin(_GOLDEN * i))).normalized()
-    for i in range(64)
-]
+def _dome_ray(i):
+    y = 0.12 + 0.85 * ((i + 0.5) / 64.0)
+    r = sqrt(max(0.0, 1.0 - y * y))
+    return Vector((r * cos(_GOLDEN * i), y, r * sin(_GOLDEN * i))).normalized()
+
+
+HEMI_RAYS = [_dome_ray(i) for i in range(64)]
+
+
+def decode_oct_normal(u, v):
+    x, y = u / 127.0, v / 127.0
+    z = 1.0 - abs(x) - abs(y)
+    if z < 0.0:
+        ox, oy = x, y
+        x = (1.0 - abs(oy)) * (1.0 if ox >= 0.0 else -1.0)
+        y = (1.0 - abs(ox)) * (1.0 if oy >= 0.0 else -1.0)
+    return Vector((x, y, z)).normalized()
 
 
 def _encode_block_meshes(sources, target_step=1.0 / 256.0):
@@ -220,8 +231,14 @@ def encode_scene(scene):
 
     tree = BVHTree.FromPolygons(world_points, bvh_tris, all_triangles=True)
 
-    def exposure(v):
-        return sum(tree.ray_cast(v + d * 0.045, d, 27)[0] is None for d in HEMI_RAYS) / len(HEMI_RAYS)
+    def exposure(v, normal=None):
+        if normal is None:
+            return sum(tree.ray_cast(v + d * 0.045, d, 27)[0] is None for d in HEMI_RAYS) / len(HEMI_RAYS)
+        rays = [d for d in HEMI_RAYS if d.dot(normal) > 0.05]
+        if not rays:
+            return 0.0
+        origin = v + normal * 0.04
+        return sum(tree.ray_cast(origin + d * 0.035, d, 27)[0] is None for d in rays) / len(rays)
 
     def quantize_ao(exp_val):
         return min(255, round(32 * exp_val) * 8)
@@ -230,14 +247,27 @@ def encode_scene(scene):
     for (material_key, lod, matrices, frame, verts, indices, oct_normals, reorder), pts in zip(encoded_blocks, block_points):
         if len(pts) > 65535:
             raise ValueError(f"{material_key} exceeds 16-bit index budget ({len(pts)} vertices)")
+        normals = ([decode_oct_normal(oct_normals[i * 2], oct_normals[i * 2 + 1]) for i in range(len(pts))]
+                   if oct_normals is not None else None)
         if matrices is None:
-            light = [quantize_ao(exposure(p)) for p in pts]
+            light = [quantize_ao(exposure(p, normals[i] if normals is not None else None))
+                     for i, p in enumerate(pts)]
             transforms = None
         else:
             # Sample up to 16 evenly spaced copies when estimating average sky visibility.
             step = max(1, len(matrices) // 16)
             samples = matrices[::step][:16]
-            light = [quantize_ao(sum(exposure(m @ p) for m in samples) / len(samples)) for p in pts]
+            sample_norm_mats = [m.to_3x3().inverted_safe().transposed() for m in samples]
+            if normals is not None:
+                light = [
+                    quantize_ao(sum(
+                        exposure(m @ p, (nm @ normals[i]).normalized())
+                        for m, nm in zip(samples, sample_norm_mats)
+                    ) / len(samples))
+                    for i, p in enumerate(pts)
+                ]
+            else:
+                light = [quantize_ao(sum(exposure(m @ p) for m in samples) / len(samples)) for p in pts]
             transforms = [m[r][c] for m in matrices for c in range(4) for r in range(3)]
 
         if reorder:

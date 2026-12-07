@@ -478,7 +478,8 @@ def ornaments():
 
     def make_column(name, radius, height):
         col = Part(name, 'vermilion', smooth_angle=60)
-        col.lathe(((radius, 0.0), (radius, height)), sides=10, cap_bottom=False, cap_top=False)
+        col.lathe(((radius, 0.0), (radius, height * 0.48), (radius, height)),
+                  sides=10, cap_bottom=False, cap_top=False)
         return col
 
     col_ground = make_column('Ground gallery - turned vermilion columns', .19, 3.95 - .46)
