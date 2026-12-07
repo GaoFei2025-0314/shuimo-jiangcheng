@@ -146,13 +146,30 @@ test('exported bridges and west garden models retain valid triangles on the web 
   const models = await compileFunction([
     read('architecture-codec.js'), read('architecture.gen.js'), 'return unpackArchitecture(PACKED_ARCHITECTURE);'
   ].join('\n'))();
-  assert.ok(models.yingwuzhou.suspensionOrange[3], 'round main cables retain their authored shading');
+  assert.ok(models.yingwuzhou.find(part => part.material === 'suspensionOrange').smooth, 'round main cables retain their authored shading');
+  for (const landmark of ['tower', 'bridge']) {
+    const parts = models[landmark];
+    assert.ok(parts.every(part => part.frame), landmark + ' exports local quantization frames');
+    assert.ok(parts.some(part => part.normals), landmark + ' exports authored normals');
+  }
   const materialCounts = { bridge: 5, yingwuzhou: 5, park_paifang: 8, park_stupa: 3, park_cranes: 5, park_pavilion: 6 };
   for (const [name, minimum] of Object.entries(materialCounts)) {
-    const batches = Object.entries(models[name]);
-    assert.ok(batches.length >= minimum, name);
-    for (const [material, [points, index, visibility, smooth]] of batches) {
+    const batches = models[name];
+    assert.ok(new Set(batches.map(part => part.material)).size >= minimum, name);
+    for (const { material, vertices: points, indices: index, light: visibility, smooth, transforms, level, frame, normals } of batches) {
       const count = points.length / 3, seen = new Set();
+      assert.ok([undefined, 'near', 'far'].includes(level));
+      if (transforms) {
+        assert.ok(transforms.length >= 12 && transforms.length % 12 === 0);
+        assert.ok(transforms.every(Number.isFinite), name + '/' + material + ' transforms');
+      }
+      if (frame) {
+        assert.equal(frame.length, 4);
+        assert.ok(frame.every(Number.isFinite) && frame[3] > 0, name + '/' + material + ' frame');
+      }
+      if (normals) {
+        assert.equal(normals.length, count * 2, name + '/' + material + ' normals');
+      }
       assert.equal(visibility.length, count);
       assert.equal(index.length % 3, 0);
       if (smooth) {

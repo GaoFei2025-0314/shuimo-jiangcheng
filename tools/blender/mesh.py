@@ -2,11 +2,12 @@
 import subprocess
 import sys
 import tempfile
-from math import cos, floor, sin, tau
+from math import cos, floor, radians, sin, tau
 from pathlib import Path
 
+import bmesh
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
@@ -218,12 +219,44 @@ def material(key):
     return mat
 
 
+def compute_weighted_loop_normals(mesh, smooth_angle_deg):
+    """Return face-area-weighted split loop normals for dihedral angles <= smooth_angle_deg."""
+    mesh.update()
+    cos_limit = cos(radians(smooth_angle_deg))
+    vert_polys = [[] for _ in mesh.vertices]
+    poly_data = []
+    for poly in mesh.polygons:
+        n = poly.normal.copy()
+        a = max(poly.area, 1e-8)
+        poly_data.append((n, a))
+        for vi in poly.vertices:
+            vert_polys[vi].append((n, a))
+
+    normals = [None] * len(mesh.loops)
+    for poly, (n0, _) in zip(mesh.polygons, poly_data):
+        for li in poly.loop_indices:
+            vi = mesh.loops[li].vertex_index
+            acc = Vector((0.0, 0.0, 0.0))
+            for n1, area1 in vert_polys[vi]:
+                if n0.dot(n1) >= cos_limit:
+                    acc += n1 * area1
+            if acc.length_squared > 1e-12:
+                acc.normalize()
+            else:
+                acc = n0.copy()
+            normals[li] = tuple(acc)
+    return normals
+
+
 class Part:
     """Accumulate geometry for one named, independently editable architectural component."""
 
-    def __init__(self, name, key):
+    def __init__(self, name, key, smooth_angle=None, bevel=None, local_frame=False):
         self.name = name
         self.key = key
+        self.smooth_angle = smooth_angle
+        self.bevel = bevel
+        self.local_frame = local_frame
         self.vertices = []
         self.faces = []
 
@@ -254,6 +287,45 @@ class Part:
         self.prism([(x + radius * cos(i * tau / sides), y + radius * sin(i * tau / sides))
                     for i in range(sides)], z0, z1)
 
+    def lathe(self, profile, center=(0.0, 0.0, 0.0), sides=16, cap_bottom=True, cap_top=True):
+        """Revolve an ascending sequence of (radius, z) rings about a vertical axis."""
+        cx, cy, cz = center
+        verts = []
+        faces = []
+        rings = []
+        for idx, (radius, z) in enumerate(profile):
+            if radius <= 1e-5:
+                v_idx = len(verts)
+                verts.append((cx, cy, cz + z))
+                rings.append((True, v_idx))
+            else:
+                start = len(verts)
+                for k in range(sides):
+                    angle = k * tau / sides
+                    verts.append((cx + radius * cos(angle), cy + radius * sin(angle), cz + z))
+                rings.append((False, start))
+        if cap_bottom and not rings[0][0]:
+            start = rings[0][1]
+            faces.append(tuple(reversed(range(start, start + sides))))
+        for idx in range(len(rings) - 1):
+            pole0, a0 = rings[idx]
+            pole1, b0 = rings[idx + 1]
+            if pole0 and pole1:
+                continue
+            if pole0:
+                faces.extend((a0, b0 + k, b0 + (k + 1) % sides) for k in range(sides))
+            elif pole1:
+                faces.extend((a0 + k, a0 + (k + 1) % sides, b0) for k in range(sides))
+            else:
+                for k in range(sides):
+                    nk = (k + 1) % sides
+                    faces.append((a0 + k, a0 + nk, b0 + nk, b0 + k))
+        if cap_top and not rings[-1][0]:
+            start = rings[-1][1]
+            faces.append(tuple(range(start, start + sides)))
+        if faces:
+            self.solid(verts, faces)
+
     def beam(self, start, end, width, depth=None):
         a, b = Vector(start), Vector(end)
         axis = (b - a).normalized()
@@ -269,19 +341,72 @@ class Part:
         self.solid(points, [(3, 2, 1, 0), (4, 5, 6, 7),
                             (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)])
 
-    def finish(self):
-        if not self.faces:
-            return None
+    def _mesh(self):
         mesh = bpy.data.meshes.new(self.name)
         mesh.from_pydata(self.vertices, [], self.faces)
         mesh.materials.append(material(self.key))
         mesh.update()
+        if self.bevel is not None and len(mesh.edges) > 0:
+            width, segments = self.bevel
+            bm = bmesh.new()
+            try:
+                bm.from_mesh(mesh)
+                sharp = [e for e in bm.edges
+                         if e.is_manifold and e.calc_face_angle(0.0) > radians(25)
+                         and e.calc_length() > width * 3.5]
+                if sharp:
+                    bmesh.ops.bevel(bm, geom=sharp, offset=width, offset_type='OFFSET',
+                                    segments=segments, profile=0.5, affect='EDGES',
+                                    clamp_overlap=True)
+                    bm.normal_update()
+                    bm.to_mesh(mesh)
+                    mesh.update()
+            finally:
+                bm.free()
+        if self.smooth_angle is not None and len(mesh.polygons) > 0:
+            loop_normals = compute_weighted_loop_normals(mesh, self.smooth_angle)
+            mesh.polygons.foreach_set("use_smooth", [True] * len(mesh.polygons))
+            mesh.normals_split_custom_set(loop_normals)
+            mesh.update()
         if self.key in ("cityRoof", "cityWall", "cityBrick", "cityShade"):
             neighborhood_uv(mesh, self.key)
-        obj = bpy.data.objects.new(self.name, mesh)
+        return mesh
+
+    def _object(self, name, mesh_data, lod):
+        obj = bpy.data.objects.new(name, mesh_data)
         bpy.context.collection.objects.link(obj)
         obj["ink_material"] = self.key
+        if lod:
+            # "near" parts are drawn only close to the camera, "far" parts only from a distance.
+            obj["ink_lod"] = lod
+        if self.smooth_angle is not None:
+            obj["ink_smooth_angle"] = self.smooth_angle
+        if self.local_frame:
+            obj["ink_local_frame"] = self.local_frame
         return obj
+
+    def finish(self, lod=None):
+        if not self.faces:
+            return None
+        return self._object(self.name, self._mesh(), lod)
+
+    def instance(self, matrices, lod=None):
+        """Place this prototype as linked duplicates; the web map draws them as one instanced mesh."""
+        if not self.faces or not matrices:
+            return []
+        mesh_data = self._mesh()
+        objects = []
+        for i, matrix in enumerate(matrices):
+            obj = self._object(f"{self.name} {i + 1:03d}", mesh_data, lod)
+            obj.matrix_world = matrix
+            objects.append(obj)
+        return objects
+
+
+def placement(location, angle=0.0, scale=(1, 1, 1)):
+    """Blender matrix: scale about the origin, turn about Z, then move to location."""
+    return (Matrix.Translation(location) @ Matrix.Rotation(angle, 4, "Z")
+            @ Matrix.Diagonal((*scale, 1)))
 
 
 def save_project(scene, filepath):

@@ -6,7 +6,15 @@ import runpy
 import bmesh
 import bpy
 
-from mesh import Part
+from mesh import Part, placement
+
+
+# Repeated ornaments, balusters, columns and brackets are modelled once and instanced.
+REPEATS = {}
+
+
+def repeat(kind, location, angle=0.0, scale=(1, 1, 1)):
+    REPEATS.setdefault(kind, []).append(placement(location, angle, scale))
 
 
 def turn(x, y, side):
@@ -35,7 +43,7 @@ def edges(points):
 
 
 def terrace():
-    plinth = Part('Terrace - stone courses and stair flights', 'stone')
+    plinth = Part('Terrace - stone courses and stair flights', 'stone', smooth_angle=60, bevel=(0.03, 1))
     coping = Part('Terrace - pale coping and pierced balustrade', 'plaster')
     for r, z0, z1 in ((11.9, -7, .15), (12.2, .15, .45), (11.6, .45, 1.55),
                       (11.8, 1.55, 1.85), (11.35, 1.85, 2.28)):
@@ -55,17 +63,15 @@ def terrace():
                             (*turn(x, -11.4, side), 2.86), .32, .26)
                 for y, z in ((-15.34, .27), (-13.40, 1.45), (-11.46, 2.43)):
                     px, py = turn(x, y, side)
-                    coping.box((px, py, z + .25), (.38, .39, .60))
-                    coping.box((px, py, z + .58), (.48, .49, .13))
-                    coping.cylinder(px, py, z + .65, z + .79, .143, 8)
+                    repeat('stair_newel', (px, py, z), side * tau / 4)
+                    repeat('post_finial', (px, py, z + .645), side * tau / 4, (.84, .84, .84))
         for lo, hi in intervals:
             bays = max(2, round((hi - lo) / 2.65))
             for i in range(bays + 1):
                 u = lo + (hi - lo) * i / bays
                 x, y = turn(u, -11.18, side)
-                coping.box((x, y, 3.03), (.32, .32, 1.10))
-                coping.box((x, y, 3.60), (.43, .43, .15))
-                coping.cylinder(x, y, 3.68, 3.85, .17, 8)
+                repeat('terrace_post', (x, y, 2.48), side * tau / 4)
+                repeat('post_finial', (x, y, 3.675), side * tau / 4)
                 if i == bays:
                     continue
                 v = lo + (hi - lo) * (i + 1) / bays
@@ -128,7 +134,6 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
     tiles = Part(f'{level} - gold glazed roof and field tiles', 'roofGold')
     ridges = Part(f'{level} - rolled hips and sweeping eaves', 'bronze')
     soffit = Part(f'{level} - underside and eave fascia', 'timber')
-    fish = Part(f'{level} - fish-tail ridge ornaments', 'roofGold')
     # Sample straight eave runs more closely across the wide gallery than in a valley.
     # On the storeys, each projecting gallery carries its own roof: its straight front
     # eave stands above the diagonal wings and drops back to them at the valleys.
@@ -181,20 +186,14 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
             path = [point(station, v) for v in rows]
             raised_tile(ridges, path, .12, .15)
             # A short rolled lip, then a glazed fish-tail ornament and two gilt nails up the hip.
-            px, py, pz = path[0]
             length = hypot(x, y)
             dx, dy = x / length, y / length
-            slices = ((-.20, .02, .16), (.04, .17, .15), (.16, .30, .07))
-            verts = [(px + dx*d + cos(k*tau/6)*r, py + dy*d + sin(k*tau/6)*r, pz+h)
-                     for d, h, r in slices for k in range(6)]
-            quads = [(j*6+k, j*6+(k+1)%6, (j+1)*6+(k+1)%6, (j+1)*6+k)
-                     for j in range(len(slices)-1) for k in range(6)]
-            ridges.solid(verts, quads + [tuple(range(len(verts)-6, len(verts)))])
+            repeat('lip', path[0], atan2(dy, dx))
             seat = tuple(p + .22*(q-p) for p, q in zip(path[0], path[1]))
-            fin(fish, (seat[0], seat[1], seat[2] + .08), (dx, dy), FISH, size, .10)
+            repeat('fish', (seat[0], seat[1], seat[2] + .08), atan2(dy, dx), (size, .10, size))
             for f in (.42, .62):
                 stud = tuple(p + f*(q-p) for p, q in zip(path[0], path[1]))
-                ridges.box((stud[0], stud[1], stud[2] + .16), (.11, .11, .11))
+                repeat('stud', (stud[0], stud[1], stud[2] + .16))
         elif field:
             path = [point(station, v) for v in rows[:-1]]
             # Stop the tile before the neck, following the final planar mesh edge.
@@ -203,7 +202,7 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
             raised_tile(tiles, path, .055, .055)
             # A pointed drip tile hangs below the eave at the foot of each rib.
             ex, ey, ez = path[0]
-            tiles.box((ex, ey, ez - .17), (.13, .13, .13), atan2(y, x) + tau/8)
+            repeat('drip', (ex, ey, ez - .17), atan2(y, x) + tau/8)
     if bay_rise:
         # The gallery roof's own main ridge runs along the facade, closed by two ornaments.
         for side in range(4):
@@ -213,16 +212,16 @@ def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 
             path = [(px, py, pz + .10) for px, py, pz in path]
             raised_tile(ridges, path, .16, .30)
             for end, other in ((path[0], path[1]), (path[-1], path[-2])):
-                fin(fish, (end[0], end[1], end[2] + .18), (end[0]-other[0], end[1]-other[1]),
-                    FISH, size * 1.25, .12)
-    for part in (tiles, ridges, soffit, fish):
+                repeat('fish', (end[0], end[1], end[2] + .18), atan2(end[1]-other[1], end[0]-other[0]),
+                       (size * 1.25, .12, size * 1.25))
+    for part in (tiles, ridges, soffit):
         part.finish()
 
 
 def drum(base, top, radius):
     """Short square drum between the fifth roof and the crown."""
-    wall = Part('Crown - vermilion drum', 'vermilion')
-    band = Part('Crown - blue-green drum frieze', 'glaze')
+    wall = Part('Crown - vermilion drum', 'vermilion', smooth_angle=60, bevel=(0.025, 1))
+    band = Part('Crown - blue-green drum frieze', 'glaze', smooth_angle=60, bevel=(0.02, 1))
     wall.prism(clipped_square(radius, radius*.18), base - .3, top - .28)
     band.prism(clipped_square(radius*1.04, radius*.19), top - .30, top)
     wall.finish()
@@ -231,10 +230,10 @@ def drum(base, top, radius):
 
 def gallery(level, radius, floor, clear):
     deck = Part(f'{level} - balcony deck and sills', 'timber')
-    columns = Part(f'{level} - vermilion columns and fretwork', 'vermilion')
+    columns = Part(f'{level} - vermilion columns and rails', 'vermilion')
+    rail_fret = Part(f'{level} - diamond balcony fretwork', 'vermilion')
     painted = Part(f'{level} - blue-green tie beams', 'glaze')
     interior = Part(f'{level} - recessed screens', 'shadow')
-    brackets = Part(f'{level} - interlocking bracket sets', 'timber')
     panels = Part(f'{level} - ochre window transoms', 'plaster')
     deck.prism(perimeter(radius * 1.055), floor, floor + .29)
     interior.prism(clipped_square(radius * .64, radius * .16), floor + .28, floor + clear)
@@ -262,14 +261,10 @@ def gallery(level, radius, floor, clear):
                      (radius*.73, -radius*.73)]
         for x, y in positions:
             cx, cy = turn(x, y, side)
-            r = .19 if level == 1 else .155
-            columns.cylinder(cx, cy, floor+.28, top-.18, r, 10)
-            deck.cylinder(cx, cy, floor+.28, floor+.48, r*1.35, 10)
-            box(brackets, x, y, top-.44, .52, .50, .24)
+            repeat('col_ground' if level == 1 else 'col_upper', (cx, cy, floor + .28))
+            repeat('col_base', (cx, cy, floor + .28), 0.0, (1.22, 1.22, 1.0) if level == 1 else (1.0, 1.0, 1.0))
             box(painted, x, y, top-.26, .74, .42, .17)
-            brackets.beam(at(x, y, top-.64), at(x, y-.63, top+.08), .21, .23)
-            for sign in (-1, 1):
-                brackets.beam(at(x, y, top-.43), at(x+sign*.43, y, top-.08), .16, .19)
+            repeat('bracket', at(x, y, top), side*tau/4)
 
         if level == 1:
             continue
@@ -284,10 +279,11 @@ def gallery(level, radius, floor, clear):
                 a, b = j/bays, (j+1)/bays
                 columns.beam(rail(a, .29), rail(a, 1.04), .13)
                 if y0 == y1 or x0 == x1:
-                    columns.beam(rail(a, .47), rail((a+b)/2, .89), .072)
-                    columns.beam(rail((a+b)/2, .89), rail(b, .47), .072)
-    for part in (deck, columns, painted, interior, brackets, panels):
+                    rail_fret.beam(rail(a, .47), rail((a+b)/2, .89), .072)
+                    rail_fret.beam(rail((a+b)/2, .89), rail(b, .47), .072)
+    for part in (deck, columns, painted, interior, panels):
         part.finish()
+    rail_fret.finish('near')
 
 
 # The inscriptions read right to left. Outlines come from tools/fonts/glyphs.py
@@ -416,14 +412,14 @@ def couplets(side, radius, parts):
 
 
 def plaques(radii):
-    top = (Part('Fifth gallery - black lacquer name boards', 'plaqueInk'),
-           Part('Fifth gallery - gilded inscriptions and fillets', 'plaqueGold'),
-           Part('Fifth gallery - plaque bearers', 'timber'))
-    seal = Part('Fifth gallery - red seals', 'vermilion')
-    carving = Part('Fifth gallery - carved hanging brackets', 'vermilion')
-    ground = (Part('Ground gallery - black lacquer boards and couplets', 'plaqueInk'),
-              Part('Ground gallery - gilded inscriptions and couplet letters', 'plaqueGold'))
-    hooks = Part('Ground gallery - plaque hooks', 'timber')
+    top = (Part('Fifth gallery - black lacquer name boards', 'plaqueInk', local_frame=True),
+           Part('Fifth gallery - gilded inscriptions and fillets', 'plaqueGold', local_frame=True),
+           Part('Fifth gallery - plaque bearers', 'timber', local_frame=True))
+    seal = Part('Fifth gallery - red seals', 'vermilion', local_frame=True)
+    carving = Part('Fifth gallery - carved hanging brackets', 'vermilion', smooth_angle=50)
+    ground = (Part('Ground gallery - black lacquer boards and couplets', 'plaqueInk', local_frame=True),
+              Part('Ground gallery - gilded inscriptions and couplet letters', 'plaqueGold', local_frame=True))
+    hooks = Part('Ground gallery - plaque hooks', 'timber', local_frame=True)
     for side in range(4):
         top_plaque(side, radii[-1], top, seal, carving)
         ground_plaque(side, radii[0], ground, hooks)
@@ -433,22 +429,76 @@ def plaques(radii):
 
 
 def spire(base):
-    finial = Part('Crown - turned bronze gourd and spire', 'bronze')
-    profile = ((.58, 0), (.65, .14), (.53, .29), (.34, .39), (.62, .62),
+    finial = Part('Crown - turned bronze gourd and spire', 'bronze', smooth_angle=55, local_frame=True)
+    profile = ((.64, -.04), (.58, 0), (.67, .14), (.53, .29), (.34, .39), (.62, .62),
                (.71, .88), (.62, 1.17), (.32, 1.39), (.29, 1.55),
                (.44, 1.68), (.49, 1.89), (.33, 2.10), (.17, 2.19),
-               (.15, 2.44), (.065, 2.63), (.026, 2.90))
-    sides = 14
-    verts = [(r*cos(k*tau/sides), r*sin(k*tau/sides), base+h)
-             for r, h in profile for k in range(sides)]
-    faces = [(j*sides+i, j*sides+(i+1)%sides,
-              (j+1)*sides+(i+1)%sides, (j+1)*sides+i)
-             for j in range(len(profile)-1) for i in range(sides)]
-    finial.solid(verts, faces + [tuple(range(len(verts)-sides, len(verts)))])
+               (.15, 2.44), (.065, 2.63), (.026, 2.90), (.0, 3.04))
+    finial.lathe(profile, center=(0.0, 0.0, base), sides=24)
     finial.finish()
 
 
+def ornaments():
+    """One prototype per repeated ornament, column, baluster and bracket set."""
+    fish = Part('Roofs - glazed fish-tail ridge ornaments', 'roofGold', smooth_angle=45)
+    fin(fish, (0, 0, 0), (1, 0), FISH, 1, 1)
+
+    lip = Part('Roofs - rolled hip lips', 'bronze', smooth_angle=65)
+    slices = ((-.20, .02, .16), (.04, .17, .15), (.16, .30, .07))
+    verts = [(d + cos(k*tau/8)*r, sin(k*tau/8)*r, h) for d, h, r in slices for k in range(8)]
+    quads = [(j*8+k, j*8+(k+1)%8, (j+1)*8+(k+1)%8, (j+1)*8+k)
+             for j in range(len(slices)-1) for k in range(8)]
+    lip.solid(verts, quads + [tuple(range(len(verts)-8, len(verts)))])
+
+    stud = Part('Roofs - gilt hip nails', 'bronze')
+    stud.box((0, 0, 0), (.11, .11, .11))
+
+    drip = Part('Roofs - pointed drip tiles', 'roofGold')
+    w = .065
+    drip.solid([(-w, -w, w), (w, -w, w), (w, w, w), (-w, w, w), (0.0, 0.0, -.09)],
+               [(0, 1, 2, 3), (0, 4, 1), (1, 4, 2), (2, 4, 3), (3, 4, 0)])
+
+    # Compact 3-piece stepped dougong bracket set (cap block, cross arm and cantilevered ang).
+    bracket = Part('Galleries - interlocking bracket sets', 'timber')
+    bracket.box((0, 0, -.52), (.46, .46, .20))
+    bracket.box((0, -.08, -.31), (.76, .28, .18))
+    bracket.beam((0, .12, -.62), (0, -.64, .08), .21, .23)
+
+    terrace_post = Part('Terrace - carved balustrade posts', 'plaster')
+    terrace_post.box((0, 0, .55), (.32, .32, 1.10))
+    terrace_post.box((0, 0, 1.12), (.43, .43, .15))
+
+    stair_newel = Part('Terrace - stair newel posts', 'plaster')
+    stair_newel.box((0, 0, .25), (.38, .39, .60))
+    stair_newel.box((0, 0, .58), (.48, .49, .13))
+
+    post_finial = Part('Terrace - turned lotus-bud post finials', 'plaster', smooth_angle=65)
+    post_finial.lathe(((.15, 0.0), (.175, .07), (.11, .14), (0.0, .24)),
+                      sides=8, cap_bottom=False)
+
+    def make_column(name, radius, height):
+        col = Part(name, 'vermilion', smooth_angle=60)
+        col.lathe(((radius, 0.0), (radius, height)), sides=10, cap_bottom=False, cap_top=False)
+        return col
+
+    col_ground = make_column('Ground gallery - turned vermilion columns', .19, 3.95 - .46)
+    col_upper = make_column('Upper galleries - turned vermilion columns', .155, 3.58 - .46)
+
+    col_base = Part('Galleries - moulded column drum bases', 'timber', smooth_angle=60)
+    col_base.lathe(((.22, 0.0), (.205, .13), (.165, .21)), sides=8, cap_bottom=False)
+
+    # Nails, drip tiles and upper balusters are sub-pixel afar; draw them only close up.
+    for kind, part, lod in (
+        ('fish', fish, None), ('lip', lip, None), ('stud', stud, 'near'), ('drip', drip, 'near'),
+        ('bracket', bracket, None), ('terrace_post', terrace_post, None), ('stair_newel', stair_newel, None),
+        ('post_finial', post_finial, None), ('col_ground', col_ground, None),
+        ('col_upper', col_upper, None), ('col_base', col_base, None),
+    ):
+        part.instance(REPEATS.pop(kind), lod)
+
+
 def build():
+    REPEATS.clear()
     terrace()
     floors = (2.46, 8.80, 14.08, 19.34, 24.60)
     radii = (8.55, 6.63, 6.04, 5.54, 5.02)
@@ -465,3 +515,4 @@ def build():
     drum(base, base + 1.0, 2.05)
     roof('crown', 3.15, .26, base + .72, 2.35, outline=CROWN, counts=(6, 6))
     spire(base + .72 + 2.35 - .04)
+    ornaments()
