@@ -196,3 +196,38 @@ test('exported bridges and west garden models retain valid triangles on the web 
     }
   }
 });
+
+test('all inkMat shader replacement anchors exist in inkVert and inkFrag', () => {
+  const core = fs.readFileSync(path.join(root, 'src/01-core.js'), 'utf8');
+  const vert = core.match(/const inkVert\s*=\s*`([\s\S]*?)`;/)?.[1];
+  const frag = core.match(/const inkFrag\s*=\s*[\s\S]*?`([\s\S]*?)`;/)?.[1];
+  assert.ok(vert && frag, 'extract inkVert and inkFrag from src/01-core.js');
+
+  const anchors = [
+    ['src/04-bridge-roads.js', 'vert', 'vW = w.xyz;'],
+    ['src/04-bridge-roads.js', 'frag', '1., uTone),'],
+    ['src/04-bridge-roads.js', 'frag', 'vec3 col = kmMix(uPaper, uInk, 1. - tone);'],
+    ['src/04-bridge-roads.js', 'frag', 'vec4(col, 1.);'],
+    ['src/04-bridge-roads.js', 'frag', 'gl_FragColor = vec4(col, 1.);'],
+    ['src/04-districts.js', 'frag', 'vec3 col = kmMix(uPaper, uInk, 1. - tone);'],
+    ['src/04-landmark-grounds.js', 'vert', 'vW = w.xyz;'],
+    ['src/04-landmark-grounds.js', 'vert', 'vec4 w = modelMatrix * local;'],
+    ['src/04-landmark-grounds.js', 'frag', 'void main(){'],
+    ['src/04-landmark-grounds.js', 'frag', 'col = mix(col, uFog, mist);'],
+    ['src/04-scene.js', 'frag', 'vec3 n = normalize(vN);'],
+    ['src/04-scene.js', 'frag', 'vec3 col = kmMix(uPaper, uInk, 1. - tone);'],
+    ['src/04-scene.js', 'frag', 'void main(){'],
+    ['src/04-tower-park.js', 'frag', 'col = mix(col, uFog, mist);'],
+    ['src/03-terrain.js', 'vert', 'vW = w.xyz;'],
+    ['src/03-terrain.js', 'frag', 'gl_FragColor = vec4(col, 1.);'],
+  ];
+
+  const fileCache = new Map();
+  for (const [rel, stage, needle] of anchors) {
+    if (!fileCache.has(rel)) fileCache.set(rel, fs.readFileSync(path.join(root, rel), 'utf8'));
+    const source = fileCache.get(rel);
+    assert.ok(source.includes(needle), `${rel} contains anchor ${JSON.stringify(needle)}`);
+    const shader = stage === 'vert' ? vert : frag;
+    assert.ok(shader.includes(needle), `ink${stage === 'vert' ? 'Vert' : 'Frag'} matches ${rel} anchor ${JSON.stringify(needle)}`);
+  }
+});

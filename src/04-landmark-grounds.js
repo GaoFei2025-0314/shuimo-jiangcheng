@@ -19,7 +19,7 @@
     qintai: { shade: [] }
   };
   function buildLandmarkGrounds() {
-    const inkFog='col = mix(col, uFog, smoothstep(uNear, uFar, vD));';
+    const inkFog='col = mix(col, uFog, mist);';
     const grassColor=`
       vec3 grassColor(vec3 ink, vec3 paper, float tone, float washHeight) {
         float patches = fbm(vW.xz * .51 + vec2(7.4, 2.1));
