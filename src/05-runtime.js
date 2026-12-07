@@ -149,15 +149,15 @@
   // Follow the curve as well as the straight truss. A single box around both banks
   // would fit a large empty rectangle beside the Hanyang approach.
   const bridgeSlices = new Map(), bridgePoint = new THREE.Vector3();
-  for (const part of bridge.children) {
+  eachLandmarkCopy(bridge, (part, matrix) => {
     const vertices = part.geometry.attributes.position;
     for (let i = 0; i < vertices.count; i++) {
-      bridgePoint.fromBufferAttribute(vertices,i);
+      bridgePoint.fromBufferAttribute(vertices,i).applyMatrix4(matrix);
       const slice = Math.floor(bridgePoint.z / 12);
       if (!bridgeSlices.has(slice)) bridgeSlices.set(slice,new THREE.Box3());
-      bridgeSlices.get(slice).expandByPoint(bridgePoint.applyMatrix4(part.matrixWorld));
+      bridgeSlices.get(slice).expandByPoint(bridgePoint.applyMatrix4(bridge.matrixWorld));
     }
-  }
+  });
   const bridgeBounds = [...bridgeSlices.values()];
   viewBounds.core = [viewBounds.tower, viewBounds.qc, viewBounds.tv, ...bridgeBounds];
   const isFramed = key => layout.compact || (W < H && key === 'home') || (key !== 'home' && key !== 'lake');
@@ -1331,7 +1331,7 @@
       defines:depthReady ? {CONTOUR:1} : {},
       uniforms:{drawing:{value:null},depthMap:{value:null},tensorMap:{value:null},pixel:{value:new THREE.Vector2()},
         leafMask:{value:null},leafLineRange:{value:leafLineRange},
-        strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},spread:{value:.001},fovRatio:{value:1},clip:{value:new THREE.Vector2(1,9000)},
+        strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},weatherScale:{value:1},spread:{value:.001},fovRatio:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
         uTime:weatherU.uTime,...seasonU,
         uProjectionInverse:{value:camera.projectionMatrixInverse},uCameraWorld:{value:camera.matrixWorld},
@@ -1424,7 +1424,7 @@
         // scene. Two octaves cross-fade by distance, so every grain keeps about the same size
         // on screen instead of shrinking to a shimmer on the far shore.
         vec3 surfaceAt; float surfaceDepth=0.;
-        uniform float palette, uSpring, uAutumn, uRain, uFlakes, uTime;
+        uniform float palette, uSpring, uAutumn, uRain, uFlakes, uTime, weatherScale;
         const float OCHRE0=.785,OCHRE1=1.658,INDIGO0=3.75,INDIGO1=4.363,TAU=6.2832;
         vec3 qianjiang(vec3 c){
           vec3 lin=pow(max(c,0.),vec3(2.2));
@@ -1608,7 +1608,7 @@
             }
           #endif
           if(uRain>.001){
-            vec2 rp=gl_FragCoord.xy+vec2(uTime*38.,uTime*185.);
+            vec2 rp=gl_FragCoord.xy*weatherScale+vec2(uTime*38.,uTime*185.);
             vec2 slant=vec2(rp.x+rp.y*.24,rp.y);
             vec2 cell=floor(slant/vec2(7.5,64.)), rf=fract(slant/vec2(7.5,64.));
             float rh=grain(cell*1.37+vec2(5.1,8.3));
@@ -1618,7 +1618,7 @@
           if(uFlakes>.001){
             float darkBg=1.-smoothstep(.52,.84,lightness(color));
             if(darkBg>.01){
-              vec2 sp=gl_FragCoord.xy+vec2(sin(uTime*.7)*18.,uTime*28.);
+              vec2 sp=gl_FragCoord.xy*weatherScale+vec2(sin(uTime*.7)*18.,uTime*28.);
               vec2 sc=floor(sp/26.), sf=fract(sp/26.)-.5;
               float sh=grain(sc*2.13+vec2(11.7,3.9));
               vec2 jitter=(vec2(sh,fract(sh*17.3))-.5)*.52;
@@ -1745,10 +1745,13 @@
 
       // The lazy bakes use unlit, fog-free scenes and the same linear encoding as the print
       // target. Their real materials keep the programs alive until the geometry is baked.
-      const bakeScene = new THREE.Scene(), sample = bridge.children[0];
+      const bakeScene = new THREE.Scene();
+      const sample = bridge.children.find(node => node.isMesh && !node.isInstancedMesh) ?? bridge.getObjectByProperty('isMesh', true);
       if (!waterU.uTrussInk.value) {
         const compileReflection = shaderCompiler(bakeScene, camera);
         yield () => compileReflection(sample, bridgeSilhouetteMaterial(), activePrint.target);
+        const copies = bridge.getObjectByProperty('isInstancedMesh', true);
+        if (copies) yield () => compileReflection(copies, bridgeSilhouetteMaterial(), activePrint.target);
       }
       if (streetContours) return;
       const shadows = laneShadowShaders();
@@ -1845,6 +1848,7 @@
       u.kuwahara.value=effectiveMotion ? .55 : 1;
       // About 1.35 CSS pixels of line regardless of device pixel ratio or render scale.
       u.lineWidth.value=Math.max(1,1.35*target.width/Math.max(1,W));
+      u.weatherScale.value=captureMode ? 720/Math.max(1,drawingSize.y) : 1;
       u.clip.value.set(camera.near,camera.far);
       u.mist.value.set(fogU.uNear.value,fogU.uFar.value);
       renderer.setRenderTarget(target);

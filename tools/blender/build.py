@@ -3,6 +3,7 @@ from array import array
 import base64
 import importlib
 import json
+from math import cos, pi, sin, sqrt
 import os
 import tempfile
 import sys
@@ -10,7 +11,7 @@ import zlib
 from pathlib import Path
 
 import bpy
-from mathutils import Vector
+from mathutils import Matrix, Vector
 from mathutils.bvhtree import BVHTree
 
 HERE = Path(__file__).resolve().parent
@@ -29,58 +30,233 @@ import architecture_codec
 for module in (mesh, landmarks, neighborhood, tower_park, trees, architecture_codec):
     importlib.reload(module)
 
+# Blender is Z-up; the web map is Y-up. Points map (x, y, z) -> (x, z, -y).
+Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
+# 64-sample Fibonacci-lattice cosine-weighted hemisphere directions around +Y.
+_GOLDEN = pi * (3.0 - sqrt(5.0))
+HEMI_RAYS = [
+    Vector((sqrt(max(0.0, 1.0 - (i + 0.5) / 64.0)) * cos(_GOLDEN * i),
+            sqrt((i + 0.5) / 64.0),
+            sqrt(max(0.0, 1.0 - (i + 0.5) / 64.0)) * sin(_GOLDEN * i))).normalized()
+    for i in range(64)
+]
 
-def encode_scene(scene):
-    """Indexed signed 1/128-unit coordinates, with Blender Z-up rotated into Three.js Y-up."""
-    batches = {}
-    unique = {}
-    smooth_ranges = {}
-    for obj in scene.objects:
-        if obj.type != "MESH" or "ink_material" not in obj:
-            continue
-        positions, indices = batches.setdefault(obj["ink_material"], ({}, []))
-        start = len(indices)
+
+def _encode_block_meshes(sources, target_step=1.0 / 256.0):
+    """Quantize one logical block into a local Int16 frame with selective normals & Forsyth order.
+    `sources` is a list of (obj, apply_world_matrix) pairs.
+    """
+    raw_tris = []
+    min_pt = [float("inf"), float("inf"), float("inf")]
+    max_pt = [float("-inf"), float("-inf"), float("-inf")]
+    use_normals = any(
+        obj.get("ink_smooth_angle") is not None or any(f.use_smooth for f in obj.data.polygons)
+        for obj, _ in sources
+    )
+
+    for obj, use_world in sources:
         geo = obj.data
         geo.calc_loop_triangles()
-        verts = []
+        world_pos = obj.matrix_world if use_world else Matrix.Identity(4)
+        norm_mat = (obj.matrix_world.to_3x3().inverted_safe().transposed()
+                    if use_world else Matrix.Identity(3))
+        pos_yup = []
         for vert in geo.vertices:
-            x, y, z = obj.matrix_world @ vert.co
-            verts.append(tuple(round(v * 128) for v in (x, z, -y)))
+            vx, vy, vz = world_pos @ vert.co
+            p = (vx, vz, -vy)
+            pos_yup.append(p)
+            for axis in range(3):
+                if p[axis] < min_pt[axis]:
+                    min_pt[axis] = p[axis]
+                if p[axis] > max_pt[axis]:
+                    max_pt[axis] = p[axis]
+
+        corner_normals = geo.corner_normals if use_normals else None
         for tri in geo.loop_triangles:
-            points = [verts[i] for i in tri.vertices]
-            a, b, c = points
-            ab = tuple(y - x for x, y in zip(a, b))
-            ac = tuple(y - x for x, y in zip(a, c))
-            if all(ab[i] * ac[(i+1)%3] == ab[(i+1)%3] * ac[i] for i in range(3)):
-                continue
-            face = tuple(sorted(points))
-            seen = unique.setdefault(obj["ink_material"], set())
-            if face not in seen:
-                indices.extend(positions.setdefault(p, len(positions)) for p in points)
-                seen.add(face)
-        if len(indices) > start and all(face.use_smooth for face in geo.polygons):
-            smooth_ranges.setdefault(obj["ink_material"], []).extend((start, len(indices)))
+            tri_pts = [pos_yup[i] for i in tri.vertices]
+            if use_normals:
+                tri_octs = []
+                for li in tri.loops:
+                    n = (norm_mat @ corner_normals[li].vector).normalized()
+                    tri_octs.append(architecture_codec.encode_octahedral_normal(n.x, n.z, -n.y))
+            else:
+                tri_octs = None
+            raw_tris.append((tri_pts, tri_octs))
 
-    # Bake sky visibility once. It preserves deep eaves, open trusses and arcades in the ink shader.
-    world_points, triangles = [], []
-    for points, indices in batches.values():
+    if not raw_tris:
+        return (0.0, 0.0, 0.0, target_step), [], [], ([] if use_normals else None)
+
+    origin = tuple((lo + hi) * 0.5 for lo, hi in zip(min_pt, max_pt))
+    half_extent = max((hi - lo) * 0.5 for lo, hi in zip(min_pt, max_pt))
+    scale = max(half_extent / 32767.0, target_step)
+    if scale == 1.0 / 128.0 and max(max(abs(v) for v in min_pt), max(abs(v) for v in max_pt)) <= 255.9:
+        origin = (0.0, 0.0, 0.0)
+    frame = (origin[0], origin[1], origin[2], scale)
+    inv_scale = 1.0 / scale
+
+    def quantize(p):
+        return (
+            max(-32767, min(32767, round((p[0] - origin[0]) * inv_scale))),
+            max(-32767, min(32767, round((p[1] - origin[1]) * inv_scale))),
+            max(-32767, min(32767, round((p[2] - origin[2]) * inv_scale))),
+        )
+
+    positions = {}
+    vertices_flat = []
+    normals_flat = [] if use_normals else None
+    indices = []
+    seen_faces = set()
+
+    for tri_pts, tri_octs in raw_tris:
+        q_pts = [quantize(p) for p in tri_pts]
+        a, b, c = q_pts
+        ab = (b[0] - a[0], b[1] - a[1], b[2] - a[2])
+        ac = (c[0] - a[0], c[1] - a[1], c[2] - a[2])
+        if all(ab[i] * ac[(i + 1) % 3] == ab[(i + 1) % 3] * ac[i] for i in range(3)):
+            continue
+        face_key = tuple(sorted(q_pts))
+        if face_key in seen_faces:
+            continue
+        seen_faces.add(face_key)
+        if use_normals:
+            for q, oct_uv in zip(q_pts, tri_octs):
+                key = (q[0], q[1], q[2], oct_uv[0], oct_uv[1])
+                idx = positions.get(key)
+                if idx is None:
+                    idx = len(positions)
+                    positions[key] = idx
+                    vertices_flat.extend(q)
+                    normals_flat.extend(oct_uv)
+                indices.append(idx)
+        else:
+            for q in q_pts:
+                idx = positions.get(q)
+                if idx is None:
+                    idx = len(positions)
+                    positions[q] = idx
+                    vertices_flat.extend(q)
+                indices.append(idx)
+
+    return frame, vertices_flat, indices, normals_flat
+
+
+def encode_scene(scene):
+    """Encode a Blender scene into compact local-frame meshes with instancing and LOD."""
+    shared = {}
+    mesh_objects = []
+    for obj in scene.objects:
+        if obj.type == "MESH" and "ink_material" in obj:
+            mesh_objects.append(obj)
+            shared.setdefault(obj.data.name, []).append(obj)
+
+    prototypes = []
+    local_singles = []
+    batches = {}
+    for obj in mesh_objects:
+        is_smooth = obj.get("ink_smooth_angle") is not None or any(f.use_smooth for f in obj.data.polygons)
+        key = (obj["ink_material"], obj.get("ink_lod"))
+        copies = shared[obj.data.name]
+        if len(copies) > 1:
+            if copies[0] is obj:
+                prototypes.append((key, obj.name, copies))
+            continue
+        if obj.get("ink_local_frame"):
+            local_singles.append((key, obj.name, obj))
+        else:
+            batches.setdefault((key[0], key[1], is_smooth), []).append(obj)
+
+    encoded_blocks = []
+    lod_order = {None: 0, "near": 1, "far": 2}
+
+    def step_for(obj):
+        return 1.0 / 2048.0 if obj.get("ink_local_frame") == "micro" else 1.0 / 1024.0
+
+    for (mat_key, lod_key, is_smooth), objs in sorted(
+            batches.items(), key=lambda item: (item[0][0], lod_order[item[0][1]], item[0][2])):
+        frame, verts, indices, oct_normals = _encode_block_meshes(
+            [(o, True) for o in objs],
+            target_step=1.0 / 256.0 if is_smooth else 1.0 / 128.0,
+        )
+        if indices:
+            encoded_blocks.append((mat_key, lod_key, None, frame, verts, indices, oct_normals, is_smooth))
+
+    for key, name, obj in sorted(local_singles, key=lambda item: (item[0][0], lod_order[item[0][1]], item[1])):
+        frame, verts, indices, oct_normals = _encode_block_meshes([(obj, True)], target_step=step_for(obj))
+        if indices:
+            encoded_blocks.append((key[0], key[1], None, frame, verts, indices, oct_normals, True))
+
+    for key, name, copies in sorted(prototypes, key=lambda item: (item[0][0], lod_order[item[0][1]], item[1])):
+        frame, verts, indices, oct_normals = _encode_block_meshes([(copies[0], False)], target_step=step_for(copies[0]))
+        if indices:
+            matrices = [Y_UP @ obj.matrix_world @ Y_UP.inverted() for obj in copies]
+            encoded_blocks.append((key[0], key[1], matrices, frame, verts, indices, oct_normals, True))
+
+    # Build a single world-space BVHTree across all static blocks and placed instances.
+    world_points, bvh_tris = [], []
+
+    def dequantize_points(frame, verts):
+        ox, oy, oz, scale = frame
+        return [Vector((ox + verts[i] * scale, oy + verts[i + 1] * scale, oz + verts[i + 2] * scale))
+                for i in range(0, len(verts), 3)]
+
+    def add_bvh(points, indices, matrix=None):
         base = len(world_points)
-        world_points.extend((x / 128, y / 128, z / 128) for x, y, z in points)
-        triangles.extend(tuple(base + i for i in indices[k:k + 3]) for k in range(0, len(indices), 3))
-    tree = BVHTree.FromPolygons(world_points, triangles, all_triangles=True)
-    rays = [Vector(v).normalized() for v in ((-.45, .85, .5), (-.32, .90, .60), (0, 1, 0),
-            (-1, .56, 0), (1, .56, 0), (0, .56, -1), (0, .56, 1), (.68, .7, -.60))]
-    def open_sky(point):
-        v = Vector(point) / 128
-        exposed = sum(tree.ray_cast(v + d * .045, d, 27)[0] is None for d in rays)
-        return round(255 * exposed / len(rays))
+        if matrix is None:
+            world_points.extend(points)
+        else:
+            world_points.extend(matrix @ p for p in points)
+        bvh_tris.extend((base + indices[k], base + indices[k + 1], base + indices[k + 2])
+                        for k in range(0, len(indices), 3))
 
-    result = {}
-    for key, (points, indices) in sorted(batches.items()):
-        if len(points) > 65535:
-            raise ValueError(f"{key} exceeds 16-bit index budget")
-        result[key] = ([v for p in points for v in p], indices, [open_sky(p) for p in points],
-                       smooth_ranges.get(key, ()))
+    block_points = []
+    for material_key, lod, matrices, frame, verts, indices, oct_normals, _ in encoded_blocks:
+        pts = dequantize_points(frame, verts)
+        block_points.append(pts)
+        if matrices is None:
+            add_bvh(pts, indices)
+        else:
+            for matrix in matrices:
+                add_bvh(pts, indices, matrix)
+
+    tree = BVHTree.FromPolygons(world_points, bvh_tris, all_triangles=True)
+
+    def exposure(v):
+        return sum(tree.ray_cast(v + d * 0.045, d, 27)[0] is None for d in HEMI_RAYS) / len(HEMI_RAYS)
+
+    def quantize_ao(exp_val):
+        return min(255, round(32 * exp_val) * 8)
+
+    result = []
+    for (material_key, lod, matrices, frame, verts, indices, oct_normals, reorder), pts in zip(encoded_blocks, block_points):
+        if len(pts) > 65535:
+            raise ValueError(f"{material_key} exceeds 16-bit index budget ({len(pts)} vertices)")
+        if matrices is None:
+            light = [quantize_ao(exposure(p)) for p in pts]
+            transforms = None
+        else:
+            # Sample up to 16 evenly spaced copies when estimating average sky visibility.
+            step = max(1, len(matrices) // 16)
+            samples = matrices[::step][:16]
+            light = [quantize_ao(sum(exposure(m @ p) for m in samples) / len(samples)) for p in pts]
+            transforms = [m[r][c] for m in matrices for c in range(4) for r in range(3)]
+
+        if reorder:
+            opt_verts, opt_indices, opt_light, opt_normals = architecture_codec.optimize_mesh(
+                verts, indices, light, oct_normals
+            )
+        else:
+            opt_verts, opt_indices, opt_light, opt_normals = verts, indices, light, oct_normals
+        record = {
+            "material": material_key,
+            "lod": lod,
+            "frame": frame,
+            "arrays": (opt_verts, opt_indices, opt_light, ()),
+        }
+        if opt_normals is not None:
+            record["normals"] = opt_normals
+        if transforms is not None:
+            record["transforms"] = transforms
+        result.append(record)
     return result
 
 
@@ -154,7 +330,7 @@ def plate(scene, name):
         return base64.b64encode(jpeg.read_bytes()).decode("ascii")
 
 
-def bake_model(name, create):
+def bake_model(name, create, render=True):
     window = bpy.context.window
     previous_scene = window.scene
     scene = bpy.data.scenes.new("Wuhan / " + name)
@@ -190,6 +366,8 @@ def bake_model(name, create):
                 details.append(("yingwuzhou-detail", viewpoint(scene, "中央主塔横梁桥名",
                                 (0, -1.09, 33.45), (.12, -1, .07), 24)))
             mesh.save_project(scene, OUTPUT / (name + ".blend"))
+            if not render:
+                return web, plates
             plates[name] = plate(scene, name)
             for key, camera in details:
                 scene.camera = camera
@@ -286,23 +464,41 @@ def bake_vegetation():
         bpy.data.scenes.remove(scene)
 
 
-def build():
+def build(only=None, render=True):
+    """Rebuild every model, or only the named ones and keep the others' encoded blocks."""
     OUTPUT.mkdir(parents=True, exist_ok=True)
     models = dict(landmarks.BUILDERS)
     models.update(neighborhood.BUILDERS)
     models.update(tower_park.BUILDERS)
-    web, plates = {}, {}
-    for name, create in models.items():
-        web[name], model_plates = bake_model(name, create)
-        plates.update(model_plates)
-    (ROOT / "src" / "architecture-plates.gen.js").write_text(
-        "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "
-        + json.dumps(plates, indent=2) + ";\n", encoding="utf-8")
     target = ROOT / "src" / "architecture.gen.js"
-    target.write_text(architecture_codec.architecture_source(web), encoding="utf-8")
-    print(f"Exported {len(web)} models to {target}, {target.stat().st_size:,} bytes")
-    bake_vegetation()
+    plate_file = ROOT / "src" / "architecture-plates.gen.js"
+    plate_prefix = "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "
+    if only:
+        unknown = set(only) - set(models)
+        if unknown:
+            raise ValueError(f"Unknown models: {sorted(unknown)}")
+        kept = architecture_codec.split_blocks(architecture_codec.read_source(target.read_text(encoding="utf-8")))
+        text = plate_file.read_text(encoding="utf-8")
+        plates = json.loads(text[len(plate_prefix):].rstrip().rstrip(";"))
+    else:
+        kept, plates = {}, {}
+    web = {}
+    for name, create in models.items():
+        if only and name not in only:
+            continue
+        web[name], model_plates = bake_model(name, create, render)
+        plates.update(model_plates)
+    fresh = architecture_codec.split_blocks(architecture_codec.encode_architecture(web))
+    packed = architecture_codec.join_blocks({name: fresh.get(name) or kept[name] for name in models})
+    plate_file.write_text(plate_prefix + json.dumps(plates, indent=2) + ";\n", encoding="utf-8")
+    target.write_text(architecture_codec.architecture_source(packed=packed), encoding="utf-8")
+    print(f"Exported {len(web)} of {len(models)} models to {target}, {target.stat().st_size:,} bytes")
+    if not only:
+        bake_vegetation()
 
 
 if __name__ == "__main__":
-    build()
+    # blender --background --python tools/blender/build.py -- [--only tower,bridge] [--keep-plates]
+    args = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    only = args[args.index("--only") + 1].split(",") if "--only" in args else None
+    build(only, render="--keep-plates" not in args)
