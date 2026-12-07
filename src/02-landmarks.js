@@ -57,6 +57,21 @@
     finish.defines = { ...base.defines, BRIDGE_PAINT: 1 };
     bridgeFinishes[key] = finish;
   }
+  const towerFinishes = Object.fromEntries(Object.entries({
+    vermilion: ['#7c4c3e', '#c6886a'],
+    timber: ['#5c473c', '#b48063'],
+    glaze: ['#4c685e', '#99ab97'],
+    shadow: ['#524d42', '#827a66'],
+    roofGold: architectureTints.roofGold
+  }).map(([key, tint]) => {
+    const material = inkMat(.04, true, tint);
+    material.defines = { ARCHITECTURE_AO: 1 };
+    if (shelteredInk[key]) {
+      material.defines.ARCHITECTURE_SHADOW = 1;
+      material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' ? .55 : .45) };
+    }
+    return [key, material];
+  }));
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
   function decodeWords(data, Type) {
@@ -118,7 +133,8 @@
       }
       const indexed = new THREE.BufferGeometry();
       indexed.setAttribute('position', new THREE.BufferAttribute(coordinates, 3));
-      indexed.setAttribute('skyVisibility', new THREE.BufferAttribute(light, 1, true));
+      const sky = name === 'tower' ? Uint8Array.from(light, v => Math.min(255, Math.round(72 + v * 0.72))) : light;
+      indexed.setAttribute('skyVisibility', new THREE.BufferAttribute(sky, 1, true));
       indexed.setIndex(new THREE.BufferAttribute(triangles, 1));
       let geometry;
       if (normals && key !== 'cityShade') {
@@ -147,6 +163,7 @@
       let material = architectureMaterials[key];
       if (kind === 'apartment' && key === 'cityShade') material = apartmentWindow;
       if ((name === 'bridge' || name === 'yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
+      if (name === 'tower' && towerFinishes[key]) material = towerFinishes[key];
       return { geometry, material, key, level, transforms };
     });
   }
