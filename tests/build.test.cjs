@@ -214,6 +214,7 @@ test('all inkMat shader replacement anchors exist in inkVert and inkFrag', () =>
     ['src/04-landmark-grounds.js', 'vert', 'vec4 w = modelMatrix * local;'],
     ['src/04-landmark-grounds.js', 'frag', 'void main(){'],
     ['src/04-landmark-grounds.js', 'frag', 'col = mix(col, uFog, mist);'],
+    ['src/04-landmark-grounds.js', 'frag', 'gl_FragColor = vec4(col, 1.);'],
     ['src/04-scene.js', 'frag', 'vec3 n = normalize(vN);'],
     ['src/04-scene.js', 'frag', 'vec3 col = kmMix(uPaper, uInk, 1. - tone);'],
     ['src/04-scene.js', 'frag', 'void main(){'],

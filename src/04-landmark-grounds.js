@@ -187,14 +187,15 @@
         }
         if (closest) p.lerp(closest,1-THREE.MathUtils.smoothstep(tail,0,5.8));
       }
-      function softenEnds(mat, base, span) {
-        const softened=mat.clone();
-        // The wet edge fades into the lake wash and the path into the dry paper.
-        const tail=`${margin.toFixed(4)} - abs(vW.z - (${middle.toFixed(4)}))`;
-        softened.uniforms=mat.uniforms;
-        softened.fragmentShader=mat.fragmentShader.replace(inkFog,
-          `col = mix(${base}, col, smoothstep(.18, ${span.toFixed(2)}, ${tail})); ${inkFog}`);
-        return softened;
+      const endDistance=`${margin.toFixed(4)} - abs(vW.z - (${middle.toFixed(4)}))`;
+      // 草坡、岸脚和步道在桥口以外一同收笔，露出原有纸纹和树影。
+      // 保留可见坡面的深度，避免后处理把下方的湖岸再勾一遍。
+      function featherBank(mat, coverage='1.') {
+        mat.transparent=true;
+        mat.fragmentShader=mat.fragmentShader.replace('gl_FragColor = vec4(col, 1.);', `
+          float cover = smoothstep(.4, 6.3 + 1.5 * vnoise(vW.xz * .62), ${endDistance}) * ${coverage};
+          if (cover < .001) discard;
+          gl_FragColor = vec4(col, cover);`);
       }
       const lawn=[], slope=[], foot=[], promenade=[], tufts=new Acc(), rocks=new Acc(), reeds=new Acc();
       // Use a local seed so planting changes do not move other procedural scenery.
@@ -306,7 +307,6 @@
         }
         return faces(name,'东湖听涛',mat,key,rows.flat(),indices);
       }
-      const waterWash='mix(mix(uFog, vec3(.43, .59, .56), .22), uFog * .937, smoothstep(.05, .77, vW.y))';
       function mixWithGrass(mat, blend, washHeight) {
         const grassUniforms={ uGrassInk: lakesideGrass.uniforms.uInk, uGrassPaper: lakesideGrass.uniforms.uPaper };
         mat.uniforms={ ...mat.uniforms, ...grassUniforms };
@@ -327,20 +327,28 @@
         return [0,0,0,.45*weight,weight];
       });
       grass.geometry.setAttribute('wetEdge',new THREE.Float32BufferAttribute(wetEdge,1));
-      const slopeInk=wetBank.clone();
-      slopeInk.uniforms=wetBank.uniforms;
-      mixWithGrass(slopeInk,'smoothstep(.49, .796, vW.y + (vnoise(vW.xz * 1.2) - .5) * .10)', '.867');
-      const bankSlope=strip('听涛 · 近水草土缓坡',softenEnds(slopeInk,waterWash,6.3),'WetBank',slope);
-      ribbon('听涛 · 岸脚浅石','东湖听涛',softenEnds(toeStone,waterWash,6.3),'ShoreStone',foot);
-      const pathInk=softenEnds(stone,'mix(uInk, uPaper, .70)',4.5);
+      featherBank(shoreGrass,`smoothstep(${LAND_Y}, ${LAND_Y + .06}, vW.y + .12 * vWetEdge)`);
+      grass.renderOrder=1;
+      mixWithGrass(wetBank,'smoothstep(.49, .796, vW.y + (vnoise(vW.xz * 1.2) - .5) * .10)', '.867');
+      featherBank(wetBank);
+      const bankSlope=strip('听涛 · 近水草土缓坡',wetBank,'WetBank',slope);
+      const footInk=toeStone.clone();
+      footInk.uniforms=toeStone.uniforms;
+      featherBank(footInk);
+      ribbon('听涛 · 岸脚浅石','东湖听涛',footInk,'ShoreStone',foot);
+      const pathInk=stone.clone();
+      pathInk.uniforms=stone.uniforms;
       pathInk.vertexShader='attribute float pathAcross; varying float vPathAcross;\n'+pathInk.vertexShader.replace(
         'vW = w.xyz;', 'vPathAcross = pathAcross; vW = w.xyz;');
       pathInk.fragmentShader='varying float vPathAcross;\n'+pathInk.fragmentShader;
       mixWithGrass(pathInk, `smoothstep(
         .22 + .48 * vnoise(vW.xz * 1.35) + .17 * vnoise(vW.xz * 5.4),
-        .91, abs(vPathAcross)) * smoothstep(1.7, 5.4, ${margin.toFixed(4)} - abs(vW.z - (${middle.toFixed(4)})))`,
+        .91, abs(vPathAcross)) * smoothstep(1.7, 5.4, ${endDistance})`,
         'vW.y - .03');
+      featherBank(pathInk);
       const path=ribbon('听涛 · 连续岸侧步道','东湖听涛',pathInk,'Path',promenade);
+      // Draw the paths over the grass regardless of camera direction.
+      path.renderOrder=2;
       path.geometry.setAttribute('pathAcross',new THREE.Float32BufferAttribute(promenade.flatMap(()=>[-1,1]),1));
       for (const {bankPath} of mouths) {
         const rows=bankPath.geometry.attributes.position.count/2;
@@ -348,6 +356,7 @@
         const across=Array.from({length:rows},(_,i)=>i===0 || i===rows-1 ? [0,0] : [-1,1]).flat();
         bankPath.geometry.setAttribute('pathAcross',new THREE.Float32BufferAttribute(across,1));
         bankPath.material=pathInk;
+        bankPath.renderOrder=path.renderOrder;
       }
       scatterBankPlants(grass,bankSlope);
       function windSurface(name, material, key, plants) {
