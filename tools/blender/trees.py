@@ -16,6 +16,7 @@ UP = (0, 1, 0)
 CROWN_STROKE, DOT_STROKE, NEEDLE_STROKE, WILLOW_STROKE = range(1, 5)
 LEAF_STROKES = {
     "broadleaf": DOT_STROKE, "cherry": DOT_STROKE, "pine": NEEDLE_STROKE, "willow": WILLOW_STROKE,
+    "redwood": NEEDLE_STROKE,
 }
 
 
@@ -111,6 +112,21 @@ BASE_SHAPES = {
 def crown_form(species, trunk, limbs, crowns):
     # Keep the broad patches of ink that identify each species at a distance.
     return {"trunk": trunk, "limbs": limbs, "crowns": crowns, "distant": BASE_SHAPES[species]["distant"]}
+
+
+def redwood_form(lean, phase, widths):
+    # A continuous leader and a shared, tapering silhouette across the lakeside grove.
+    return {
+        "trunk": ((0, -.38, 0), (0, 1.35, 0), (lean * .5, 3.86, 0), (lean, 6.37, 0)),
+        "radii": (.17, .113, .071, .013),
+        "limbs": (), "crowns": (),  # Each tier grows its own branches and sprays together.
+        "phase": phase, "widths": widths,
+        "distant": (
+            (0, 2.56, 0, 1.26, 1.36, 1.17, "#456b60", .3),
+            (.04, 3.95, .02, .99, 1.53, .95, "#52776a", -.6),
+            (.01, 5.28, 0, .57, 1.37, .53, "#678975", .8),
+        ),
+    }
 
 
 VARIANTS = {
@@ -233,6 +249,11 @@ VARIANTS = {
             (-.54,4.29,-.38,1.25,1.03,1.08,"#e0bbb4",.51),
             (.31,4.25,.21,.88,.83,.88,"#ead0c2",.40),
         )),
+    ),
+    "redwood": (
+        redwood_form(.03, .14, (1.16, 1.35, 1.25, 1.21, .99, .91, .69, .48, .27)),
+        redwood_form(-.11, 1.32, (.94, 1.26, 1.39, 1.12, 1.08, .82, .77, .49, .24)),
+        redwood_form(.13, 2.05, (1.28, 1.19, 1.31, 1.13, .94, .96, .65, .56, .28)),
     ),
 }
 
@@ -413,14 +434,47 @@ class InkTreeMesh:
         return obj
 
 
+def redwood_boughs(model, wood, leaves, mid_leaves, rng, stroke):
+    # Opposite sprays turn around the trunk. Tips lift more steeply near the leader.
+    palette = ("#3f635a", "#456e62", "#547c6a", "#598371", "#71927a")
+    lean = model["trunk"][-1][0]
+    for level, radius in enumerate(model["widths"]):
+        rise = level / (len(model["widths"]) - 1)
+        for spoke in range(4):
+            yaw = model["phase"] + 1.21 * level + spoke * pi / 2 + .31 * rng()
+            c, s = cos(yaw), sin(yaw)
+            y = 1.55 + rise * 4.20 + (.13 if spoke >= 2 else 0) + .12 * (rng() - .5)
+            base = (lean * (y - 1.35) / 5.02, y, 0)
+            span = radius * (.80 + .14 * rng())
+            lift = .13 + .25 * rise + .16 * (rng() - .5)
+            tip = plus_scaled(base, (c * span, lift, s * span), .88)
+            wood.branch(base, tip, .043 - .024 * rise, .009, 4)
+            tint = pigment(palette[min(4, level // 2 + (spoke % 2))])
+            center = lerp(base, tip, .56)
+            lobe = (*center, span * .59, .39 + .07 * rng(), span * .46, tint, -yaw)
+            leaves.crown(lobe)
+            mid_leaves.crown(lobe)
+            for j in range(12):
+                side = 1 if j % 2 else -1
+                origin = lerp(base, tip, .23 + .15 * (j // 2))
+                angle = yaw + side * (.52 + .78 * rng())
+                point = plus_scaled(origin, (cos(angle), rng() - .36, sin(angle)), .17 * span)
+                size = (.15 + .15 * span) * (.78 + .34 * rng())
+                mark = (point, size, size * .44, angle, .09 + .65 * rise, tint, .8 + .27 * rng(), stroke)
+                leaves.leaf(*mark)
+                if j % 3 == 1:
+                    mid_leaves.leaf(*mark)
+
+
 def build_tree(species, model, species_index):
-    wood, leaves = InkTreeMesh(), InkTreeMesh(7, SPRAY_RINGS, spray=True)
+    # The slender redwood sprays need fewer facets than the broad, exposed cherry crowns.
+    wood, leaves = InkTreeMesh(), InkTreeMesh(5 if species == "redwood" else 7, SPRAY_RINGS, spray=True)
     mid_leaves = InkTreeMesh(spray=True)
     rng = seeded(0xa10b39 + species_index * 9137)
     weeping = species == "willow"
     stroke = LEAF_STROKES[species]
     trunk, limbs = model["trunk"], model["limbs"]
-    radii = (.34, .21, .135, .054)
+    radii = model.get("radii", (.34, .21, .135, .054))
     for j, point in enumerate(trunk[1:]):
         wood.branch(trunk[j], point, radii[j], radii[j + 1], 6)
     for limb in limbs:
@@ -438,6 +492,8 @@ def build_tree(species, model, species_index):
 
     axes = [p for path in limbs for p in path] + [trunk[-1]]
     paper_sprigs = []
+    if species == "redwood":
+        redwood_boughs(model, wood, leaves, mid_leaves, rng, stroke)
     for cx, cy, cz, width, height, depth, hex_color, yaw in model["crowns"]:
         origin, tint = (cx, cy, cz), pigment(hex_color)
         branch = min(reversed(axes), key=lambda p: squared_length(difference(p, origin)))

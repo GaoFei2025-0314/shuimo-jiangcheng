@@ -360,8 +360,9 @@
       surface('听涛 · 登陆口散石','东湖听涛',toeStone,'ShoreStone',rocks.mesh(toeStone,false).geometry);
       windSurface('听涛 · 岸脚疏芦', reedInk, 'Reeds', reeds);
       pathRecord(landmarkGrounds.xingyin,promenade);
-      for (const z of [-193,-183,-173,-161,-153]) {
-        const p=lakesideWalk(z); p.x-=4.7;
+      // 水杉从两座步桥之间向北随堤转弯。树列在步道陆侧，桥口留出观湖空隙。
+      for (const z of [-224,-219,-214,-209,-205,-201,-197,-193,-189,-182,-178,-174,-169,-165,-154,-150]) {
+        const p=lakesideWalk(z); p.x-=3.5 + .75*Math.sin(z*1.4);
         landmarkGrounds.xingyin.shade.push(p);
       }
     }

@@ -302,12 +302,16 @@
     model('park_pavilion','西区 · 南侧游亭',-14.97,7.30,upper,.52,-Math.PI/2);
     result.axis={entry:at(-44.1,-19.2,lower),gate:at(-26.6,-14.49,middle),pool:at(-16.55,-1.22,upper),tower:at(-12.4,0,upper)};
 
-    // Two loose colonies on the pool embankment leave the stairs and the view axis open.
+    // Low colonies follow the pool and break up the exposed foot of the sunny slope.
     const undergrowth = [
       [[-21.72,-2.76,.70,1.04],[-21.24,-1.64,.45,.65],[-22.08,-1.34,.56,.82],[-21.77,-.35,.53,.72],[-21.50,1.05,.42,.52]],
-      [[-19.36,4.45,.56,.68],[-19.02,5.73,.73,1.17],[-18.72,6.72,.47,.58],[-18.90,7.64,.56,.80],[-18.05,8.19,.61,.95]]
+      [[-19.36,4.45,.56,.68],[-19.02,5.73,.73,1.17],[-18.72,6.72,.47,.58],[-18.90,7.64,.56,.80],[-18.05,8.19,.61,.95]],
+      [[-27.8,-2.3,1.1,1.5],[-26.9,-1.4,.82,1.26],[-26.4,.25,.68,1.05],[-25.8,1.5,1.17,1.32]],
+      [[-23.1,5.6,.86,1.28],[-22.4,6.8,1.12,1.65],[-22.8,7.8,.77,1.15]],
+      [[-20.4,10.8,.87,1.16],[-19.7,12,1.05,1.6],[-19.1,13.1,.79,1.26],[-18.8,14.2,.67,.92]]
     ];
-    const leaf = new THREE.IcosahedronGeometry(1,1), foliage = new Acc(), shadedFoliage = new Acc();
+    const leaf = new THREE.IcosahedronGeometry(1,1), lowLeaf = new THREE.IcosahedronGeometry(1);
+    const foliage = new Acc(), shadedFoliage = new Acc();
     const leafWash = inkMat(.26,false,['#51634d','#879879']);
     const shadeWash = inkMat(.18,false,['#455744','#75896d']);
     const parkStreets = cityGround.streets.filter(s=>s.group===group ||
@@ -325,7 +329,7 @@
       for (const [k,[dx,dz,size,lift]] of [[0,0,1,.34],[-.35,.18,.68,.30],[.23,-.31,.69,.44],[.18,.23,.52,.65]].entries()) {
         const q=at(x+spread*(Math.cos(angle)*dx-Math.sin(angle)*dz),z+spread*(Math.sin(angle)*dx+Math.cos(angle)*dz));
         const mass=(i+k+side)%3===0 ? shadedFoliage : foliage;
-        mass.place(leaf,q.x,q.y+height*lift,q.z,spread*size,height*(k===0?.39:.31),spread*size*.76,angle+k*.29);
+        mass.place(side < 2 ? leaf : lowLeaf,q.x,q.y+height*lift,q.z,spread*size,height*(k===0?.39:.31),spread*size*.76,angle+k*.29);
       }
     }
     surface('西区 · 池院坡腰浅叶灌丛','BankGrass',leafWash,foliage.mesh(leafWash,false).geometry,false);

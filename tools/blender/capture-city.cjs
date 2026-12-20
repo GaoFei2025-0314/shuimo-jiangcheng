@@ -142,7 +142,7 @@ function capture() {
     });
     const houseTypes = new Set(Object.keys(city.lots).map(key => key.replace(/_\d+$/, '')));
     const treeSpecies = new Set(Object.values(city.vegetation).map(tree => tree.species));
-    if (houseTypes.size !== 7 || treeSpecies.size !== 4 || Object.keys(city.landmarks).length !== 15 || !city.landmarks.lake ||
+    if (houseTypes.size !== 7 || treeSpecies.size !== 5 || !treeSpecies.has('redwood') || Object.keys(city.landmarks).length !== 15 || !city.landmarks.lake ||
         city.meshes.filter(m => m.material === 'Land').length !== 3)
       throw new Error('Missing landmarks, districts or banks. Rebuild dist/index.html before capture.');
     const parkKeys = city.parkAssets.map(asset => asset.key).sort();

@@ -58,6 +58,46 @@ test('five seasonal scrolls switch via radiogroup and keyboard without recompili
   expect(programsAfter).toBe(programsBefore);
 });
 
+test('portrait compositions separate the two hills and frame the dormitory and pavilion with trees', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?debug');
+  await expect.poll(() => page.evaluate(() => Boolean(window.__ready && window.__dbg)), STARTUP).toBe(true);
+  const positions = await page.evaluate(() => {
+    const { camera, AT, terrainTop } = window.__dbg;
+    return [AT.tv, AT.tower].map(({x,z}) =>
+      new THREE.Vector3(x,terrainTop(x,z),z).project(camera).x);
+  });
+  expect(positions[0]).toBeLessThan(-.2);
+  expect(positions[1]).toBeGreaterThan(.35);
+
+  // Project actual crown centres, counting only trees between the camera and the landmark.
+  for (const [walk, species, site] of [['wuda-arch','cherry','wuda'], ['lake-dyke','redwood','lake']]) {
+    await page.evaluate(key => { location.hash = 'walk=' + key + '&season=spring'; }, walk);
+    await expect(page.locator('#walk-view')).toHaveValue(walk);
+    await expect.poll(() => page.evaluate(([species,site]) => {
+      const { camera,scene } = window.__dbg;
+      const focus = scene.children.find(n => n.userData.modelKey === site);
+      const entry = focus.localToWorld(new THREE.Vector3(0, 2.4, site === 'wuda' ? 4.9 : 0)).project(camera);
+      let left = 0, right = 0;
+      for (const mesh of scene.children) {
+        const tree = mesh.userData.vegetation;
+        if (tree?.species !== species || tree.part !== 'foliage') continue;
+        const poses = mesh.userData.authoredMatrices;
+        const center = mesh.geometry.boundingBox.getCenter(new THREE.Vector3());
+        for (let i = 0; i < poses.length; i += 16) {
+          const p = center.clone().applyMatrix4(new THREE.Matrix4().fromArray(poses,i)).project(camera);
+          if (p.z < -1 || p.z >= entry.z || Math.abs(p.y) > 1 || Math.abs(p.x) > 1) continue;
+          if (p.x < entry.x - .15) left++;
+          if (p.x > entry.x + .15) right++;
+        }
+      }
+      return Math.abs(entry.x) < .6 && Math.abs(entry.y) < .45 &&
+        (site === 'wuda' ? left > 0 && right > 0 : left >= 4);
+    }, [species,site]), { message: walk }).toBe(true);
+  }
+});
+
 test('URL season state normalizes invalid keys and persists across view and scenic walk transitions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?debug#view=wuda&season=Spring');
@@ -131,7 +171,7 @@ test('URL season state normalizes invalid keys and persists across view and scen
   expect(baotongJoin.maxZ).toBeLessThanOrEqual(34);
   expect(baotongJoin.seamDist).toBeLessThan(0.25);
 
-  // Step through all 5 scenic walks and verify camera pitch (12°–22°), distance (35–68), and ground clearance.
+  // The dormitory walk looks through the flowers just above horizontal. The other walks overlook the paths.
   for (const key of ['wuda-arch', 'lake-dyke', 'moshan-steps', 'qintai-lake', 'baotong-steps']) {
     await walk.selectOption(key);
     await expect(page).toHaveURL(new RegExp(`#walk=${key}&season=spring$`));
@@ -145,8 +185,9 @@ test('URL season state normalizes invalid keys and persists across view and scen
       return { clearance: camera.position.y - ground, dist, pitchDeg };
     });
     expect(pose.clearance, `${key} clearance`).toBeGreaterThan(2);
-    expect(pose.pitchDeg, `${key} pitch`).toBeGreaterThanOrEqual(12);
-    expect(pose.pitchDeg, `${key} pitch`).toBeLessThanOrEqual(22);
+    const [low, high] = key === 'wuda-arch' ? [5, 6] : [12, 22];
+    expect(pose.pitchDeg, `${key} pitch`).toBeGreaterThanOrEqual(low);
+    expect(pose.pitchDeg, `${key} pitch`).toBeLessThanOrEqual(high);
     expect(pose.dist, `${key} dist`).toBeGreaterThanOrEqual(35);
     expect(pose.dist, `${key} dist`).toBeLessThanOrEqual(68);
   }

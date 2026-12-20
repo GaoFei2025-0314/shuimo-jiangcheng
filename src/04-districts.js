@@ -129,10 +129,14 @@
       Math.abs(row.edges[1].outer.z-16.1)<Math.abs(best.edges[1].outer.z-16.1) ? row : best);
     const parkLink=parkStation.edges[1].outer;
     const curbExit=parkLink.clone().addScaledVector(parkStation.normal,1.45);
-    const parkTurn=new THREE.CatmullRomCurve3([parkLink,curbExit,V(-17.5,0,14.1),V(-19,0,12.1),V(-22,0,8)]);
+    // Follow the flatter toe of the road cut before turning uphill to the west gate.
+    // A wide ribbon draped across the steep bank reads as a vertical wall from the tower.
+    const parkTurn=new THREE.CatmullRomCurve3([parkLink,curbExit,V(-18,0,14.4),V(-19.5,0,12.3),
+      V(-22.9,0,8.7),V(-26.8,0,5.1),V(-29.5,0,2.9),V(-31.2,0,.7),V(-32.3,0,-1.8),V(-32.7143,0,-4)]);
     const parkEntry=parkTurn.getSpacedPoints(Math.ceil(parkTurn.getLength()/.7));
     route({ name: '蛇山东麓土径', group: wuchang, width: 1.04, earthy: true, entryHeight:parkLink.y,
-      points: [...parkEntry,...points([-25,4],[-28.1,1.8],[-29.1,.1],[-31.0,-2.1],[-32.7143,-4],[-31,-12],
+      widthAt: d => 1.04 - .43*THREE.MathUtils.smoothstep(d,1,5)*(1-THREE.MathUtils.smoothstep(d,21,26)),
+      points: [...parkEntry,...points([-31,-12],
         [-24,-25],[-13,-36],[-1,-42],[17,-43],[27,-53])] });
     wuhanApproachFeatures[0].parkLink = parkLink;
     for (const [x,z,yaw,kind] of [[-23,30,.15,'arcade'],[-12,29,.22,'lane'],[4,36,.25,'lane'],

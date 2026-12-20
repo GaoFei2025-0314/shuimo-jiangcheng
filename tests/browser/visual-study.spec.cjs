@@ -469,7 +469,7 @@ test('street trees and tower groups follow the same ground and corridors as the 
     }
     return { trees, tall, banks:[...banks], maxRootGap, minBridgeClearance, minRoadEdge };
   });
-  expect(Object.keys(result.trees).sort()).toEqual(['broadleaf','cherry','pine','willow']);
+  expect(Object.keys(result.trees).sort()).toEqual(['broadleaf','cherry','pine','redwood','willow']);
   expect(Object.values(result.trees).every(n => n > 0)).toBe(true);
   expect(result.maxRootGap).toBeLessThan(.17);
   expect(result.minBridgeClearance).toBeGreaterThan(12);

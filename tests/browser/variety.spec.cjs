@@ -101,7 +101,7 @@ test('trees load from the baked vegetation', async ({ page }) => {
     return { variants, sprigs: sprigs.map(mesh => mesh.geometry.getAttribute('position').count) };
   });
   expect([...new Set(Object.values(baked.variants).map(tree => tree.species))].sort())
-    .toEqual(['broadleaf', 'cherry', 'pine', 'willow']);
+    .toEqual(['broadleaf', 'cherry', 'pine', 'redwood', 'willow']);
   for (const [key, tree] of Object.entries(baked.variants)) {
     expect(tree.variant, key).toBe(key);
     expect(Object.keys(tree.parts).sort(), key).toEqual(['foliage', 'wood']);
@@ -139,8 +139,8 @@ test('near foliage carries brush stroke coordinates', async ({ page }) => {
       });
       return { species, variant, detail, farVertices: farGeometry.getAttribute('position').count };
     }));
-  const strokeType = { broadleaf: 2, cherry: 2, pine: 3, willow: 4 };
-  expect(foliage).toHaveLength(12);
+  const strokeType = { broadleaf: 2, cherry: 2, pine: 3, redwood: 3, willow: 4 };
+  expect(foliage).toHaveLength(15);
   for (const { species, variant, detail, farVertices } of foliage) {
     expect(farVertices, variant).toBe(36);
     for (const [tier, geometry] of detail.entries()) {
@@ -262,7 +262,7 @@ test('each tree species grows in three variants', async ({ page }) => {
   });
   expect(Object.fromEntries(Object.entries(species).map(([name, placements]) =>
     [name, new Set(placements.map(p => p.variant)).size]))).toEqual({
-    broadleaf: 3, cherry: 3, pine: 3, willow: 3
+    broadleaf: 3, cherry: 3, pine: 3, redwood: 3, willow: 3
   });
   let total = 0, repeated = 0;
   for (const placements of Object.values(species)) {
