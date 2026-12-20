@@ -120,6 +120,7 @@
 
     const treeTypes = {
       pine: { material: 'plantPine', radius: 2.75, wind: .51 },
+      redwood: { material: 'plantRedwood', radius: 1.54, wind: .34 },
       broadleaf: { material: 'plantBroadleaf', radius: 2.60, wind: .66 },
       willow: { material: 'plantWillow', radius: 2.65, wind: 1.18 },
       cherry: { material: 'plantCherry', radius: 2.80, wind: .92 }
@@ -163,24 +164,26 @@
     const roots = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     const transform = new THREE.Object3D();
     const plantedVariants = new WeakMap();
-    function plant(species, x, z, spread, height, rng) {
+    function plant(species, x, z, spread, height, rng, bed = null) {
       const model = treeTypes[species], radius = model.radius * spread;
+      // 手工定位的树穴让枝叶伸过步道，树干仍须避开屋基与路缘。
+      const gap = bed ? .85 : radius + 2.4;
       const [cx, cz] = cell(x, z);
       if (BRIDGES.some(([a, b]) => distanceTo(x, z, a, b) < 12 + radius) ||
           (roadAt(x,z)?.distance ?? Infinity) < approachHalfWidth + radius + .45 ||
-          landmarkGrids.some(b => x + radius + 2.4 > b.min.x && x - radius - 2.4 < b.max.x
-                              && z + radius + 2.4 > b.min.z && z - radius - 2.4 < b.max.z) ||
+          landmarkGrids.some(b => x + gap > b.min.x && x - gap < b.max.x
+                              && z + gap > b.min.z && z - gap < b.max.z) ||
           towerPark.assetBounds.some(b => x+radius+.6>b.min.x && x-radius-.6<b.max.x
                                       && z+radius+.6>b.min.z && z-radius-.6<b.max.z) ||
           parkCourts.some(court=>inPoly(court,x,z) || roots.some(([dx,dz])=>inPoly(court,x+dx*radius*.62,z+dz*radius*.62))) ||
           occupied(x, z, radius * .81 + .42) ||
-          roadCells.get(keyAt(cx, cz))?.some(road => distanceTo(x, z, road.a, road.b) < road.width / 2 + (road.scenicWalk ? .38 : radius * .65 + .48)))
+          roadCells.get(keyAt(cx, cz))?.some(road => distanceTo(x, z, road.a, road.b) < road.width / 2 + (bed ? gap : road.scenicWalk ? .38 : radius * .65 + .48)))
         return false;
       const costs = model.variants.map(() => 0);
       for (let i = cx - 1; i <= cx + 1; i++) for (let j = cz - 1; j <= cz + 1; j++) {
         for (const tree of trunks.get(keyAt(i, j)) ?? []) {
           const distance = Math.hypot(x - tree.x, z - tree.z);
-          if (distance < (radius + tree.radius) * .64) return false;
+          if (distance < (radius + tree.radius) * (bed ? .45 : .64)) return false;
           if (tree.species === species && distance < 9) costs[tree.variant] += 1 / (1 + distance * distance);
         }
       }
@@ -193,11 +196,11 @@
         if (!Number.isFinite(sample) || Math.abs(sample - elevation) > .24 + .50 * height) return false;
       }
       transform.position.set(x, elevation - .06, z);
-      transform.rotation.set(0, rng() * Math.PI * 2, 0);
-      transform.scale.set(spread, height, spread * (.90 + rng() * .19));
+      transform.rotation.set(0, bed ? bed.yaw : rng() * Math.PI * 2, 0);
+      transform.scale.set(spread, height, bed ? spread : spread * (.90 + rng() * .19));
       transform.updateMatrix();
       const matrix = transform.matrix.clone();
-      const variant = chooseVariant(costs, x, z);
+      const variant = bed ? bed.variant : chooseVariant(costs, x, z);
       model.instances.push(matrix);
       plantedVariants.set(matrix, variant);
       groundContacts.push({x,z, rx:.55+radius*.44, rz:.45+radius*.25,c:.78,s:.626,tree:true});
@@ -227,9 +230,13 @@
     }
     const westParkTrees = seeded(0x7ef245df);
     for (const {species,x,z,spread,height} of towerPark.plantBeds) plant(species,x,z,spread,height,westParkTrees);
-    const forecourtTrees = seeded(0x753cb64);
+    const forecourtTrees = seeded(0x753cb64), tingtaoTrees = seeded(0x73ad6);
     for (const [key, ground] of Object.entries(landmarkGrounds)) {
       for (const p of ground.shade) {
+        if (key === 'xingyin') {
+          plant('redwood', p.x, p.z, .84 + .26*tingtaoTrees(), .92 + .40*tingtaoTrees(), tingtaoTrees);
+          continue;
+        }
         const lakeside = key === 'qintai', forecourt = key === 'guiyuan';
         if (plant(lakeside ? 'willow' : 'broadleaf', p.x, p.z,
           lakeside || forecourt ? .73 : .87, lakeside ? .82 : forecourt ? .96 : .82, forecourtTrees) || key !== 'museum') continue;
@@ -468,6 +475,18 @@
     for (const [key, trees] of trunks) {
       trunks.set(key,trees.filter(({x,z}) => !removed.has(keyAt(x,z))));
     }
+
+    // 斋舍前两层樱树夹景。以中券门所在的楼体为基准，给石阶留一条通视线。
+    // 横纵偏移、冠幅、树高、树形。轮换朝向，避免相邻花冠重复。
+    const cherryBeds = [
+      [-16.5,-8.9,1.22,1.29,0], [-12.7,-8.6,1.20,1.12,1], [-6.5,-8,1.19,1.30,2],
+      [.3,-11.7,1.36,1.83,0], [11.3,-11.3,1.28,1.70,1], [15.1,-11.5,1.39,1.65,2],
+      [19.1,-12,1.22,1.37,0], [3.1,-16,1.35,1.68,1], [14.4,-16.8,1.33,2.02,2],
+      [8.2,-22.1,1.57,1.76,0], [18,-23.7,1.71,1.93,1]
+    ];
+    cherryBeds.forEach(([dx,dz,spread,height,variant],i) => {
+      plant('cherry', AT.wuda.x+dx, AT.wuda.z+dz, spread, height, null, {variant, yaw: i*2.4});
+    });
 
     const bankShade = seeded(0x2c7bbe);
     for (const { groves } of riverfrontBlocks) {
@@ -981,7 +1000,8 @@
               }
             #endif
             if (uSpring + uAutumn + uSnow > .001) {
-              float isPine = step(vTreeMeta.x, .58);
+              float isRedwood = step(vTreeMeta.x, .41);
+              float isPine = step(vTreeMeta.x, .58) - isRedwood;
               float isBroad = step(.58, vTreeMeta.x) * step(vTreeMeta.x, .79);
               float isCherry = step(.79, vTreeMeta.x) * step(vTreeMeta.x, 1.05);
               float isWillow = step(1.05, vTreeMeta.x);
@@ -989,11 +1009,14 @@
               if (uSpring > .001) {
                 pigment = mix(pigment, vec3(.86, .68, .66) * crownShade, uSpring * isCherry * .78);
                 pigment = mix(pigment, vec3(.62, .69, .54) * crownShade, uSpring * isWillow * .52);
+                pigment = mix(pigment, vec3(.45, .62, .46) * crownShade, uSpring * isRedwood * .50);
               }
               if (uAutumn > .001) {
                 vec3 autumnBroad = mix(vec3(.73, .56, .33), vec3(.68, .36, .27), step(.68, vTreeMeta.y));
                 pigment = mix(pigment, autumnBroad * crownShade, uAutumn * isBroad * .76);
                 pigment = mix(pigment, vec3(.70, .61, .39) * crownShade, uAutumn * isWillow * .68);
+                vec3 russet = mix(vec3(.62, .29, .17), vec3(.82, .49, .25), vTreeMeta.y);
+                pigment = mix(pigment, russet * crownShade, uAutumn * isRedwood * .74);
               }
               if (uSnow > .001) {
                 float leafSnow = uSnow * smoothstep(.42, .76, normal.y + (vnoise(vWorld.xz * .28 + vSprig.xz * .9) - .5) * .18)
@@ -1080,6 +1103,30 @@
       mesh.userData.vergePlanting=true;
       scene.add(mesh);
     };
+    // A single soft wash connects the trunks on the flat, pale bank. Keep openings at both bridges.
+    const bankSoil = [], bankCover = [];
+    for (const tree of scene.children) {
+      const kind = tree.userData.vegetation;
+      if (kind?.species !== 'redwood' || kind.part !== 'wood') continue;
+      const matrix = new THREE.Matrix4();
+      for (let i = 0; i < tree.count; i++) {
+        tree.getMatrixAt(i, matrix);
+        const {x,z} = V().setFromMatrixPosition(matrix);
+        const base = V(x, plantingSurface(x,z) + .035, z);
+        let last;
+        for (let j = 0; j <= 14; j++) {
+          const angle = j*Math.PI/7, width = 1.5 + .3*Math.sin(angle*3 + x);
+          const p = V(x + width*Math.cos(angle), 0, z + width*1.42*Math.sin(angle));
+          p.y = (plantingSurface(p.x,p.z) ?? LAND_Y) + .021;
+          if (last) {
+            bankSoil.push(...base.toArray(), ...p.toArray(), ...last.toArray());
+            bankCover.push(.78,0,0);
+          }
+          last = p;
+        }
+      }
+    }
+    show('东湖听涛','水杉根部淡墨','BankGrass',rootSoil,bankSoil,bankCover);
     for (const [group,x,z,spread] of [
       ['汉阳滨水街巷地面',-226,40,1.08],
       ['武昌滨水街巷地面',-50.70,79.20,.82],

@@ -1005,7 +1005,8 @@
     // 15.4) and cut the eastern ridge back to that floor, so the plinth shows on every side.
     { at: AT.tower, yaw: .18, scale: .88, x: [-12.4, 12.4], z: [-15.6, 15.6] },
     { at: AT.honglou, yaw: 0, scale: .8, x: [-22.85, 22.85], z: [-9.48, 11.77] },
-    { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27] },
+    // Round the drop below the dormitory apron without raising the north edge of this DEM tile.
+    { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27], fill: 4 },
     // Baotong's halls step down from the pagoda court to the plain. The court keeps the height
     // the temple was modelled for, 2.97 above the plain, wherever the finer survey puts the crest.
     { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, 7.5], level: LAND_Y + BAOTONG_COURT, bank: 16 },
@@ -1015,13 +1016,22 @@
     // gullies the 30 m survey finds beneath its west side: the hill itself is filled up to the
     // podium's footing and falls back to the slope over a broad shoulder.
     { at: AT.chutian, yaw: 0, scale: .82, x: [-14.3, 14.3], z: [-14.1, 12.5], drop: .64, apron: 1.2, bank: 5, fill: 13 },
-    { at: AT.chutian, yaw: 0, scale: .82, x: [-6, 6], z: [12.5, 26.5], drop: .64, apron: .8, bank: 4, fill: 9 }
+    // Carry the stair shoulder down the south slope to the mountain path, clear of the lake.
+    { at: AT.chutian, yaw: 0, scale: .82, x: [-6, 6], z: [12.5, 26.5], drop: .64, apron: .8, bank: 4, fill: 17 }
   ].map(seat => ({ ...seat, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) }));
   const SEAT_APRON = 1.6, SEAT_BANK = 7;
   const hillRise = h => {
     const toe = THREE.MathUtils.smoothstep(h, .04, 1.45);
     return LAND_Y + (.03+h)*toe - .075*(1-toe);
   };
+  // Above the dormitory the fivefold relief would hide the sky over the tiled roofs.
+  // Ease from the original slope at the terrace to nearly natural relief higher up.
+  function luojiaRise(y, terrace) {
+    const rise = y - terrace;
+    if (rise <= 0) return y;
+    const scale = THREE.MathUtils.lerp(1, .195, rise / (rise + .04));
+    return terrace + rise * scale;
+  }
   function cutForSeats(field, x, z, y) {
     for (const seat of landmarkSeats) {
       const dx = x-seat.at.x, dz = z-seat.at.z;
@@ -1045,13 +1055,14 @@
   const hillGround = new Map();
   const HILLS = GEO.hills.map(t => {
     const f = hillField(t), pk = geo(t.peak[0], t.peak[1]), guishan = t.name === '龟山';
+    const dormTerrace = t.name === '珞珈山' ? hillRise(sampleField(f, AT.wuda.x, AT.wuda.z)) : null;
     // Coarse fields (90 m samples) are subdivided; fine fields already sample every 30 m.
     const SUB = Math.abs(f.dx) > 4 ? 3 : 1, cols = (f.nx - 1) * SUB + 1, rows = (f.nz - 1) * SUB + 1;
     const pos = new Float32Array(cols * rows * 3), idx = [], points = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const x = f.x0 + i / SUB * f.dx, z = f.z0 + j / SUB * f.dz, h = sampleField(f, x, z), k = (j * cols + i) * 3;
       const coast = groundSampler(coastGround, x, z);
-      const y = hillRise(h);
+      const y = dormTerrace == null ? hillRise(h) : luojiaRise(hillRise(h), dormTerrace);
       pos[k] = x - pk.x;
       const grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
       // A seat that fills its footing keeps the hill there even where the shore bank would take over;

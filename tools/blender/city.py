@@ -408,7 +408,7 @@ def paper_crown_points(part, points):
 
 def city_trees(captured, parent, paper_roots):
     """Link editable trees to one colored mesh per form, using the web placements."""
-    names = {"pine": "松林", "broadleaf": "阔叶树", "willow": "岸柳", "cherry": "樱树"}
+    names = {"pine": "松林", "broadleaf": "阔叶树", "willow": "岸柳", "cherry": "樱树", "redwood": "水杉"}
     collections = {}
     for variant, batch in captured.items():
         species = batch.get("species", variant)

@@ -180,9 +180,10 @@
       const distance = Math.max(pose.distance, close.width * H / (2 * W * Math.tan(halfFov)));
       return { target, pos: target.clone().addScaledVector(front, distance) };
     }
-    // 竖屏沿龟蛇两山的轴线取景，让地标前后展开。
+    // 竖屏让大桥沿对角线连接左上电视塔与右下黄鹤楼，窄屏仍按各地标边界退让。
+    const portraitCore = W < H && key === 'core';
     let base = VIEWS[key];
-    if (W < H && key === 'core') base = orbit(geo(114.2855, 30.5528), 32, 440, 55, 14);
+    if (portraitCore) base = orbit({ x: -86, z: -49 }, 85, 428, 29, 14);
     if (W < H && key === 'home') return portraitHomeView();
     if (key === 'home' && !layout.compact && safeRect.bottom < H) {
       // 武昌东南街区前排的屋脚对齐导览安全线。沿画面竖轴平移，保留江天地平线。
@@ -214,7 +215,8 @@
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
     // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
     if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
-    const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill);
+    if (portraitCore) fill = .95;
+    const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill, portraitCore);
     if (key === 'core' && !layout.compact && W >= H) {
       // 江面和大桥压在导览之上，天空留给远山和太阳。
       view.target.y += -12.0;
@@ -295,9 +297,10 @@
   }
   const qintaiGroundY = plantingSurface(qintai.position.x, qintai.position.z) ?? terrainTop(qintai.position.x, qintai.position.z);
   const scenicWalkViews = {
-    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicPose(wuda, -34, 46, 50, 15.5, -2, 4.8, 2)],
-    'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x + 1, LAND_Y + 3.8, xingyin.position.z - 2, -21, 42, 15.5)],
-    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 13, 68, 56, 15.5, 0, 8.5, 2)],
+    // 贴着花冠望向中券门，保留瓦檐上方的天光。
+    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, 22.85, -34, 5.4)],
+    'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x - 4, LAND_Y + 3.8, xingyin.position.z - 1, -17.5, 53, 15)],
+    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 13, 68, 62, 15.5, 0, 10.5, 2)],
     'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
     'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 60, 15.5, 0, 10.5, 2)],
   };
