@@ -265,10 +265,10 @@ test('scenic walks build under 3,000 triangles, stay strictly on land, and regis
     'function section(a, b, center, width) { const dx = b.x - a.x, dz = b.z - a.z, h = width / (2 * Math.hypot(dx, dz)); return [V(center.x - dz * h, center.y, center.z + dx * h), V(center.x + dz * h, center.y, center.z - dx * h)]; }',
     'function surface(name, group, material, key, geometry) { const m = new THREE.Mesh(geometry, material); m.name = name; builtMeshes.push(m); return m; }',
     scenicMatch[0],
-    'return { builtMeshes, streets: cityGround.streets, onLand };'
+    'return { builtMeshes, streets: cityGround.streets, onLand, chutian, landHeightAt };'
   ].join('\n');
 
-  const { builtMeshes, streets, onLand } = compileFunction(source, ['THREE', 'decodeBase64'])(THREE, decodeBase64);
+  const { builtMeshes, streets, onLand, chutian, landHeightAt } = compileFunction(source, ['THREE', 'decodeBase64'])(THREE, decodeBase64);
   assert.equal(builtMeshes.length, 4, 'all 4 outer scenic walks are built');
   let totalTriangles = 0;
   for (const mesh of builtMeshes) {
@@ -290,6 +290,22 @@ test('scenic walks build under 3,000 triangles, stay strictly on land, and regis
   }
   assert.ok(totalTriangles < 3000, `total scenic walk triangles (${totalTriangles}) < 3000`);
   assert.ok(streets.length >= 60 && streets.every(s => s.scenicWalk === true && s.planted === true));
+
+  const { position, normal, walkEdge } = builtMeshes.find(m => m.name === '楚天台 · 登台石阶').geometry.attributes;
+  const sides = new Set();
+  for (let i = 0; i < position.count; i++) {
+    const p = new THREE.Vector3().fromBufferAttribute(position, i);
+    const gap = p.y - landHeightAt(p);
+    assert.ok(gap >= .02 && gap <= .18, `Moshan stair clearance ${gap}`);
+    chutian.worldToLocal(p);
+    // The bases at x = ±4.52 are each 2.45 units wide in tools/blender/chutian.py.
+    if (p.z >= 24.52 && p.z <= 26.45 && Math.abs(walkEdge.getX(i)) === 1) {
+      assert.ok(Math.abs(p.x) >= 4.52 - 2.45 / 2, 'paving spans the opening between the phoenixes');
+      sides.add(Math.sign(p.x));
+    }
+  }
+  assert.equal(sides.size, 2, 'paving meets both phoenix pedestals');
+  assert.ok(normal.array.some((n, i) => i % 3 === 2 && n > .99), 'stair risers face downhill');
 });
 
 test('printPlate on plain scroll produces pixel-identical RGBA output to the master baseline', async () => {

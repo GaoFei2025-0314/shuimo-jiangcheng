@@ -40,7 +40,7 @@
     wuda:    '一九三一年落成，依狮子山南坡而建，三座罗马券拱门连起四栋斋舍，门上是歇山亭楼，绿琉璃瓦掩在樱花里。',
     xingyin: '行吟阁立于听涛景区湖畔。三重攒尖顶下，屈原像面湖而立，荷风桥连接岸边游径。',
     lake:    '中国最大的城中湖，水域约三十三平方公里，绿道一百零五公里。磨山三面环水，自南岸伸入湖中。',
-    chutian: '立于磨山之巅，按楚国「章华台」形制而建，外五层内六层，高三十六米，台前三百四十五级石阶，顶置青铜凤标。',
+    chutian: '从湖畔凤标拾级而上，三百四十五级石阶通往磨山楚天台。台高三十五点二六米，外五层内六层，楼顶立一只铜凤。',
     hongshan:   '宝通禅寺依洪山南坡层层而上，为武汉四大丛林之一。寺后洪山宝塔始建于元代，八面七级，砖石仿木。',
     watertower: '一九〇九年落成，八角形塔身，高四十一米余，曾是汉口最高的建筑，塔顶兼作消防瞭望。',
     museum:     '楚式高台建筑，一主两翼，深檐高脊。馆藏曾侯乙编钟、越王勾践剑，是楚文化的重镇。',
@@ -300,7 +300,7 @@
     // 贴着花冠望向中券门，保留瓦檐上方的天光。
     'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, 22.85, -34, 5.4)],
     'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x - 4, LAND_Y + 3.8, xingyin.position.z - 1, -17.5, 53, 15)],
-    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 13, 68, 62, 15.5, 0, 10.5, 2)],
+    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 4, 68, 66, 13, 0, 11.7, 2)],
     'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
     'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 60, 15.5, 0, 10.5, 2)],
   };

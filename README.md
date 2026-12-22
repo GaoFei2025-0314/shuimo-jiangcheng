@@ -159,6 +159,8 @@ blender --background --factory-startup --python-exit-code 1 --python tools/blend
 npm run build
 ```
 
+楼体以实拍中的侧翼、重檐、门屋和石台为参照。顶檐宽约为二层主檐的 36%，楼顶铜凤按公开的 1.2 米与楼高 35.26 米的比例缩放。地图压缩了湖畔双凤至楼前的距离，石阶仅表现有代表性的坡段，未逐级复原全程。比例依据和实拍见[地标图录](docs/landmark-atlas.md)。
+
 在单文件地图的网址末尾加 `#walk=moshan-steps` 看石阶双凤，加 `#view=chutian` 看主楼全景。顶层「楚天臺」匾额沿用霞鹜文楷 TC 字形。铜凤原型由 Tripo Studio HD v2.5 生成，在 Blender 中调整尾羽弧度、重建网格并减面。重建读取随仓库提交的 `chutian_phoenix.json`，无需连接 Tripo。原始导出 `output/architecture/chutian-phoenix.glb` 仅留在本地，供重新雕刻。
 
 ### 编辑全城场景

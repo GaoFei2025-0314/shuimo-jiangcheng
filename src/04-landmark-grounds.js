@@ -680,7 +680,7 @@
       app.cleanups.push(() => scenicStone.dispose());
 
       const RAIL_U = [-1, -.5, 0, .5, 1];
-      function layScenicWalk(name, group, controls, widthAt) {
+      function layScenicWalk(name, group, controls, widthAt, maxRiser = 0) {
         if (controls.length < 2) return;
         const curve = new THREE.CatmullRomCurve3(controls, false, 'catmullrom', .5);
         const totalLen = Math.max(1, curve.getLength());
@@ -729,12 +729,29 @@
           prevRow = cur;
         }
         if (rows.length < 2) return;
+        const sections = [rows[0].rails];
+        for (let i = 1; i < rows.length; i++) {
+          const a = rows[i - 1], b = rows[i];
+          const drop = maxRiser && Math.max(...a.rails.map((p, k) => p.y - b.rails[k].y));
+          // Cut treads only on the climb. Keep the landing and steep lower slope flush with the hill.
+          if (drop > .04 && drop < (b.t - a.t) * totalLen * 1.25) {
+            const count = Math.ceil(drop / maxRiser);
+            for (let j = 1; j <= count; j++) {
+              const back = sections.at(-1);
+              const front = j === count ? b.rails : a.rails.map((p, k) => p.clone().lerp(b.rails[k], j / count));
+              const lip = front.map((p, k) => p.clone().setY(back[k].y));
+              // Split normals at the tread nosing and the foot of each riser.
+              sections.push(lip, lip, front, front);
+            }
+          } else sections.push(b.rails);
+        }
         const cols = RAIL_U.length;
-        const points = rows.flatMap(r => r.rails);
-        const edges = rows.flatMap(() => RAIL_U);
+        const points = sections.flat();
+        const edges = sections.flatMap(() => RAIL_U);
         const indices = [];
         const tris = [];
-        for (let i = 1; i < rows.length; i++) {
+        for (let i = 1; i < sections.length; i++) {
+          if (sections[i] === sections[i - 1]) continue;
           for (let c = 0; c < cols - 1; c++) {
             const a = (i - 1) * cols + c, b = a + 1, d = i * cols + c, e = d + 1;
             const pA = points[a], pB = points[b], pD = points[d], pE = points[e];
@@ -795,12 +812,14 @@
         t => THREE.MathUtils.lerp(2.15, 1.85, t)
       );
 
+      // The two phoenix plinths flank the full 7.28-unit stair in tools/blender/chutian.py.
       layScenicWalk(
         '楚天台 · 登台石阶',
         '楚天台',
         [[0, 14.6], [0, 19.5], [0, 24.8], [0, 30.2], [.35, 34.2], [.85, 38.2]]
           .map(([x, z]) => plan(chutian, x, z)),
-        t => THREE.MathUtils.lerp(2.25, 1.85, t)
+        t => THREE.MathUtils.lerp(7.28 * chutian.scale.x, 1.85, THREE.MathUtils.smoothstep(t, .51, .8)),
+        .10
       );
 
       layScenicWalk(

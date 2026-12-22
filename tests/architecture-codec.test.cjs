@@ -83,7 +83,7 @@ test('Python splits and rejoins the generated model blocks unchanged', () => {
 test('Chu Tiantai shares the stair and ridge phoenixes without increasing the original distant mesh budget', async () => {
   const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
   const { chutian } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
-  const birds = chutian.find(part => part.material === 'glaze' && part.transforms);
+  const birds = chutian.find(part => part.material === 'glaze' && part.transforms && !part.level);
   assert.ok(birds?.normals, 'the casting keeps its sculpted normals');
   assert.equal(birds.transforms.length, 3 * 12);
   const mounts = [0, 12, 24].map(offset => birds.transforms.slice(offset, offset + 12));
@@ -92,7 +92,11 @@ test('Chu Tiantai shares the stair and ridge phoenixes without increasing the or
   // Local -X points along the beak. Both birds face the stair axis.
   assert.ok(stairs[0][9] < 0 && stairs[0][0] < 0);
   assert.ok(stairs[1][9] > 0 && stairs[1][0] > 0);
-  assert.ok(mounts.some(m => m[9] === 0 && m[10] > 30), 'one finial on the ridge');
+  const finial = mounts.find(m => m[9] === 0 && m[10] > 30);
+  assert.ok(finial, 'one finial on the ridge');
+  // The unit-height bird sits above the entrance platform (local y = 3.68).
+  const height = finial[4], building = finial[10] + height - 3.68;
+  assert.ok(Math.abs(height / building - 1.2 / 35.26) < .001, 'finial scale follows the published heights');
 
   const uploaded = chutian.reduce((sum, part) => sum + part.indices.length / 3, 0);
   const distant = chutian.filter(part => part.level !== 'near').reduce((sum, part) =>
@@ -100,4 +104,21 @@ test('Chu Tiantai shares the stair and ridge phoenixes without increasing the or
   // Before the remodel the entire 9,250-triangle landmark was visible at every distance.
   assert.ok(uploaded <= 9250, `uploaded ${uploaded}`);
   assert.ok(distant <= 9250, `distant ${distant}`);
+});
+
+test('Chu Tiantai has a recessed entrance, broad second-storey wings and a narrow crown', async () => {
+  const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
+  const { chutian } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
+  const roof = chutian.find(p => p.material === 'roofGold' && !p.transforms && !p.level);
+  const [x, y, , step] = roof.frame;
+  const spans = [0, 0, 0, 0];
+  for (let i = 0; i < roof.vertices.length; i += 3) {
+    const h = y + roof.vertices[i + 1] * step;
+    const band = h < 13 ? 0 : h < 20 ? 1 : h < 29 ? 2 : 3;
+    spans[band] = Math.max(spans[band], Math.abs(x + roof.vertices[i] * step));
+  }
+  // Broad ranges from frontal photographs allow for perspective and stylisation.
+  const [porch, , middle, crown] = spans.map(n => n / spans[1]);
+  assert.ok(porch > .45 && porch < .78 && middle > .48 && middle < .70, spans.join(', '));
+  assert.ok(crown > .31 && crown < .42, spans.join(', '));
 });
