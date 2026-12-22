@@ -1333,7 +1333,7 @@
     const material = new THREE.ShaderMaterial({
       defines:depthReady ? {CONTOUR:1} : {},
       uniforms:{drawing:{value:null},depthMap:{value:null},tensorMap:{value:null},pixel:{value:new THREE.Vector2()},
-        leafMask:{value:null},leafLineRange:{value:leafLineRange},
+        leafMask:{value:null},leafLineRange:{value:leafLineRange},uFocusInk:{value:.58},
         strength:{value:1},aerial:{value:1},palette:{value:1},kuwahara:{value:1},lineWidth:{value:1},weatherScale:{value:1},spread:{value:.001},fovRatio:{value:1},clip:{value:new THREE.Vector2(1,9000)},
         mist:{value:new THREE.Vector2(300,1800)},paper:sharedInk.uPaper,ink:sharedInk.uInk,
         uTime:weatherU.uTime,...seasonU,
@@ -1373,7 +1373,7 @@
           uniform mat4 uCameraWorld;
           uniform vec3 uFocus;
           uniform vec2 uFocusRange;
-          uniform float uFocusStrength, uMassing;
+          uniform float uFocusStrength, uMassing, uFocusInk;
           varying vec3 worldRay;
           ${NOISE}
           // Reciprocal depth is linear across any flat face, so its second difference only
@@ -1553,7 +1553,7 @@
               float away=focusWashAt(surfaceAt.xz);
               float load=(1.-away)*uFocusStrength*uMassing;
               float shadeMask=(1.-away)*uFocusStrength*smoothstep(.64,.24,lightness(color));
-              color=mix(color,pow(color,vec3(1.88)),load*.58);
+              color=mix(color,pow(color,vec3(1.88)),load*uFocusInk);
               color=mix(color,pow(max(color,0.),vec3(1.94)),shadeMask*.52);
               color=mix(color,paper,away*uMassing*.24);
             }
@@ -1846,6 +1846,9 @@
       // World size of one print pixel per unit of view depth, for the surface-anchored grain.
       u.spread.value=2*Math.tan(THREE.MathUtils.degToRad(camera.fov)/2)/target.height;
       u.fovRatio.value=camU.uFovRatio.value;
+      // 桌面横幅的两江主景加深一层淡墨，保留竖屏、街巷和离线取景的原墨量。
+      const wideCore = activeView === 'core' && !layout.compact && W >= H && walkSelect.hidden && !captureMode;
+      u.uFocusInk.value = wideCore ? .66 : .58;
       u.strength.value=street;
       u.aerial.value=aerial;
       u.kuwahara.value=effectiveMotion ? .55 : 1;
