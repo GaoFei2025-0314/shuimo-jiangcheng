@@ -80,45 +80,50 @@ test('Python splits and rejoins the generated model blocks unchanged', () => {
   assert.ok(Number(out) > 15);
 });
 
-test('Chu Tiantai shares the stair and ridge phoenixes without increasing the original distant mesh budget', async () => {
+test('Moshan keeps the paired phoenixes at the foot and only a small finial on the roof', async () => {
   const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
-  const { chutian } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
-  const birds = chutian.find(part => part.material === 'glaze' && part.transforms && !part.level);
-  assert.ok(birds?.normals, 'the casting keeps its sculpted normals');
-  assert.equal(birds.transforms.length, 3 * 12);
-  const mounts = [0, 12, 24].map(offset => birds.transforms.slice(offset, offset + 12));
-  const stairs = mounts.filter(m => m[10] < 2).sort((a, b) => a[9] - b[9]);
-  assert.equal(stairs.length, 2);
-  // Local -X points along the beak. Both birds face the stair axis.
-  assert.ok(stairs[0][9] < 0 && stairs[0][0] < 0);
-  assert.ok(stairs[1][9] > 0 && stairs[1][0] > 0);
-  const finial = mounts.find(m => m[9] === 0 && m[10] > 30);
-  assert.ok(finial, 'one finial on the ridge');
-  // The unit-height bird sits above the entrance platform (local y = 3.68).
-  const height = finial[4], building = finial[10] + height - 3.68;
-  assert.ok(Math.abs(height / building - 1.2 / 35.26) < .001, 'finial scale follows the published heights');
+  const { chutian, moshan_gate: gate } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
+  const birds = gate.find(p => p.material === 'glaze' && !p.level);
+  assert.ok(birds?.normals, 'the two castings keep their sculpted normals');
+  assert.equal(birds.transforms.length, 2 * 12);
+  const pair = [0, 12].map(offset => birds.transforms.slice(offset, offset + 12)).sort((a, b) => a[9] - b[9]);
+  // Local -X points along the beak. The pedestals flank a 7.28-unit stair.
+  for (const [i, m] of pair.entries()) {
+    const sign = i ? 1 : -1;
+    assert.ok(m[9] * sign > 3.64 && m[0] * sign > 0);
+    assert.ok(m[10] > 0 && m[10] < 2);
+  }
+  const castings = chutian.filter(p => p.material === 'glaze');
+  assert.equal(castings.length, 1);
+  const [{ frame, vertices, transforms }] = castings;
+  assert.equal(transforms, undefined, 'no extra pair at the summit');
+  const ys = Array.from(vertices).filter((_, i) => i % 3 === 1).map(y => frame[1] + frame[3] * y);
+  const top = Math.max(...ys), seat = Math.min(...ys);
+  assert.ok(seat > 30 && Math.abs((top - seat) / (top - 3.68) - 1.2 / 35.26) < .001);
 
-  const uploaded = chutian.reduce((sum, part) => sum + part.indices.length / 3, 0);
-  const distant = chutian.filter(part => part.level !== 'near').reduce((sum, part) =>
+  const all = [...chutian, ...gate];
+  const uploaded = all.reduce((sum, part) => sum + part.indices.length / 3, 0);
+  const distant = all.filter(part => part.level !== 'near').reduce((sum, part) =>
     sum + (part.transforms ? part.transforms.length / 12 : 1) * part.indices.length / 3, 0);
-  // Before the remodel the entire 9,250-triangle landmark was visible at every distance.
+  // The pre-remodel budget covers both parts of the site together.
   assert.ok(uploaded <= 9250, `uploaded ${uploaded}`);
   assert.ok(distant <= 9250, `distant ${distant}`);
 });
 
-test('Chu Tiantai has a recessed entrance, broad second-storey wings and a narrow crown', async () => {
+test('Chu Tiantai steps back across five distinct eaves and has two upper stair flights', async () => {
   const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
   const { chutian } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
   const roof = chutian.find(p => p.material === 'roofGold' && !p.transforms && !p.level);
   const [x, y, , step] = roof.frame;
-  const spans = [0, 0, 0, 0];
+  const spans = [0, 0, 0, 0, 0];
   for (let i = 0; i < roof.vertices.length; i += 3) {
     const h = y + roof.vertices[i + 1] * step;
-    const band = h < 13 ? 0 : h < 20 ? 1 : h < 29 ? 2 : 3;
+    const band = h < 10 ? 0 : h < 16 ? 1 : h < 21 ? 2 : h < 26 ? 3 : 4;
     spans[band] = Math.max(spans[band], Math.abs(x + roof.vertices[i] * step));
   }
-  // Broad ranges from frontal photographs allow for perspective and stylisation.
-  const [porch, , middle, crown] = spans.map(n => n / spans[1]);
-  assert.ok(porch > .45 && porch < .78 && middle > .48 && middle < .70, spans.join(', '));
-  assert.ok(crown > .31 && crown < .42, spans.join(', '));
+  for (let i = 1; i < spans.length; i++) {
+    assert.ok(spans[i] > .60 * spans[i - 1] && spans[i] < spans[i - 1], spans.join(', '));
+  }
+  const treads = chutian.find(p => p.material === 'stone' && p.transforms && !p.level);
+  assert.equal(treads.transforms.length / 12, 22, 'upper treads complete the 323-step hillside flight');
 });

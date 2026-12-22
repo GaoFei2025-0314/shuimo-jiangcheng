@@ -3,6 +3,7 @@ import json
 from math import cos, pi, sin
 from pathlib import Path
 
+import bpy
 from mathutils import Matrix
 
 from gardens import Assembly, circular, elevation_prism, loft, rails, slab
@@ -29,12 +30,9 @@ def approach(site, detail):
         for i in range(count):
             height = bottom + (top - bottom) * (i + 1) / count
             placements.append(placement((0, y + depth * i, 0), 0, (1, depth, height)))
-    stairs = detail.part("磨山中轴 · stair balustrades", "stone")
-    for s in (-1, 1):
-        rails(stairs, [(s * 3.48, -24.52, .42), (s * 3.48, -17.22, 1.1),
-                      (s * 3.48, -16.13, 1.1), (s * 3.48, -9.65, 3.7)],
-              height=.85, pitch=1.8, width=.2)
-        slab(terrace, s * 4.52, -25.37, 2.45, 2.16, .01, .72)
+    stairs = Part("磨山中轴 · 石栏", "stone")
+    rails(stairs, [(0, -24.52, .42), (0, -17.22, 1.1), (0, -16.13, 1.1), (0, -9.65, 3.7)],
+          height=.85, pitch=1.8, width=.2)
 
     # The layered terrace ends expose dressed coping above the rough retaining courses.
     coping = detail.part("章华台式 · terrace coping and stair shoulder", "plaster")
@@ -43,7 +41,23 @@ def approach(site, detail):
             slab(coping, sign * (span / 2 + 3.5) / 2, y, span / 2 - 3.5, .29, z - .18, z + .045)
             slab(coping, sign * 3.55, y, .48, .46, z - .10, z + .18)
 
-    return tread.instance(placements)
+    # Low stone balustrades follow the terrace drop and stop short of the central stair.
+    parapet = Part("章华台 · 石栏", "stone")
+    slab(parapet, 0, 0, .23, .24, 0, .87)
+    slab(parapet, 0, 0, .28, .28, .87, .95)
+    for z in (.23, .71):
+        parapet.box((.5, 0, z), (1, .15, .115))
+    spans = []
+    for a, b, y in ((-11.76, -3.48, -9.47), (3.48, 11.76, -9.47)):
+        for i in range(5):
+            spans.append(placement((a + (b - a) * i / 5, y, PLATFORM), 0, ((b - a) / 5, 1, 1)))
+    for x in (-11.76, 11.76):
+        for i in range(12):
+            spans.append(placement((x, -9.47 + 1.73 * i, PLATFORM), pi / 2, (1.73, 1, 1)))
+    for i in range(14):
+        spans.append(placement((11.76 - 1.68 * i, 11.29, PLATFORM), pi, (1.68, 1, 1)))
+    sides = [placement((x, 0, 0)) for x in (-3.48, 3.48)]
+    return tread.instance(placements) + stairs.instance(sides, "near") + parapet.instance(spans, "near")
 
 
 def tail_scrolls(bases):
@@ -67,20 +81,32 @@ def tail_scrolls(bases):
     return feather.instance(curls, "near") + line.instance(curls, "near")
 
 
-def phoenixes(site, ridge):
-    """One patinated casting, with left/right placements turned inward about the feet."""
+def phoenix_casting():
     data = json.loads(Path(__file__).with_name("chutian_phoenix.json").read_text())
     casting = Part("楚天台 · 铜凤", "glaze", smooth_angle=76)
     casting.solid(data["vertices"], data["faces"])
+    return casting
+
+
+def foothill():
+    """A separate gate at the lower end of the trail, placed at terrain height by the map."""
+    site = Assembly("磨山凤标")
+    stone = site.part("凤标 · 石座", "stone")
     stand = site.part("凤标 · 铜座", "ink")
     bases = []
     for sign in (-1, 1):
-        x = sign * 4.52
-        slab(stand, x, -25.37, 1.65, 1.53, .72, .86)
-        circular(stand, x, -25.37, [(.73, .86), (.56, 1.08), (.61, 1.19)], sides=10)
-        bases.append(placement((x, -25.37, 1.16), pi if sign < 0 else 0))
+        x = sign * 4.25
+        slab(stone, x, 0, 1.64, 1.64, -.12, .22)
+        slab(stone, x, 0, 1.36, 1.36, .22, .87)
+        slab(stone, x, 0, 1.51, 1.51, .87, 1.03)
+        circular(stand, x, 0, [(.63, 1.03), (.46, 1.15), (.51, 1.28)], sides=10)
+        bases.append(placement((x, 0, 1.26), pi if sign < 0 else 0, (.75, .75, .75)))
     mounts = [base @ Matrix.Diagonal((8.75, 5.2, 6.82, 1)) for base in bases]
+    return site.finish() + phoenix_casting().instance(mounts) + tail_scrolls(bases)
 
+
+def finial(site, ridge):
+    stand = site.part("正脊 · 铜座", "ink")
     # Capped square lantern above the crossed gables.
     slab(stand, 0, 1, .62, .62, ridge, ridge + 1.16)
     slab(stand, 0, 1, .86, .86, ridge + .43, ridge + .58)
@@ -90,14 +116,21 @@ def phoenixes(site, ridge):
     # Preserve the published finial-to-building ratio above the entrance platform.
     seat = ridge + 1.69
     height = (seat - PLATFORM) * 1.2 / (35.26 - 1.2)
-    mounts.append(placement((0, 1, seat), pi, (height, height, height)))
-    return casting.instance(mounts) + tail_scrolls(bases)
+    bird = phoenix_casting().finish()
+    bird.matrix_world = placement((0, 1, seat), pi, (height, height, height))
+    # The roof ornament is only a fraction of the scale of the two full-sized gate birds.
+    modifier = bird.modifiers.new("屋脊铜凤减面", "DECIMATE")
+    modifier.ratio = .16
+    with bpy.context.temp_override(object=bird, active_object=bird):
+        bpy.ops.object.modifier_apply(modifier=modifier.name)
+    return bird
 
 
 def gallery(site, label, floor, width, depth, height, bays, balcony, projection, copies):
     """Recess the doors behind a free-standing colonnade on all four sides."""
     timber = site.part(label + " · 梁枋", "timber")
-    slab(timber, 0, 1, width + .64, depth + .64, floor - .36, floor)
+    if floor > PLATFORM:
+        slab(timber, 0, 1, width + .64, depth + .64, floor - .36, floor)
     slab(site.part(label + " · 槅扇内壁", "shadow"), 0, 1, width - 1.76, depth - 1.76,
          floor, floor + height - .28)
     for side in range(4):
@@ -127,6 +160,8 @@ def gallery(site, label, floor, width, depth, height, bays, balcony, projection,
                 timber.box(at(x, -front / 2, height - .3), (.25, front, .33))
         for i in range(count):
             x = -.5 * length + i * pitch
+            if floor == PLATFORM and side == 0 and i in (2, 3):
+                continue  # The recessed entrance has its own door and post grid.
             offset = -front if i in (2, 3) else 0
             copies["pillar"].append(placement(at(x, offset, 0), angle, (1, 1, height)))
             copies["bracket"].append(placement(at(x, offset, height - .09), angle))
@@ -217,15 +252,16 @@ def canopy(site, detail, label, z, w, d, iw, inner_d, rise, ribs, bells):
     soffit.solid(inside, [tuple(reversed(range(len(inside))))])
 
 
-def portico(site, label, width, front, z, rise, ribs, *, center=0, run=3.32):
-    """Project a separate skirt of tiles over a balcony or entrance bay."""
+def portico(site, label, width, front, z, rise, ribs):
+    """Project a separate skirt of tiles over a balcony."""
     tiles = site.part(label + " · 抱厦", "roofGold")
     fascia = site.part(label + " · 抱厦檐板", "timber")
     hip = site.part(label + " · 抱厦戗脊", "bronze")
+    run = 3.32
     rings = []
     for k, h, lift in SWEEP:
         half = width / 2 + 1.37 - k * 1.79
-        rings.append([(center + half * t, front + run * k, z + h * rise + .56 * lift * abs(t) ** 5)
+        rings.append([(half * t, front + run * k, z + h * rise + .56 * lift * abs(t) ** 5)
                       for t in (-1, -.76, -.60, .60, .76, 1)])
     for a, b in zip(rings, rings[1:]):
         tiles.solid(a + b, [(i, i + 1, i + 7, i + 6) for i in range(5)])
@@ -238,10 +274,10 @@ def portico(site, label, width, front, z, rise, ribs, *, center=0, run=3.32):
         inner = (rings[-1][j][0], y + run, z - .13)
         contour = [inner, (x, y, z - .13)] + [row[j] for row in rings]
         tiles.solid(contour, [tuple(range(6)) if j == 0 else tuple(reversed(range(6)))])
-    slab(fascia, center, front + run / 2, width + 1.78, run, z - .25, z - .13)
+    slab(fascia, 0, front + run / 2, width + 1.78, run, z - .25, z - .13)
     count = int((width / 2 - .42) * .60 / .44)
     for i in range(-count, count + 1):
-        ribs.append(placement((center + i * .44, front, z), 0, (1, run, rise)))
+        ribs.append(placement((i * .44, front, z), 0, (1, run, rise)))
 
 
 def pediments(frames):
@@ -271,69 +307,47 @@ def pediments(frames):
             + courses.instance(frames, "near") + curl.instance(frames, "near"))
 
 
-def facing_stones(top):
-    """Stagger courses on the two exposed cheeks, stopping below the curved parapet."""
-    block = Part("迎宾殿 · 石台面石", "granite")
-    slab(block, .5, 0, .984, .08, 0, .64)
-    blocks = []
-    for row in range(int((top - PLATFORM) / .67)):
-        z = PLATFORM + row * .67
-        dy = max(0, z + .65 - (top - 4.6)) / 4.6
-        limit = 7.5 + 4.5 * (1 - dy * dy) ** .5
-        x = 5.84
-        while x < limit - .15:
-            width = min(limit - x, .96 if row % 2 and x == 5.84 else 1.92)
-            for left in (x, -x - width):
-                blocks.append(placement((left, -5.505, z), 0, (width, 1, 1)))
-            x += width
-    return block.instance(blocks, "near")
-
-
-def entrance(site, detail, floor, ribs):
-    """A three-vault porch against the bowed stone shoulders of the upper terrace."""
-    stone = site.part("迎宾殿 · 弧形石台", "stone")
-    coping = detail.part("迎宾殿 · 台栏", "plaster")
-    # The upper balcony projects in front of the stone breastwall.
-    top = floor - .32
-    shoulder = [(7.5 + 4.5 * sin(i * pi / 12), top - 4.6 * (1 - cos(i * pi / 12)))
-                for i in range(7)]
-    outline = [(-12, PLATFORM), (12, PLATFORM)] + shoulder[::-1] + [(-x, z) for x, z in shoulder]
-    elevation_prism(stone, outline, -5.5, 9.2)
-    for s in (-1, 1):
-        slab(coping, s * 12, -5.54, .2, .28, top - 4.82, top - 4.02)
-        for (x, z), (u, h) in zip(shoulder, shoulder[1:]):
-            coping.beam((s * x, -5.54, z + .53), (s * u, -5.54, h + .53), .23)
-            slab(coping, s * x, -5.54, .21, .28, z - .24, z + .58)
-
-    posts = site.part("迎宾殿 · 前廊", "vermilion")
-    frame = site.part("迎宾殿 · 门枋", "timber")
+def entrance(site, detail):
+    """Spring the three vaults from one lintel and recess the central doors behind the porch."""
     cap = site.part("迎宾殿 · 连拱披檐", "roofGold")
     wall = site.part("迎宾殿 · 粉墙", "plaster")
+    posts = site.part("迎宾殿 · 抱柱", "vermilion")
+    frame = site.part("迎宾殿 · 门枋", "timber")
     scroll = detail.part("迎宾殿 · 卷云纹", "ink")
-    for x in (-5.64, -1.88, 1.88, 5.64):
-        slab(posts, x, -7.31, .27, .27, PLATFORM, floor - .26)
-        slab(posts, x, -8.56, .26, .26, PLATFORM, 6.35)
-    slab(frame, 0, -7.31, 11.8, .4, floor - .71, floor - .35)
-    slab(frame, 0, -5.64, 11.7, .32, PLATFORM, 8.62)
-    slab(frame, 0, -8.56, 11.74, .26, 6.04, 6.29)
-    slab(frame, 0, -6.36, 11.63, 2.2, 6.25, 8.12)
-    slab(frame, 0, -7.81, 4.4, .92, 6.25, 8.48)
-    doors = detail.part("迎宾殿 · 朱漆槅扇", "vermilion")
-    for i in range(-3, 3):
-        x = (i + .5) * .63
-        slab(doors, x, -5.92, .59, .28, PLATFORM, 6.4)
-        for j in (-1, 0, 1):
-            slab(scroll, x + .16 * j, -6.07, .08, .06, 4.88, 6.01)
+    for x in (-6, -2.25, 2.25, 6):
+        slab(posts, x, -8.28, .32, .32, PLATFORM, 6.52)
+        slab(frame, x, -7.14, .31, 2.62, 6.27, 6.54)
+    slab(frame, 0, -8.29, 12.46, .44, 6.24, 6.59)
+    slab(frame, 0, -6.12, 12.22, .54, PLATFORM, 6.48)
+    slab(wall, 0, -7.11, 4.15, 1.31, PLATFORM, PLATFORM + .13)
+    relief = detail.part("迎宾殿 · 丹凤朝阳石刻", "bronze")
     for s in (-1, 1):
-        slab(wall, s * 3.73, -5.91, 3.43, .25, PLATFORM + .42, 6.24)
+        # The two marble panels carry a low sun and long sweeping feathers.
+        sun = [(s * 3.53 + .33 * cos(i * pi / 7), 5.48 + .33 * sin(i * pi / 7)) for i in range(14)]
+        elevation_prism(relief, sun, -7.81, -7.76)
+        for i in range(3):
+            plume = [(2.64, 4.75), (3.40, 4.39), (4.32, 4.37), (5.62, 4.94),
+                     (4.36, 4.22), (3.41, 4.24)]
+            elevation_prism(relief, [(s * x, h + i * .28) for x, h in plume[::-s]], -7.82, -7.76)
+        slab(wall, s * 4.125, -7.64, 3.44, .26, PLATFORM, 6.28)
+        slab(frame, s * 2.19, -7.21, .23, 1.76, PLATFORM, 6.25)
+        slab(frame, s * 5.92, -7.21, .23, 1.76, PLATFORM, 6.25)
+    # Four leaves set behind the threshold. The middle pair is open.
+    recess = site.part("迎宾殿 · 门洞", "shadow")
+    slab(recess, 0, -6.48, 4.17, .24, PLATFORM, 6.28)
+    doors = detail.part("迎宾殿 · 朱漆槅扇", "vermilion")
+    for s in (-1, 1):
+        slab(doors, s * 1.55, -6.85, 1.02, .18, PLATFORM, 6.26)
+        for j in range(-2, 3):
+            slab(scroll, s * 1.55 + .17 * j, -6.95, .07, .045, 4.77, 5.98)
 
-    for x in (-4.02, 0, 4.02):
-        half, rise = (1.8, 1.35) if x else (2.22, 2.08)
-        z = 8.1 if x else 8.45
-        face = -7.54 if x else -8.32
+    for x in (-4.125, 0, 4.125):
+        half, rise = (1.875, 1.24) if x else (2.25, 1.87)
+        z = 6.74
+        face = -8.43 if x else -8.58
         curve = [(x + half * cos(i * pi / 10), z + rise * sin(i * pi / 10))
                  for i in range(11)]
-        elevation_prism(wall, [(x - half, z - .47), (x + half, z - .47)] + curve, face, -5.31)
+        elevation_prism(wall, [(x - half, 6.5), (x + half, 6.5)] + curve, face, -5.33)
         for sign in (-1, 1):
             path = [(0, .08), (.16, .32), (.38, .43), (.56, .34), (.58, .18), (.43, .16), (.42, .27)]
             for (a, b), (c, d) in zip(path, path[1:]):
@@ -341,9 +355,7 @@ def entrance(site, detail, floor, ribs):
                             (x + sign * c * half, face - .054, z + d * rise), .115)
         outer = [(x + (u - x) * 1.04, h + .19) for u, h in curve]
         elevation_prism(cap, outer + curve[::-1], face - .16, -5.27)
-        portico(site, "迎宾殿", 2 * half + (-.94 if x else 2.5), face - 1.67,
-                6.39 if x else 6.34, 1.74 if x else 2.19, ribs, center=x, run=1.86)
-    return facing_stones(top)
+    slab(cap, 0, -8.63, 12.55, .77, 6.43, 6.62)
 
 
 def nameboard(site, y, z):
@@ -365,39 +377,42 @@ def build():
     objects = approach(site, detail)
     copies = {key: [] for key in ("pillar", "window", "bracket", "rail")}
     ribs, gables, bells = [], [], []
-    # The ground floor sits inside a stone terrace. Above it the widest eaves
-    # span the wings of the second storey. The third and fourth form a double eave.
+    entrance(site, detail)
+    # The lower balcony bears directly over the entrance posts.
+    supports = site.part("迎宾殿 · 廊檐承柱", "timber")
+    for x in (-5.16, -1.72, 1.72, 5.16):
+        slab(supports, x, -7.19, .32, .34, 6.44, 9.05)
     # Floor level, colonnade width/depth, eave height, overhang, bays, balcony projection.
     tiers = (
-        (13.46, 18.8, 14.4, 17.52, 2.08, 5, 2.12),
-        (20.15, 11.3, 10.3, 23.92, 1.30, 5, 1.63),
-        (24.91, 10.9, 9.8, 26.28, 1.16, 5, 0),
-        (28.72, 5.6, 5.6, 30.97, 1.31, 3, 0),
+        (PLATFORM, 20.3, 14.55, 7.03, 1.62, 5, 0),
+        (9.27, 17.2, 12.7, 12.97, 2.07, 5, 2.01),
+        (15.06, 13.5, 11.45, 18.77, 1.72, 5, 1.9),
+        (20.05, 11.85, 9.55, 22.53, 1.47, 5, 0),
+        (24.77, 6.85, 6.45, 27.62, 1.56, 3, 0),
     )
-    objects.extend(entrance(site, detail, tiers[0][0], ribs))
-    ridge = 33.08
-    for level, (z, w, d, eave, overhang, bays, projection) in enumerate(tiers, 2):
-        label = f"第{level}层"
-        gallery(site, label, z, w, d, eave - z, bays, level in (2, 3), projection, copies)
-        top = level == 5
-        next_z, iw, inner_d = (ridge + .22, .12, .12) if top else tiers[level - 1][:3]
+    ridge = 29.97
+    for i, (z, w, d, eave, overhang, bays, projection) in enumerate(tiers):
+        label = f"第{i+1}层"
+        gallery(site, label, z, w, d, eave - z, bays, i in (1, 2, 3), projection, copies)
+        top = i == len(tiers) - 1
+        next_z, iw, inner_d = (ridge + .22, .12, .12) if top else tiers[i + 1][:3]
         canopy(site, detail, label, eave, w + overhang * 2, d + overhang * 2, iw, inner_d,
                next_z - eave - .22, ribs, bells)
         if projection:
             portico(site, label, w * .60, -d / 2 - projection, eave - .19,
-                    min(1.96, next_z - eave), ribs)
+                    min(1.65, next_z - eave), ribs)
         if top:
             for side in range(4):
-                dx, dy = turn(0, -3.25, side)
-                gables.append(placement((dx, 1 + dy, eave + .28), side * pi / 2, (2.10, 3.27, 1.87)))
-        elif level == 4:
+                dx, dy = turn(0, -3.86, side)
+                gables.append(placement((dx, 1 + dy, eave + .27), side * pi / 2, (2.56, 3.87, 2.14)))
+        elif i == 3:
             for side in range(4):
                 for sign in (-1, 1):
-                    x = (w if side % 2 == 0 else d) / 2 - 1.92
-                    y = (d if side % 2 == 0 else w) / 2 + .64
+                    x = (w if side % 2 == 0 else d) / 2 - 1.84
+                    y = (d if side % 2 == 0 else w) / 2 + .82
                     dx, dy = turn(sign * x, -y, side)
-                    gables.append(placement((dx, 1 + dy, eave + .24), side * pi / 2,
-                                            (1.61, 2.61, 1.37)))
+                    gables.append(placement((dx, 1 + dy, eave + .21), side * pi / 2,
+                                            (1.89, 2.87, 1.54)))
 
     rib = Part("楚天台 · 筒瓦", "roofGold")
     for (t, h, _), (u, k, _) in zip(SWEEP, SWEEP[1:]):
@@ -408,9 +423,9 @@ def build():
     bell.cylinder(0, 0, -.49, .03, .026, 5)
     bell.lathe([(.132, -.56), (.074, -.38), (.037, -.34)], sides=6)
     bell.box((0, 0, -.633), (.066, .066, .18))
-    objects.extend(phoenixes(site, ridge - .04))
+    objects.append(finial(site, ridge - .04))
     objects.extend(bell.instance(bells, "near"))
-    objects.append(nameboard(site, -2.10, 30.02))
+    objects.append(nameboard(site, -2.50, 26.44))
     objects.extend(rib.instance(ribs, "near"))
     objects.extend(joinery(copies))
     objects.extend(pediments(gables))

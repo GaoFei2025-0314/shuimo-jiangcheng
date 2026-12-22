@@ -141,8 +141,8 @@
         // The stair is narrower than the podium. Leave room for the woods on its shoulders.
         const stair = bounds.clone();
         stair.min.z = bounds.max.z = g.position.z + 12.5 * g.scale.z;
-        stair.min.x = g.position.x - 7.9 * g.scale.x;
-        stair.max.x = g.position.x + 7.9 * g.scale.x;
+        stair.min.x = g.position.x - 4.2 * g.scale.x;
+        stair.max.x = g.position.x + 4.2 * g.scale.x;
         return [bounds, stair];
       });
     const cellSize = 12;
@@ -269,18 +269,25 @@
       [-21, 22, 9, 6.4], [-34, 24, 6, 5.5], [18, -19, 6, 6.1], [29, 13, 8, 7.3],
       [-39, -3, 7, 6.2], [-25, -16, 6, 5.4]
     ], 'mixed');
-    // 层叠的常绿树衬在磨山石台两旁，留出双凤到门屋的中轴。
+    // 低松沿石阶两侧退开，高树留在台后，正面能看见入口和完整檐口。
     const moshan = seeded(0x87231d);
+    for (const [x, z, size] of [
+      [-19, -6, 1.42], [-17.1, 3, 1.26], [17.5, 1, 1.25], [20, -5, 1.36],
+      [-15.8, 12, 1.08], [-11.2, 16.4, .87], [-13.6, 19, .62], [15.6, 13.3, 1.06],
+      [12.3, 17.6, .68], [10.8, 22.2, .87], [-10.2, 26, .78], [-7.8, 30, .61]
+    ]) {
+      const p = chutian.localToWorld(V(x, 0, z));
+      plant(z > 10 ? 'pine' : 'broadleaf', p.x, p.z, size, size, moshan, { yaw: moshan() * Math.PI * 2 });
+    }
+    // Trees follow the two sides of the descent without crossing the line of the gate.
     for (const sign of [-1, 1]) {
-      for (const [x, z, size] of [
-        [11.3, 15.5, 1.32], [15, 14.4, 1.56], [17.8, 10.6, 1.66], [16.5, 4.2, 1.8],
-        [20.5, 1.1, 1.58], [16.6, -3.1, 1.68], [19.5, -9.4, 1.71],
-        [11.8, 20.6, 1.07], [16.2, 19, 1.28], [11.6, 25, .88], [14.9, 24.4, 1.16],
-        [12.7, 13.9, .72], [11.1, 18.7, .69], [15.1, 22.4, .82], [19.8, 14.5, .85]
-      ]) {
-        const p = chutian.localToWorld(V(sign * x, 0, z + moshan() - .5));
-        plant(moshan() < .25 ? 'pine' : 'broadleaf', p.x, p.z, size, size * (1 + .36 * moshan()),
-          moshan, { yaw: moshan() * Math.PI * 2 });
+      for (let i = 0; i < 33; i++) {
+        const z = 30 + i * 2.47 + moshan() * 1.6;
+        const offset = i % 2 === 0 ? 11.8 : 6.25;
+        const p = chutian.localToWorld(V(sign * (offset + moshan() * 2.4), 0, z));
+        const size = .95 + moshan() * .54;
+        plant(moshan() < .38 ? 'pine' : 'broadleaf', p.x, p.z, size, size * .95, moshan,
+          { yaw: moshan() * Math.PI * 2 });
       }
     }
     slopeGrove(AT.chutian, 0x88731bf, [

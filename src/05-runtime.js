@@ -159,6 +159,7 @@
     }
   });
   const bridgeBounds = [...bridgeSlices.values()];
+  viewBounds.chutian = [viewBounds.chutian, new THREE.Box3().setFromObject(moshanGate)];
   viewBounds.core = [viewBounds.tower, viewBounds.qc, viewBounds.tv, ...bridgeBounds];
   const isFramed = key => layout.compact || (W < H && key === 'home') || (key !== 'home' && key !== 'lake');
   // 两江和黄鹤楼共用镜头（从江面手动回到西园时同一机位仍指向同一座建筑）；其余建筑景点用窄视角接近界画平行透视。
@@ -209,6 +210,7 @@
     const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds : viewBounds[key];
     let fill = .8;
     if (portraitLake) fill = .96;
+    if (key === 'chutian') fill = .98;
     if (key === 'honglou' && !layout.compact) fill = .68;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
     if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
@@ -300,7 +302,7 @@
     // 贴着花冠望向中券门，保留瓦檐上方的天光。
     'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, 22.85, -34, 5.4)],
     'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x - 4, LAND_Y + 3.8, xingyin.position.z - 1, -17.5, 53, 15)],
-    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 4, 68, 66, 13, 0, 11.7, 2)],
+    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 14, 68, 61, 15, 0, 11.6, 2)],
     'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
     'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 60, 15.5, 0, 10.5, 2)],
   };

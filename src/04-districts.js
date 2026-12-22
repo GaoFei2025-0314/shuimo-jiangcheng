@@ -253,8 +253,8 @@
 
     route({ name: '宝通禅寺山门铺地', group: '宝通禅寺', width: 1.95, earthy: true, connect: true,
       points: local(hongshan,[0,25.3],[0,28],[1,33],[4,37],[7,39]) });
-    route({ name: '磨山楚天台阶前山径', group: '楚天台', width: 1.6, earthy: true, material: 'BankStone', fadeEnd: 7,
-      points: local(chutian,[0,24.5],[0,29],[.5,36],[4,43],[10,49]) });
+    route({ name: '磨山楚天台阶前山径', group: '楚天台', width: 3.6, earthy: true, material: 'BankStone', fadeEnd: 9,
+      points: local(chutian,[0,110.9],[0,114.5],[1,119],[4,123],[10,128]) });
     for (const x of [-12.65,0,12.65]) {
       route({ name: '武大老斋舍台阶接樱园', group: '珞珈山', width: 1.55,
         points: local(wuda,[x,7.28],[x,10.6],[x*.77,13]) });

@@ -500,6 +500,10 @@ def build(only=None, render=True):
     models = dict(landmarks.BUILDERS)
     models.update(neighborhood.BUILDERS)
     models.update(tower_park.BUILDERS)
+    # The phoenix gate is placed independently at the foot of Moshan.
+    models["moshan_gate"] = landmarks.chutian.foothill
+    if only and "chutian" in only:
+        only = [*only, "moshan_gate"]
     target = ROOT / "src" / "architecture.gen.js"
     plate_file = ROOT / "src" / "architecture-plates.gen.js"
     plate_prefix = "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "

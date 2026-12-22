@@ -413,6 +413,67 @@
   }
   summitGround(tv, 10.2, 10.8, 10.2, 15.5, .03);  // the podium footing (local 0) meets the summit soil
   summitGround(chutian, 14.5, 26.7, 14.3, 16.2, -.38, true);
+  // The map exaggerates the hill vertically. Carry the stair down a longer shoulder
+  // so each flight has a walkable pitch. The DEM, summit and shoreline stay in place.
+  function moshanApproach(site) {
+    site.updateMatrixWorld(true);
+    const point = z => site.localToWorld(V(0, 0, z));
+    const start = point(24.52), gate = point(108);
+    start.y = plantingSurface(start.x, start.z);
+    gate.y = plantingSurface(gate.x, gate.z);
+    const rows = [{ p: start, steps: 0 }];
+    function row(z, fraction, steps = 0) {
+      const p = point(z);
+      p.y = THREE.MathUtils.lerp(start.y, gate.y, fraction);
+      rows.push({ p, steps });
+    }
+    // 17 flights of 19 risers plus the 22 treads on the Blender summit staircase.
+    for (let i = 0; i < 17; i++) {
+      row(29 + i * 4.5, i / 17);
+      row(32.8 + i * 4.5, (i + 1) / 17, 19);
+    }
+    rows.push({ p: gate, steps: 0 });
+    row(111, 1);
+
+    const vertices = [], indices = [];
+    const offsets = [-26,-21,-16,-11,-7,-4.2,4.2,7,11,16,21,26];
+    for (let i = 0; i < rows.length; i++) {
+      const { p } = rows[i];
+      for (const dx of offsets) {
+        const side = THREE.MathUtils.smoothstep(Math.abs(dx), 4.2, 26);
+        const x = p.x + dx * (1 + side * .13 * Math.sin(p.z * .12 + dx * .2));
+        const soil = (plantingSurface(x, p.z) ?? LAND_Y) - .12;
+        const y = THREE.MathUtils.lerp(p.y, soil, side);
+        vertices.push(x, y, p.z);
+      }
+      if (!i) continue;
+      const n = offsets.length;
+      for (let j = 0; j < n - 1; j++) {
+        const a = (i - 1) * n + j;
+        indices.push(a, a+n, a+1, a+1, a+n, a+n+1);
+      }
+    }
+    const geometry = new THREE.BufferGeometry();
+    geometry.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3));
+    geometry.setIndex(indices);
+    geometry.computeVertexNormals();
+    attachHillFlow(geometry);
+    const bank = new THREE.Mesh(geometry, M.hill);
+    bank.name = '磨山 · 登台山肩';
+    bank.userData.landscapeSurface = { group: '山林', name: bank.name, material: 'Hills' };
+    bank.raycast = function () {};
+    registerPlantingSurface(geometry);
+    scene.add(bank);
+    return { rows, gate };
+  }
+  const moshanStair = moshanApproach(chutian);
+  const moshanGate = builtLandmark('moshan_gate');
+  delete moshanGate.userData.modelKey; // The gate belongs to the Chu Tiantai atlas entry.
+  moshanGate.name = '磨山 · 山脚双凤标';
+  moshanGate.userData.keepTreesClear = true;
+  moshanGate.scale.copy(chutian.scale);
+  moshanGate.position.copy(moshanStair.gate);
+  scene.add(moshanGate);
   const hongshan   = place(builtLandmark('hongshan'), AT.hongshan, .74, 0, '洪山宝塔 · 宝通禅寺', 'hongshan');
   summitGround(hongshan, 13.2, 14, 25.4, 11.3, -.43);
   const watertower = place(builtLandmark('watertower'), AT.watertower, .82, 0, '汉口水塔', 'watertower');
