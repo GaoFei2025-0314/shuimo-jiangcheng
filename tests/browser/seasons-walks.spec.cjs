@@ -112,6 +112,7 @@ test('URL season state normalizes invalid keys and persists across view and scen
   await expect(walk.locator('optgroup[label="街巷近景"] option')).toHaveCount(8);
   await expect(walk.locator('optgroup[label="小城沙盘斜俯视"] option')).toHaveCount(2);
   await expect(walk.locator('optgroup[label="名胜步道"] option')).toHaveCount(5);
+  expect(await clippedWalkLabels(page)).toEqual([]);
 
   // Verify all 4 scenic trail meshes stay flush with plantingSurface (including shoulderGround) across triangle interiors.
   const groundFit = await page.evaluate(() => {
@@ -240,7 +241,28 @@ test('URL season state normalizes invalid keys and persists across view and scen
   await expect(page).toHaveURL(/#season=snow$/);
 });
 
-for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
+async function clippedWalkLabels(page) {
+  return page.locator('#walk-view').evaluate(async select => {
+    await document.fonts.ready;
+    // Native selects can ellipsize their text without changing scrollWidth.
+    const style = getComputedStyle(select);
+    const available = select.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    const probe = document.createElement('span');
+    Object.assign(probe.style, {
+      position: 'fixed', visibility: 'hidden', whiteSpace: 'pre',
+      font: style.font, letterSpacing: style.letterSpacing
+    });
+    document.body.append(probe);
+    const clipped = Array.from(select.options, option => option.text).filter(label => {
+      probe.textContent = label;
+      return probe.getBoundingClientRect().width > available;
+    });
+    probe.remove();
+    return clipped;
+  });
+}
+
+for (const [width, height] of [[320, 568], [390, 844], [360, 640], [844, 390]]) {
   test(`compact ${width}x${height} exposes 44px season controls in both map and walk modes`, async ({ page }) => {
     await page.setViewportSize({ width, height });
     await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -267,14 +289,15 @@ for (const [width, height] of [[390, 844], [360, 640], [844, 390]]) {
     const walkBar = await page.locator('#map-actions').boundingBox();
     expect(walkBar.x).toBeGreaterThanOrEqual(0);
     expect(walkBar.x + walkBar.width).toBeLessThanOrEqual(width);
+    expect(await clippedWalkLabels(page)).toEqual([]);
 
     await page.locator('#more-toggle').click();
     await expect(page.locator('#walk-open')).toBeHidden();
     await expect(page.locator('#poem-toggle')).toBeHidden();
     await expect(page.locator('#reset-view')).toBeHidden();
-    const walkSelectOpen = await page.locator('#walk-view').boundingBox();
-    expect(walkSelectOpen.width).toBeGreaterThanOrEqual(110);
+    expect(await clippedWalkLabels(page)).toEqual([]);
     const wrapBox = await page.locator('#season-wrap').boundingBox();
+    expect(wrapBox.y).toBeGreaterThanOrEqual(walkBar.y + walkBar.height);
     expect(wrapBox.x).toBeGreaterThanOrEqual(0);
     expect(wrapBox.x + wrapBox.width).toBeLessThanOrEqual(width);
     await page.locator('.season-opt[data-season="snow"]').click();

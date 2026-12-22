@@ -78,6 +78,50 @@ test('footbridges, museum approach and hillside stairs meet their ground surface
   expect(Math.max(...result.slopes)).toBeLessThan(.035);
 });
 
+test('East Lake grass, shore and walk fade into the surroundings beyond both bridges', async ({ page }) => {
+  await page.goto('/?debug#walk=lake-dyke&season=autumn');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const profiles = await page.evaluate(() => {
+    const renderer = window.__testRenderer, previous = renderer.getRenderTarget();
+    const target = new THREE.WebGLRenderTarget(128, 128);
+    const pixels = new Uint8Array(128 * 128 * 4);
+    // Sample the actual ink coverage, independent of the colours of the water and paper below.
+    function profile(name) {
+      const mesh = window.__dbg.scene.getObjectByName('听涛 · ' + name);
+      const bounds = new THREE.Box3().setFromObject(mesh);
+      const center = bounds.getCenter(new THREE.Vector3());
+      const half = bounds.getSize(new THREE.Vector3()).multiplyScalar(.5);
+      const camera = new THREE.OrthographicCamera(-half.x, half.x, half.z, -half.z, .1, 30);
+      camera.up.set(0, 0, -1);
+      camera.position.set(center.x, center.y + 10, center.z);
+      camera.lookAt(center);
+      const layer = new THREE.Scene();
+      layer.add(new THREE.Mesh(mesh.geometry, mesh.material));
+      renderer.render(layer, camera);
+      renderer.readRenderTargetPixels(target, 0, 0, 128, 128, pixels);
+      const peak = row => {
+        let alpha = 0;
+        for (let x = 0; x < 128; x++) alpha = Math.max(alpha, pixels[(row * 128 + x) * 4 + 3]);
+        return alpha;
+      };
+      return { name, ends: [peak(0), peak(127)], transition: [peak(10), peak(117)], center: peak(64) };
+    }
+    try {
+      renderer.setRenderTarget(target);
+      return ['两桥间落岸草坡', '近水草土缓坡', '岸脚浅石', '连续岸侧步道'].map(profile);
+    } finally {
+      renderer.setRenderTarget(previous);
+      target.dispose();
+    }
+  });
+  for (const { name, ends, transition, center } of profiles) {
+    expect(Math.max(...ends), name).toBeLessThan(10);
+    expect(Math.min(...transition), name).toBeGreaterThan(30);
+    expect(Math.max(...transition), name).toBeLessThan(220);
+    expect(center, name).toBeGreaterThan(245);
+  }
+});
+
 test('the Yellow Crane Tower view includes the west courts, pond and selectable garden buildings', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
