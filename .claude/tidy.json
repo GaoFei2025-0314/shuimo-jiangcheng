@@ -10,9 +10,10 @@
   },
   "rootAllow": ["build.sh"],
   "keepLocal": {
+    "output/architecture/chutian-multiview.glb": "Tripo 用两张实拍生成的楚天台原始网格，保留供截面复核，离线重建使用仓库中的截面采样",
     "output/architecture/chutian-phoenix.glb": "Tripo 导出的楚天台铜凤原始网格，重新雕刻时保留，网页重建使用仓库中的精简网格",
     "output/architecture/*.blend": "可在 Blender 中直接打开、编辑和渲染的建筑与城市工程",
-    "output/architecture/*.png": "通过 Blender 相机渲染的建筑和城市预览",
+    "output/architecture/*.png": "Blender 相机渲染、建筑实拍参考、校形对照和地图预览",
     "output/architecture/*.jpg": "建筑图录与前后版本的场景对照图"
   }
 }

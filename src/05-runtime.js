@@ -302,7 +302,7 @@
     // 贴着花冠望向中券门，保留瓦檐上方的天光。
     'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, 22.85, -34, 5.4)],
     'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x - 4, LAND_Y + 3.8, xingyin.position.z - 1, -17.5, 53, 15)],
-    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 14, 68, 61, 15, 0, 11.6, 2)],
+    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 3.7, 68, 63, 12.5, 0, 17.6, 0)],
     'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
     'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 60, 15.5, 0, 10.5, 2)],
   };

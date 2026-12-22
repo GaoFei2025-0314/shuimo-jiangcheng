@@ -6,6 +6,7 @@
     stone: ['#766e63', '#ded5c4'], plaster: ['#9a8466', '#f1e4c8'],
     enamelWhite: ['#e4d9c6', '#fff7e6'],
     timber: ['#473831', '#a16f55'], vermilion: ['#623d34', '#b0785e'],
+    chuTile: ['#8b3c28', '#dd8050'], chuLacquer: ['#6b3028', '#c05c43'],
     roofGold: ['#78502e', '#dbb878'], bronze: ['#685336', '#d0ae6e'],
     ink: ['#28312c', '#50564b'], shadow: ['#373b34', '#666452'],
     steel: ['#263e3e', '#7b9389'], deck: ['#646961', '#ada99b'],
@@ -17,7 +18,7 @@
     cityWall: ['#a19788', '#ddd6c6'], cityRoof: ['#65736c', '#aaafa0'],
     cityBrick: ['#888578', '#c6b9a6'], cityShade: ['#7f8075', '#b0ac9c']
   };
-  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, shadow:.18, steel:.33, bridgeSteel:.33, glaze:.21 };
+  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, chuTile:.29, chuLacquer:.24, shadow:.18, steel:.33, bridgeSteel:.33, glaze:.21 };
   const distantCityWash = { cityWall:.27, cityRoof:.68, cityBrick:.43, cityShade:.80 };
   const cityDetail = {cityWall:'CITY_WALL',cityRoof:'CITY_TILE',cityBrick:'CITY_BRICK',cityShade:'CITY_JOINERY'};
   const cityCloseFade = {value:new THREE.Vector2(6,14)};
@@ -60,7 +61,7 @@
   const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_stupa', 'park_cranes']);
   const bounceLandmarks = new Set([...sheshanCompound, 'qc', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
   const landmarkReflect = {
-    roofGold: .32, bronze: .36, glaze: .28,
+    roofGold: .32, chuTile: .27, chuLacquer: .22, bronze: .36, glaze: .28,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
   const liftedTints = {
@@ -70,13 +71,13 @@
     shadow: ['#4a463d', '#7b7461']
   };
   const landmarkFinishes = Object.fromEntries(
-    ['vermilion', 'timber', 'glaze', 'shadow', 'ink', 'roofGold', 'bronze'].map(key => {
+    ['vermilion', 'timber', 'glaze', 'shadow', 'ink', 'roofGold', 'chuTile', 'chuLacquer', 'bronze'].map(key => {
       const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
       material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
       material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .08 };
       if (shelteredInk[key]) {
         material.defines.ARCHITECTURE_SHADOW = 1;
-        material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' ? .68 : .60) };
+        material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' || key === 'chuTile' ? .68 : .60) };
       }
       return [key, material];
     })

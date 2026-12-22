@@ -13,6 +13,7 @@ from mathutils import Matrix, Vector
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
 PALETTE = {
     "stone": "c2b6a0", "plaster": "edddbd", "enamelWhite": "f1e9da", "timber": "8a4c38", "roofGold": "b78846",
+    "chuTile": "b75d35", "chuLacquer": "923529",
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
     "bridgeSteel": "7a8180", "granite": "a8a69e",

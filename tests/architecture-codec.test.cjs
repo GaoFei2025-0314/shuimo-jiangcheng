@@ -99,6 +99,7 @@ test('Moshan keeps the paired phoenixes at the foot and only a small finial on t
   assert.equal(transforms, undefined, 'no extra pair at the summit');
   const ys = Array.from(vertices).filter((_, i) => i % 3 === 1).map(y => frame[1] + frame[3] * y);
   const top = Math.max(...ys), seat = Math.min(...ys);
+  assert.ok(Math.abs(top - 3.68 - 35.26) < .07, 'height from entrance platform to finial');
   assert.ok(seat > 30 && Math.abs((top - seat) / (top - 3.68) - 1.2 / 35.26) < .001);
 
   const all = [...chutian, ...gate];
@@ -110,20 +111,30 @@ test('Moshan keeps the paired phoenixes at the foot and only a small finial on t
   assert.ok(distant <= 9250, `distant ${distant}`);
 });
 
-test('Chu Tiantai steps back across five distinct eaves and has two upper stair flights', async () => {
+test('Chu Tiantai frames a separate entrance below wide lateral galleries and paired eaves', async () => {
   const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
   const { chutian } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
-  const roof = chutian.find(p => p.material === 'roofGold' && !p.transforms && !p.level);
+  const roof = chutian.find(p => p.material === 'chuTile' && !p.transforms && !p.level);
   const [x, y, , step] = roof.frame;
-  const spans = [0, 0, 0, 0, 0];
+  // Elevation widths read from the long-lens front reference (510 px across the wings).
+  // The porch is narrower than the second storey. The close pair of roofs sit above it.
+  const bands = [[7, 15], [18, 23], [25, 28.4], [28.4, 32.2], [32.2, 37]];
+  const points = [];
   for (let i = 0; i < roof.vertices.length; i += 3) {
-    const h = y + roof.vertices[i + 1] * step;
-    const band = h < 10 ? 0 : h < 16 ? 1 : h < 21 ? 2 : h < 26 ? 3 : 4;
-    spans[band] = Math.max(spans[band], Math.abs(x + roof.vertices[i] * step));
+    points.push([Math.abs(x + roof.vertices[i] * step), y + roof.vertices[i+1] * step,
+      roof.frame[2] + roof.vertices[i+2] * step]);
   }
-  for (let i = 1; i < spans.length; i++) {
-    assert.ok(spans[i] > .60 * spans[i - 1] && spans[i] < spans[i - 1], spans.join(', '));
+  const levels = bands.map(([a, b]) => points.filter(([, h]) => h >= a && h < b));
+  const widths = levels.map(section => 2 * Math.max(...section.map(([u]) => u)));
+  for (const [i, px] of [350, 510, 293, 284, 180].entries()) {
+    assert.ok(Math.abs(widths[i] / widths[1] - px / 510) < .04, `roof widths: ${widths}`);
   }
+  const front = section => Math.max(...section.map(p => p[2]));
+  assert.ok(front(levels[0]) > front(levels[1]) + 3, 'porch projects beyond the upper hall');
+  const wings = levels[1].filter(([u]) => u > widths[1] * .34);
+  assert.ok(front(levels[1]) > front(wings) + 2, 'centre bay stands forward of the wings');
+  const eave = section => Math.min(...section.map(p => p[1]));
+  assert.ok(eave(levels[3]) - eave(levels[2]) < 2.8, 'middle roofs form a close pair');
   const treads = chutian.find(p => p.material === 'stone' && p.transforms && !p.level);
   assert.equal(treads.transforms.length / 12, 22, 'upper treads complete the 323-step hillside flight');
 });
