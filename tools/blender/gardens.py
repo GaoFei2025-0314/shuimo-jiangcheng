@@ -7,6 +7,7 @@ photographs, and the secondary buildings are brought closer to their landmarks.
 from math import ceil, cos, hypot, pi, sin
 
 from mesh import Part
+import qingchuan
 
 
 class Assembly:
@@ -210,39 +211,29 @@ def voussoirs(part, x, y, z, radius, depth=.16, width=.24):
         elevation_prism(part, corners, y - depth, y)
 
 
-def qc():
+def qc(*, web=False, on_site=True):
     """Qingchuan Pavilion and the Tiemen Pass gatehouse."""
     site = Assembly("晴川阁 · 铁门关")
     base = site.part("禹功矶石台 · retaining courses", "stone")
-    slab(base, 0, .35, 28, 17.2, -5.4, .45)
-    slab(base, 0, .35, 28.4, 17.6, .45, .76)
-    slab(base, 0, .25, 23.4, 13.4, .76, 1.75)
-    slab(base, 0, .25, 23.72, 13.72, 1.75, 2.02)
-    flight(site.part("晴川阁 · entry steps", "stone"), 0, -10.35, 6, 3.76, .06, 2.02, 8)
-    floor = site.part("晴川阁 · observation deck", "timber")
-    slab(floor, 0, 0, 15.1, 9.15, 6.57, 6.9)
-    timber_frame(site, "晴川阁 lower bays", 0, 0, 12.4, 7.25, 2.02, 3.77, 5)
-    roof(site, "晴川阁 lower swept eave", 0, 0, 18.7, 11.8, 5.65, 1.17, "ink",
-         inner=(11.2, 6.8), kick=.78)
-    timber_frame(site, "晴川阁 upper bays", 0, 0, 10.6, 6.3, 6.9, 3.07, 5)
-    roof(site, "晴川阁 upper ridge", 0, 0, 15.9, 11.05, 9.85, 2.6, "ink",
-         ridge=.52, kick=.88)
-    balcony(site.part("晴川阁 · riverside balcony", "vermilion"), 0, 0, 14.75, 8.78, 6.9,
-            height=.79, pitch=1.72)
-    plaque(site, "晴川阁", 0, -3.25, 9.41, 2.75, .56)
-    parapet = site.part("禹功矶石台 · river-facing parapet and corner posts", "stone")
-    for sign in (-1, 1):
-        rails(parapet, [(sign * 3.14, -6.48, 2.02), (sign * 11.50, -6.48, 2.02),
-                        (sign * 11.50, 4.95, 2.02)], height=.91, pitch=1.58, width=.27)
-        slab(parapet, sign * 11.5, -6.48, .4, .4, 2.88, 3.04)
+    for margin, z0, z1 in ((0, -5.4, .45), (.19, .45, .76)):
+        w, f = 14+margin, (11.35 if on_site else 9.6)+margin
+        base.prism([(-w, -f+2.4), (-w+2.7, -f), (w-2.7, -f), (w, -f+2.4),
+                    (w, 8.95+margin), (-w, 8.95+margin)], z0, z1)
     courtyard = site.part("绿瓦游廊 · foundations", "stone")
+    landing = .76 + qingchuan.GROUND * qingchuan.scale(on_site)[2]
     for i, (x, y) in enumerate(((-14.8, 1.4), (14.7, 2.2))):
         slab(courtyard, x, y, 6.8, 6.9, -.65, 1.5)
         hall(site, f"附亭 {i + 1}", x, y, 4.65, 4.65, 1.5, 2.82, 2, "glaze",
              wall=None, ridge=0, rise=1.88, kick=.73)
         side = 1 if x > 0 else -1
+        end = abs(x)-3.4
+        slab(courtyard, side*(7.24+end)/2, -.8, end-7.24, 1.44, .74, 1.5)
+        for step in range(3):
+            slab(courtyard, side*(7.476 + step*.30), -.8, .30, 1.44, 1.49,
+                 landing-(landing-1.50)*step/3)
         rails(site.part("绿瓦游廊 · handrails", "timber"),
-              [(side * 8, -.8, 2.02), (side * 12.2, -.8, 1.5)], height=.79, pitch=1.62)
+              [(side * 7.4, -.16, landing), (side * 8.25, -.16, 1.5),
+               (side * 12.2, -.16, 1.5)], height=.79, pitch=1.62)
 
     gate_x, gate_y = 20, -8.9
     walls = site.part("铁门关 · brick rampart and barrel passage", "cityBrick")
@@ -259,7 +250,7 @@ def qc():
     hall(site, "铁门关城楼", gate_x, gate_y + .68, 7.65, 3.51, 6.43, 2.26, 3, "ink",
          wall="cityBrick", rise=1.75, kick=.64)
     plaque(site, "铁门关", gate_x, gate_y - 2.76, 5.43, 2.66, .59)
-    return site.finish()
+    return site.finish() + qingchuan.build(web, on_site)
 
 
 def phoenix(site, label, x, y, z, size, facing):

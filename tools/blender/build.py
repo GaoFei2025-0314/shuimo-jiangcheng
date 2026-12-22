@@ -366,9 +366,18 @@ def bake_model(name, create, render=True):
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        create()
+        if name == "qc":
+            create(web=True)
+        else:
+            create()
         bpy.context.view_layer.update()
         web = encode_scene(scene)
+        if name == "qc":
+            # The atlas has full tilework and no anisotropic map placement.
+            for obj in list(scene.objects):
+                bpy.data.objects.remove(obj, do_unlink=True)
+            create(on_site=False)
+            bpy.context.view_layer.update()
         plates = {}
         if name in landmarks.BUILDERS:
             studio(scene, name)

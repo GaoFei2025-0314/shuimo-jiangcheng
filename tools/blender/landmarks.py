@@ -3,11 +3,12 @@ import importlib
 
 import bridge
 import civic
+import qingchuan
 import gardens
 import suspension
 import tower
 
-for module in (bridge, civic, gardens, suspension, tower):
+for module in (bridge, civic, tower, qingchuan, gardens, suspension):
     importlib.reload(module)
 
 BUILDERS = {

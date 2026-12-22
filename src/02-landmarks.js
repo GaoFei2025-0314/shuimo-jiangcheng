@@ -14,6 +14,9 @@
     plaqueGold: ['#c09650', '#f3d88d'],
     suspensionOrange: ['#864432', '#dc895d'],
     glaze: ['#42574e', '#8c9a87'],
+    qcSlate: ['#445255', '#879393'], qcRed: ['#e68059', '#ffb37f'],
+    qcPaint: ['#7cb2a6', '#a9cdba'], qcScreen: ['#786963', '#967e70'],
+    qcGilt: ['#ffe3a3', '#fff3c0'], qcWood: ['#9f7054', '#d79b74'],
     cityWall: ['#a19788', '#ddd6c6'], cityRoof: ['#65736c', '#aaafa0'],
     cityBrick: ['#888578', '#c6b9a6'], cityShade: ['#7f8075', '#b0ac9c']
   };
@@ -61,6 +64,7 @@
   const bounceLandmarks = new Set([...sheshanCompound, 'qc', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
   const landmarkReflect = {
     roofGold: .32, bronze: .36, glaze: .28,
+    qcSlate: .19, qcRed: .23, qcPaint: .24, qcScreen: .10, qcGilt: .33, qcWood: .14,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
   const liftedTints = {
@@ -70,7 +74,7 @@
     shadow: ['#4a463d', '#7b7461']
   };
   const landmarkFinishes = Object.fromEntries(
-    ['vermilion', 'timber', 'glaze', 'shadow', 'ink', 'roofGold', 'bronze'].map(key => {
+    Object.keys(landmarkReflect).map(key => {
       const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
       material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
       material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .08 };

@@ -16,6 +16,8 @@ PALETTE = {
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
     "bridgeSteel": "7a8180", "granite": "a8a69e",
+    "qcSlate": "686862", "qcRed": "ba432f", "qcPaint": "297677",
+    "qcScreen": "463633", "qcGilt": "efc570", "qcWood": "905042",
     "plaqueInk": "141b22", "plaqueGold": "e8c774", "suspensionOrange": "c86542",
     "cityWall": "c3b9a2", "cityRoof": "687168", "cityBrick": "8f8c80", "cityShade": "81847b",
 }
@@ -216,6 +218,9 @@ def material(key):
         if key in ("cityWall", "cityRoof", "cityBrick", "cityShade"):
             pigment_grain(mat, (.75,1.25,3.5), .52)
             neighborhood_surface(mat, key)
+        if key in ("qcSlate", "qcRed"):
+            shader.inputs["Roughness"].default_value = .61
+            pigment_grain(mat, (2, 2, 4), .31)
     return mat
 
 

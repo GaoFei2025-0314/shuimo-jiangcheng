@@ -79,3 +79,26 @@ test('Python splits and rejoins the generated model blocks unchanged', () => {
   // Landmarks, street house types and the Yellow Crane Tower park assets.
   assert.ok(Number(out) > 15);
 });
+
+test('Qingchuan Pavilion keeps the measured first-floor column grid on the sloping river site', async () => {
+  const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
+  const { qc } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
+  // The quay is compressed along its depth axis. Check the actual proportions after placement.
+  const metres = .66 * .85;
+  const posts = qc.find(p => p.material === 'qcRed' && p.transforms?.length === 18 * 12
+    && p.transforms[10] < 3);
+  assert.ok(posts, 'five by four bays share eighteen perimeter columns');
+  const axes = offset => new Set(Array.from({ length: 18 }, (_, i) =>
+    Math.round(posts.transforms[i * 12 + offset] * (offset === 9 ? .85 : .60) / metres * 10)));
+  for (const [axis, bays, span] of [[axes(9), 5, 20.8], [axes(11), 4, 16]]) {
+    assert.equal(axis.size, bays + 1);
+    assert.equal((Math.max(...axis) - Math.min(...axis)) / 10, span);
+  }
+  let highest = 0;
+  for (const { frame: [, y, , step], vertices, transforms } of qc) {
+    if (transforms) continue;
+    for (let i = 1; i < vertices.length; i += 3) highest = Math.max(highest, y + step * vertices[i]);
+  }
+  const height = (highest - .76) * .92 / metres;
+  assert.ok(Math.abs(height - 17.5) < .04, 'height above the stone terrace in metres: ' + height);
+});
