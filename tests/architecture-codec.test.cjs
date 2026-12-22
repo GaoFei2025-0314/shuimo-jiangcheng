@@ -79,3 +79,25 @@ test('Python splits and rejoins the generated model blocks unchanged', () => {
   // Landmarks, street house types and the Yellow Crane Tower park assets.
   assert.ok(Number(out) > 15);
 });
+
+test('Chu Tiantai shares the stair and ridge phoenixes without increasing the original distant mesh budget', async () => {
+  const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
+  const { chutian } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
+  const birds = chutian.find(part => part.material === 'glaze' && part.transforms);
+  assert.ok(birds?.normals, 'the casting keeps its sculpted normals');
+  assert.equal(birds.transforms.length, 3 * 12);
+  const mounts = [0, 12, 24].map(offset => birds.transforms.slice(offset, offset + 12));
+  const stairs = mounts.filter(m => m[10] < 2).sort((a, b) => a[9] - b[9]);
+  assert.equal(stairs.length, 2);
+  // Local -X points along the beak. Both birds face the stair axis.
+  assert.ok(stairs[0][9] < 0 && stairs[0][0] < 0);
+  assert.ok(stairs[1][9] > 0 && stairs[1][0] > 0);
+  assert.ok(mounts.some(m => m[9] === 0 && m[10] > 30), 'one finial on the ridge');
+
+  const uploaded = chutian.reduce((sum, part) => sum + part.indices.length / 3, 0);
+  const distant = chutian.filter(part => part.level !== 'near').reduce((sum, part) =>
+    sum + (part.transforms ? part.transforms.length / 12 : 1) * part.indices.length / 3, 0);
+  // Before the remodel the entire 9,250-triangle landmark was visible at every distance.
+  assert.ok(uploaded <= 9250, `uploaded ${uploaded}`);
+  assert.ok(distant <= 9250, `distant ${distant}`);
+});

@@ -10,6 +10,7 @@
   },
   "rootAllow": ["build.sh"],
   "keepLocal": {
+    "output/architecture/chutian-phoenix.glb": "Tripo 导出的楚天台铜凤原始网格，重新雕刻时保留，网页重建使用仓库中的精简网格",
     "output/architecture/*.blend": "可在 Blender 中直接打开、编辑和渲染的建筑与城市工程",
     "output/architecture/*.png": "通过 Blender 相机渲染的建筑和城市预览",
     "output/architecture/*.jpg": "建筑图录与前后版本的场景对照图"

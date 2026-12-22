@@ -17,7 +17,7 @@
 | 红楼 | honglou | 湖北谘议局旧址的红砖双层拱廊、三角山花和后方方形顶亭。[辛亥革命博物院](https://www.1911museum.cn/view_2910.html) |
 | 东湖行吟阁 | lake | 听涛湖畔的三重攒尖顶楼阁、屈原像、荷风桥与临水码头。地图保留东湖全景，并可定位到行吟阁。[东湖风景区管委会](https://www.whdonghu.gov.cn/xwzx_6309/dhyw/202006/t20200629_1386587.shtml)、[OSM 建筑轮廓](https://www.openstreetmap.org/way/126869184) |
 | 晴川阁 | qc | 江岸石台、双重灰瓦飞檐和铁门关拱券、关楼。[汉阳区政府实景](https://www.hanyang.gov.cn/xwdt_38/hyyw/202309/t20230914_2263603.shtml) |
-| 磨山楚天台 | chutian | 层台、橙色山花和屋顶铜凤，另建山下双凤标。[湖北日报实拍](https://news.hubeidaily.net/pc/707930.html)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202308/t20230814_2246453.shtml) |
+| 磨山楚天台 | chutian | 五层挑檐、三联拱、凸廊、白底山花与右起「楚天臺」匾。屋顶铜凤与山下双凤标共享一份由 Tripo Studio 生成、在 Blender 中调整的网格。[楼顶及山花实拍](https://k.sina.com.cn/article_5228072440_1379e0df8001011535.html)、[凤标实拍](https://jingdian.juyoufuli.com/app/scenics/70290)、[湖北日报实拍](https://news.hubeidaily.net/pc/707930.html)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202308/t20230814_2246453.shtml) |
 | 洪山宝塔与宝通禅寺 | hongshan | 七级八角塔身、逐层收分的砖檐与塔刹；寺院用黄墙朱柱。[武汉市文旅局实景](https://m.thepaper.cn/newsDetail_forward_25571447)、[历史照片](https://www.hpcbristol.sjtu.edu.cn/visual/GJ01-056) |
 | 归元禅寺 | guiyuan | 翠微古池、藏经阁、大雄宝殿、钟鼓楼、田字平面的罗汉堂。[湖北省佛教协会](https://www.hbsfjxh.cn/article.html?id=6964742653959213056)、[武汉政协文史资料](https://www.whzx.gov.cn/zxzl/wsl/whwszl/202508/P020250801384624511936.pdf) |
 | 古琴台 | qintai | 汉白玉方台、带抱厦的歇山主殿、单孔院门与碑廊。碑刻按石面轮廓表现。[汉阳区政府建筑介绍](https://www.hanyang.gov.cn/mlhy/fjms/202509/t20250923_2651436.shtml)、[汉阳区政府实景](https://www.hanyang.gov.cn/xwdt_38/hyyw/202304/t20230423_2190289.shtml) |

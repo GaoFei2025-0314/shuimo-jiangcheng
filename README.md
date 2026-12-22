@@ -107,6 +107,8 @@ assets/              网站图标、街巷水墨材质、窗景、樟叶和江�
   fonts/             随源码分发的离线 WOFF2 字体子集
 tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证；glyphs.py 生成黄鹤楼匾额字形 tools/blender/glyphs.gen.py
 tools/blender/       地标、街屋与树木建模，全城工程组装和渲染
+  chutian.py         楚天台的分层木构、屋面、匾额与登台石阶
+  chutian_phoenix.json  由 Blender 整理的楚式铜凤原型，含单位高度顶点和三角面索引
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           五类树木的 15 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
@@ -147,6 +149,17 @@ runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__
 鹦鹉洲长江大桥的三座橘红门式塔向上收分，横梁两端加腋，主缆穿过独立鞍座罩，双吊杆接入带斜面风嘴的边梁。洪山宝塔七级八角塔身逐级收分，每级三道深色叠涩腰檐托起石平座。宝通禅寺的山门、大雄宝殿与祖师殿沿坡分台，石阶相连。
 
 归元禅寺罗汉堂的四翼以坡屋顶相接，纵横正脊相贯，垂脊沿外角下落。四座露天天井的内檐下有木廊柱，外墙的门窗凹入墙面，墙基与墙帽分色。大雄宝殿前有月台和香炉，翠微古池后是两层藏经阁。
+
+### 单独重建楚天台
+
+在项目根目录用 Blender 5.2 运行下列命令。脚本只更新楚天台的网页几何和图录，同时生成可编辑的 `output/architecture/chutian.blend` 和同名 PNG。
+
+```bash
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/build.py -- --only chutian
+npm run build
+```
+
+在单文件地图的网址末尾加 `#walk=moshan-steps` 看石阶双凤，加 `#view=chutian` 看主楼全景。顶层「楚天臺」匾额沿用霞鹜文楷 TC 字形。铜凤原型由 Tripo Studio HD v2.5 生成，在 Blender 中调整尾羽弧度、重建网格并减面。重建读取随仓库提交的 `chutian_phoenix.json`，无需连接 Tripo。原始导出 `output/architecture/chutian-phoenix.glb` 仅留在本地，供重新雕刻。
 
 ### 编辑全城场景
 
