@@ -16,6 +16,7 @@ PALETTE = {
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
     "bridgeSteel": "7a8180", "granite": "a8a69e",
+    "towerTile": "c68234", "towerRed": "ac5140", "lantern": "de412c",
     "plaqueInk": "141b22", "plaqueGold": "e8c774", "suspensionOrange": "c86542",
     "cityWall": "c3b9a2", "cityRoof": "687168", "cityBrick": "8f8c80", "cityShade": "81847b",
 }
@@ -213,6 +214,9 @@ def material(key):
         shader = mat.node_tree.nodes.get("Principled BSDF")
         shader.inputs["Base Color"].default_value = mat.diffuse_color
         shader.inputs["Roughness"].default_value = .78
+        if key in ("towerTile", "towerRed"):
+            shader.inputs["Roughness"].default_value = .43 if key == "towerTile" else .63
+            pigment_grain(mat, (1.6, 1.6, 4), .42)
         if key in ("cityWall", "cityRoof", "cityBrick", "cityShade"):
             pigment_grain(mat, (.75,1.25,3.5), .52)
             neighborhood_surface(mat, key)

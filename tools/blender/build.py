@@ -366,9 +366,18 @@ def bake_model(name, create, render=True):
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        create()
+        # Use the same measured shell for the web and the full studio model.
+        if name == "tower":
+            create(web=True)
+        else:
+            create()
         bpy.context.view_layer.update()
         web = encode_scene(scene)
+        if name == "tower":
+            for obj in list(scene.objects):
+                bpy.data.objects.remove(obj, do_unlink=True)
+            create()
+            bpy.context.view_layer.update()
         plates = {}
         if name in landmarks.BUILDERS:
             studio(scene, name)
@@ -381,8 +390,9 @@ def bake_model(name, create, render=True):
                                            ("tower-plaque-north", "北", (0, 1))):
                     skew = (-y * .07, x * .07)
                     details.append((key, viewpoint(scene, label + "面五层匾额",
-                                    (x * 5.15, y * 5.15, 26.56),
-                                    (x + skew[0], y + skew[1], .015), 7.3)))
+                                    (x * landmarks.tower.PLAQUE_RADIUS, y * landmarks.tower.PLAQUE_RADIUS,
+                                     landmarks.tower.PLAQUE_HEIGHT),
+                                    (x + skew[0], y + skew[1], .015), 5.45)))
             elif name == "bridge":
                 details.append(("bridge-detail", viewpoint(scene, "桥头堡与钢梁",
                                 (0, -57, 11), (1.65, -1.2, .56), 75)))
