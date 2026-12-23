@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
+const THREE = require('three');
 
 const root = join(__dirname, '..');
 function encode(models) {
@@ -62,6 +63,56 @@ test('instanced prototypes keep their copies, detail level, frame and octahedral
       typed('stone', nail)
     ]
   });
+});
+
+test('Hankou Water Tower keeps its proportions and one raised stair tower at the front', async () => {
+  const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
+  const { watertower } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
+  const geometry = readFileSync(join(root, 'src/architecture-geometry.js'), 'utf8');
+  const { architectureGeometry, instancedPart, eachLandmarkCopy } = compileFunction(
+    geometry + '\nreturn { architectureGeometry, instancedPart, eachLandmarkCopy };', ['THREE']
+  )(THREE);
+  const model = new THREE.Group();
+  for (const part of watertower) {
+    if (part.level === 'far') continue;
+    const geo = architectureGeometry('watertower', part);
+    model.add(part.transforms ? instancedPart(geo, undefined, part.transforms) : new THREE.Mesh(geo));
+  }
+
+  // Y is up and +Z faces the entrance. Measure the rear half clear of the projecting stair.
+  const stair = new THREE.Box3(), point = new THREE.Vector3();
+  // Seven windowed faces with two lights on each of the five brick levels.
+  const panes = watertower.find(p => p.material === 'wtGlass' && p.transforms?.length === 7 * 2 * 5 * 12);
+  assert.ok(panes, 'missing paired windows');
+  const paneSize = new THREE.Box3().setFromBufferAttribute(
+    architectureGeometry('watertower', panes).getAttribute('position')
+  ).getSize(new THREE.Vector3());
+  // The pane tucks a centimetre into each jamb.
+  assert.ok(Math.abs(paneSize.x - 1.18) < .03 && Math.abs(paneSize.y - 2.44) < .03, 'pane: ' + paneSize.toArray());
+  let tip = -Infinity, parapet = -Infinity, radius = 0, flatFace = -Infinity;
+  eachLandmarkCopy(model, (mesh, matrix) => {
+    const positions = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const { x, y, z } = point.fromBufferAttribute(positions, i).applyMatrix4(matrix);
+      tip = Math.max(tip, y);
+      if (z < 0) {
+        parapet = Math.max(parapet, y);
+        if (y > 5) radius = Math.max(radius, Math.hypot(x, z));
+      }
+      // The face behind the stair is flat. An octagon rotated by half a bay shows
+      // another window pair on each side when viewed head on.
+      if (y > 6 && y < 33 && z < 0) flatFace = Math.max(flatFace, -z);
+      if (y > 37.5) stair.expandByPoint(point);
+    }
+  });
+  assert.ok(Math.abs(tip - 41.32) < .03, 'overall height: ' + tip);
+  assert.ok(Math.abs(parapet - 36) < 1, 'parapet height: ' + parapet);
+  assert.ok(Math.abs(2 * radius - 22.4) < 1, 'diameter including cornice: ' + 2 * radius);
+  const apothem = 8.2 / (2 * Math.tan(Math.PI / 8));
+  assert.ok(Math.abs(flatFace - apothem) < .45, 'rear wall including trim: ' + flatFace);
+  const size = stair.getSize(new THREE.Vector3()), centre = stair.getCenter(new THREE.Vector3());
+  assert.ok(Math.abs(size.x - 4) < 1 && Math.abs(size.z - 4) < 1, 'stair footprint: ' + size.toArray());
+  assert.ok(Math.abs(centre.x) < .5 && Math.abs(centre.z - apothem - 1.82) < .3, 'stair location: ' + centre.toArray());
 });
 
 test('Python splits and rejoins the generated model blocks unchanged', () => {

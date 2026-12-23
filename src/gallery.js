@@ -48,20 +48,50 @@
     scene.add(new THREE.HemisphereLight(0xeaf3ff, 0xffe3c4, .84), keyLight, rim);
 
     const pigments = {
+      wtBrick: 0xc47551, wtTrim: 0xa65738, wtGlass: 0x456076, wtStone: 0xa69e8d, wtSash: 0x777c75,
       stone: 0xc2b6a0, plaster: 0xedddbd, enamelWhite: 0xf1e9da, timber: 0x8a4c38, roofGold: 0xb78846,
       glaze: 0x57736c, ink: 0x363c37, bronze: 0xc19a56, shadow: 0x4b4840, vermilion: 0xa4513e,
       steel: 0x526e6c, deck: 0x88877e, bridgeSteel: 0x7a8180, granite: 0xa8a69e, plaqueInk: 0x141b22,
       plaqueGold: 0xe8c774, suspensionOrange: 0xc86542, cityWall: 0xc3b9a2, cityRoof: 0x687168,
       cityBrick: 0x8f8c80, cityShade: 0x81847b
     };
+    // 和图录采用相同的 2.5 × 1.64 米砖面，远处由 mipmap 滤去灰缝。
+    function brickTexture() {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = 512;
+      const ctx = tile.getContext('2d');
+      ctx.fillStyle = '#bcc8d5';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let row = 0; row < 20; row++) {
+        for (let col = 0; col <= 10; col++) {
+          const tone = 218 + ((col % 10 * 17 + row * 23 + row * (col % 10)) % 38);
+          ctx.fillStyle = 'rgb(' + [tone, tone, tone].join(',') + ')';
+          ctx.fillRect((col - row % 2 * .5) * 51.2 + 1, row * 25.6 + 1, 49.2, 23.6);
+        }
+      }
+      const map = new THREE.CanvasTexture(tile);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      return map;
+    }
+    function brickUV(geo) {
+      const { position: p, normal: n } = geo.attributes;
+      const uv = new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+      for (let i = 0; i < p.count; i++) {
+        const top = Math.abs(n.getY(i)) > .7;
+        const u = top ? p.getX(i) : p.getX(i) * n.getZ(i) - p.getZ(i) * n.getX(i);
+        uv.setXY(i, u / 2.5, (top ? p.getZ(i) : p.getY(i)) / 1.64);
+      }
+      geo.setAttribute('uv', uv);
+    }
     const materials = {};
     function finish(key) {
       if (!materials[key]) {
         const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold'].includes(key);
         materials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pigments[key]).convertSRGBToLinear(), vertexColors: true,
+          map: key === 'wtBrick' ? brickTexture() : null,
           side: THREE.DoubleSide, metalness: metal ? .22 : .01,
-          roughness: metal ? .53 : ['glaze', 'roofGold'].includes(key) ? .46 : .84
+          roughness: metal ? .53 : ['glaze', 'roofGold', 'wtGlass'].includes(key) ? .46 : .84
         });
       }
       return materials[key];
@@ -161,6 +191,7 @@
       for (const part of models[key]) {
         if (part.level === 'far') continue;
         const geo = architectureGeometry(key, part), mat = finish(part.material);
+        if (part.material === 'wtBrick') brickUV(geo);
         const sky = geo.getAttribute('skyVisibility').array, color = new Uint8Array(sky.length * 3);
         for (let i = 0; i < sky.length; i++) {
           const ao = Math.round(48 + 207 * (sky[i] / 255) ** 1.5);
@@ -185,6 +216,7 @@
 
     // 固定转轴和取景尺度，转到斜角时也给檐角留出余量。
     const directions = {
+      watertower: [-.44, .17, 1],
       tower: [-1.55, .45, .6], bridge: [2.8, 1, 1.35], yingwuzhou: [2.9, 1, 1.03],
       guiyuan: [.54, .78, 1], lake: [.65, .50, 1], wuda: [.42, .47, 1], qintai: [.6, .74, 1]
     };
@@ -392,7 +424,7 @@
       preference.removeEventListener('change', motion);
       controls.dispose();
       clearSubject();
-      Object.values(materials).forEach(mat => mat.dispose());
+      Object.values(materials).forEach(mat => { mat.map?.dispose(); mat.dispose(); });
       shadowTarget.dispose();
       projection.dispose();
       floor.material.dispose();

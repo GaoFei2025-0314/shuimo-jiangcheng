@@ -22,7 +22,7 @@
     lake:    orbit(lakeC, 3, 560, 14, 25),
     chutian: orbit(AT.chutian, terrainTop(AT.chutian.x, AT.chutian.z) + 14, 155, 22, 19),
     hongshan:   orbit(AT.hongshan, terrainTop(AT.hongshan.x, AT.hongshan.z) + 11, 125, 18, 18),
-    watertower: orbit(AT.watertower, 12, 95, 38, 15),
+    watertower: orbit(watertower.position, 13, 95, -68, 10),
     museum:     orbit(AT.museum, 6, 150, 146, 20),
     honglou:    orbit(AT.honglou, terrainTop(AT.honglou.x, AT.honglou.z) + 7, 120, 34, 19),
     yingwuzhou: orbit(AT.yingwuzhou, 16, 320, -22, 6),
@@ -211,7 +211,7 @@
     if (portraitLake) fill = .96;
     if (key === 'honglou' && !layout.compact) fill = .68;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
-    if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
+    if (key === 'museum' || key === 'tower' || key === 'watertower' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
     // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
     if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
@@ -677,6 +677,7 @@
   const details = {
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
+    watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
     bridge: [['bridge-detail','看桥头与桁架']]
   };
   for (const key of galleryKeys) {

@@ -12,7 +12,7 @@
 | 龟山电视塔 | tv | 混凝土塔筒、环状塔楼、天线与发射设备。[武汉生态环境局实景](https://hbj.wuhan.gov.cn/hjsj/ztzl/mryt/2025mryt/202503/t20250328_2558830.html) |
 | 江汉关 | customs | 临江石柱廊、四向钟面、敞开的钟亭和浅顶。[武汉市政府建筑实景与博物馆访谈](https://3g.wuhan.gov.cn/sy/kwh/202401/t20240122_2347703.shtml) |
 | 武汉大学老斋舍 | wuda | 坡地上的四栋宿舍、三处拱门阶道和可通行的屋顶平台。[武汉大学建筑史料](https://news.whu.edu.cn/info/1002/46686.htm)、[长江日报实景](https://news.cjn.cn/whpd/ttxw_19945/202408/t4968226.htm) |
-| 汉口水塔 | watertower | 八角砖体、雉堞、偏置的高出屋面的楼梯塔。[武汉市水务局史料](https://swj.wuhan.gov.cn/tzdt/gzdt/202609/t20260902_2842003.html)、[湖北日报实景](https://m.cnhubei.com/content/2021-12/03/content_14295613.html) |
+| 汉口水塔 | watertower | 花岗岩基座、六层八角主体、西南侧楼梯间和顶层瞭望室。[武汉市水务局史料](https://swj.wuhan.gov.cn/tzdt/gzdt/202609/t20260902_2842003.html)、[长江日报实景](https://m.cnhubei.com/content/2021-12/03/content_14295613.html) |
 | 湖北省博物馆 | museum | 北区一主两翼的馆舍，分别处理高台、台阶、深檐和相接的院落。[武汉文明网航拍](https://hbwh.wenming.cn/zt2025/wcnrxwhdcs/sxdd/202509/t20250924_9034770.html)、[湖北省住建厅建筑档案](https://zjt.hubei.gov.cn/bmdt/ztzl/hbcjda/gzdt_7471/201910/t20191028_80086.shtml) |
 | 红楼 | honglou | 湖北谘议局旧址的红砖双层拱廊、三角山花和后方方形顶亭。[辛亥革命博物院](https://www.1911museum.cn/view_2910.html) |
 | 东湖行吟阁 | lake | 听涛湖畔的三重攒尖顶楼阁、屈原像、荷风桥与临水码头。地图保留东湖全景，并可定位到行吟阁。[东湖风景区管委会](https://www.whdonghu.gov.cn/xwzx_6309/dhyw/202006/t20200629_1386587.shtml)、[OSM 建筑轮廓](https://www.openstreetmap.org/way/126869184) |
@@ -25,6 +25,14 @@
 选中任一座桥，在「建筑图录」点「看桥名」可看 Blender 细部渲染。「在地图中看桥名」会将镜头带到实际三维模型的题字前；再次点底栏的桥名可回到全桥视角。「看铸铁栏花」和「看主缆与吊杆」分别对准桥面栏板和索梁接头，点「在地图中看构件」可在实景模型上转动视角。两桥题字取霞鹜文楷简体字形转成立体网格。[字体与许可](wenkai-license.txt)
 
 近景细部依照各处的使用方式处理。江汉关柱廊前的台阶有短翼墙，汉口水塔的花岗岩塔基保留分块石缝，宝通寺门前是一对石狮，古琴台院门以内可辨券石、门槛与石界。鹦鹉洲桥的扶索安装在两段主跨主缆上。小构件的断面随地图缩放作了简化。[武汉出版社水塔史料](https://www.whcbs.com/Upload/BookReadFile/202002/815f04fc613b45f399c1d43f7777afc5/ops/chapter071.html) · [宝通寺石狮](https://www.whcbs.com/Upload/BookReadFile/202004/374488c7148346979e2dc3d58c563eb5/ops/chapter007.html) · [鹦鹉洲大桥巡检实景](https://news.cjn.cn/hbpd_19912/wh_19927/202307/t4636080.htm)
+
+## 汉口水塔的尺度与实拍
+
+[武汉市水务局引用的 1982 年实测资料](https://swj.wuhan.gov.cn/tzdt/gzdt/202609/t20260902_2842003.html)记录塔高 41.32 米，六层内置钢制水柜，顶部用于瞭望。[荆楚网的实地采访](https://news.cnhubei.com/xw/wuhan/201303/t2496689_1.shtml)记载八边形外墙各边长 8.2 米，楼梯间朝西南。模型据此取正八边形。正对楼梯间时，两旁先露出窄墙和落水管，双窗和入口分列在相邻的两个斜面上。[西南侧楼梯间](https://news.focus.cn/wh/2016-12-12/11296045.html)按 4 米见方处理。主楼各组双窗采用[史料记载的木窗尺寸](https://mt.sohu.com/20171019/n518693092.shtml)，每樘宽 1.18 米、高 2.44 米。楼梯间与主体的搭接、石基明高约 5.34 米、窗位及檐口高度由照片估计。背面开窗和屋面缺乏完整视角，按相邻立面和可见轮廓推定。
+
+三张实拍经裁切后用于 Tripo HD 无贴图多视图生成，分别为[正面（Saigyouji-Noriko）](https://commons.wikimedia.org/wiki/File:20240512-%E6%B1%89%E5%8F%A3%E6%B0%B4%E5%A1%94-%E6%AD%A3%E9%9D%A2.png)、[左前方（武汉市文旅局，长江云）](https://news.hbtv.com.cn/p/4643928.html)和[右前方（长江日报）](https://m.cnhubei.com/content/2021-12/03/content_14295613.html)。初模按总高归一后，取石基、腰线和顶檐附近的水平截面核对分层。初模多出一座窄塔，又将几组双窗合并，因而在 Blender 中按实拍重新布置墙体、楼梯塔、窗洞与窗楣。另用[塔顶（Windmemories）](https://commons.wikimedia.org/wiki/File:20240622_Hankou_Water_Tower_02.jpg)、[楼梯间（武汉市档案馆）](https://www.sohu.com/a/997675414_121106908)、[入口（长江日报）](https://www.wuhan.gov.cn/sy/whyw/202505/t20250522_2584981.shtml)和[夜景（何晓刚，长江日报）](https://3g.cjn.cn/Detail/?id=4958922&typeid=0)核对轮廓与细部。正面和塔顶照片采用 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)。网页只嵌入建模数据与渲染图，砖纹由程序生成。
+
+图录依次切换「看塔顶」「看石基」「看全貌」。地图和展厅共享轻量网格，缩放时保持长宽高比例。地图沿用原景点的显示高度。运行 `blender --background --factory-startup --python tools/blender/build.py -- --only watertower` 会重新生成水塔的工程、网页模型和三张图录图。交付版工程另外收录了原模对照集合与参考机位，重新烘焙前请另存该工程。原始照片、对照图和两份 GLB 均保留在本地 `output/architecture/`。
 
 ## 黄鹤楼公园西区
 

@@ -179,7 +179,7 @@ test('Blender buildings sit on the land and both bridge approaches fit a narrow 
   expect(details.outside).toBeLessThan(1);
 });
 
-test('each atlas plate opens for its own model, with two architectural detail views', async ({ page }) => {
+test('each atlas plate opens for its own model and cycles through available detail views', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
   await page.locator('#b-tower').click();
@@ -223,6 +223,16 @@ test('each atlas plate opens for its own model, with two architectural detail vi
       await image.evaluate(image => image.decode());
       await expect(image).not.toHaveAttribute('alt', before);
       await expect(dialog.locator('#atlas-detail')).toHaveAttribute('aria-pressed', 'true');
+    }
+    if (key === 'watertower') {
+      const detail = dialog.locator('#atlas-detail');
+      for (const [button, title] of [['看塔顶', '塔顶'], ['看石基', '石基'], ['看全貌', '建筑全貌']]) {
+        await expect(detail).toHaveText(button);
+        await detail.click();
+        await expect(image).toHaveAttribute('alt', '汉口水塔 · ' + title);
+        await expect(image).toHaveAttribute('src', /^blob:/);
+        await image.evaluate(image => image.decode());
+      }
     }
   }
   await select.selectOption('lake');

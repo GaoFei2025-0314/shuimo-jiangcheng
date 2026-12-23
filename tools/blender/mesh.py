@@ -12,7 +12,8 @@ from mathutils import Matrix, Vector
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
 PALETTE = {
-    "stone": "c2b6a0", "plaster": "edddbd", "enamelWhite": "f1e9da", "timber": "8a4c38", "roofGold": "b78846",
+    "wtBrick": "bc6a47", "wtTrim": "a65738", "wtGlass": "456076", "wtStone": "948d7e",
+    "wtSash": "777c75", "stone": "c2b6a0", "plaster": "edddbd", "enamelWhite": "f1e9da", "timber": "8a4c38", "roofGold": "b78846",
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
     "bridgeSteel": "7a8180", "granite": "a8a69e",
@@ -212,7 +213,9 @@ def material(key):
         mat.use_nodes = True
         shader = mat.node_tree.nodes.get("Principled BSDF")
         shader.inputs["Base Color"].default_value = mat.diffuse_color
-        shader.inputs["Roughness"].default_value = .78
+        shader.inputs["Roughness"].default_value = .26 if key == "wtGlass" else .78
+        if key in ("wtStone", "wtTrim", "wtSash"):
+            pigment_grain(mat, (2.8, 2.8, 7), .77)
         if key in ("cityWall", "cityRoof", "cityBrick", "cityShade"):
             pigment_grain(mat, (.75,1.25,3.5), .52)
             neighborhood_surface(mat, key)

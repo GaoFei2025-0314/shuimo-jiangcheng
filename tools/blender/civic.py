@@ -1,4 +1,4 @@
-"""Six civic landmarks, in local map units. The principal facade faces Blender -Y."""
+"""Five civic landmarks, in local map units. The principal facade faces Blender -Y."""
 from math import cos, hypot, pi, sin, tau
 
 from mesh import Part
@@ -411,92 +411,6 @@ def customs():
     crown.cylinder(shaft_x, 0, 36.11, 42.27, .066, 8)
     _finish(base, walls, entablature, glazing, sashes, columns, carving,
             clock_rim, clock_faces, hands, crown)
-
-
-def watertower():
-    """Octagonal waterworks tower, brick pilasters and raised stair/bell turret."""
-    base = Part('Water tower / granite plinth and stepped west approach', 'stone')
-    brick = Part('Water tower / octagonal brick shell and stair turret', 'vermilion')
-    trim = Part('Water tower / brick stringcourses and toothed cornices', 'timber')
-    glass = Part('Water tower / recessed iron sash windows', 'shadow')
-    surrounds = Part('Water tower / segmental hoods, sills and rustication', 'plaster')
-    sash = Part('Water tower / window sash and hinge rails', 'steel')
-    crenels = Part('Water tower / brick crown, merlons and turret parapet', 'vermilion')
-    cap = Part('Water tower / inset roof and discreet alarm mast', 'ink')
-
-    _course(base, [(-6, 15.9, 15.9), (-.10, 15.9, 15.9), (.08, 15.7, 15.7)])
-    _round(base, [(-.02, 6.4), (.34, 6.4), (.48, 6.12), (.98, 6.04),
-                  (1.08, 5.82), (1.39, 5.82)], 8, angle=pi / 8)
-    _stairs(base, -2.8, -5.15, 2.25, 1.05, 1.9, 5)
-    # Dressed granite at the street corner follows the octagonal brick plan.
-    street_corner = Part('Water tower / street-level granite apron and rusticated courses', 'stone')
-    for angle in (-pi / 4, 0, pi / 4):
-        face = (5.45 * sin(angle), -5.45 * cos(angle), angle)
-        for row in range(2):
-            for i in range(4):
-                street_corner.box(_point(*face, (i - 1.5) * .96, -.04, .55 + row * .32),
-                                  (.927, .14, .284), angle)
-    street_corner.box((-2.8, -7.47, .10), (3.35, .76, .16))
-    # The water tank occupies the tall top storey behind the old fire-watch parapet.
-    floors = (1.35, 4.75, 8.38, 12.09, 15.81, 19.48, 23.53, 25.55)
-    apothem = 5.38 * cos(pi / 8)
-    width = 2 * apothem * sin(pi / 8) / cos(pi / 8)
-    for side in range(8):
-        angle = side * pi / 4
-        face = (apothem * sin(angle), -apothem * cos(angle), angle)
-        for floor, (z0, z1) in enumerate(zip(floors, floors[1:])):
-            if floor == 6:
-                _wall(brick, face, width + .027, z0, z1, .55, [])
-                continue
-            openings = [_opening(u, .90, z0 + .72, z1 - .92, .21)
-                        for u in (-.87, .87)]
-            if floor == 0 and side == 7:
-                openings = [_opening(0, 1.6, z0 + .17, z1 - .78, .36)]
-            _wall(brick, face, width + .027, z0, z1, .61, openings)
-            for opening in openings:
-                _infill(glass, sash, face, opening, .33, mullion=side in (0, 1, 7))
-                u, w, _, spring, arch = opening
-                surrounds.box(_point(*face, u, -.062, spring + arch + .07),
-                              (w + .16, .20, .16), angle)
-        for u in (-1.63, 1.63):
-            brick.box(_point(*face, u, -.09, 13.19), (.22, .25, 23.65), angle)
-            for z in (4.78, 12.11, 19.49, 23.51):
-                trim.box(_point(*face, u, -.13, z), (.35, .30, .35), angle)
-        for z in (23.46, 24.91):
-            for j in range(7):
-                u = (j - 3) * .50
-                trim.box(_point(*face, u, -.22, z), (.155, .27, .25), angle)
-        for u in (-1.32, 0, 1.32):
-            crenels.box(_point(*face, u, -.02, 25.80), (.58, .47, .56), angle)
-            surrounds.box(_point(*face, u, -.025, 26.10), (.64, .52, .11), angle)
-    for z in (4.75, 8.38, 12.09, 15.81, 19.48, 23.53, 25.45):
-        _round(trim, [(z - .19, 5.41), (z - .07, 5.56),
-                      (z + .08, 5.56), (z + .16, 5.45)], 8, angle=pi / 8)
-    _round(cap, [(24.91, 4.96), (25.09, 4.96)], 8, angle=pi / 8)
-    tx, ty = -3.45, -3.53
-    _course(trim, [(1.17, 3.38, 3.35), (1.38, 3.45, 3.43),
-                   (1.65, 3.26, 3.22)], tx, ty)
-    for face, w in _sides(tx, ty, 3.07, 3.18):
-        for floor in range(8):
-            z0 = 1.51 + floor * 3.53
-            opening = _opening(0, .74, z0 + .85, z0 + 2.49, .18)
-            if floor == 3:
-                # The round stairwell light separates the turret from the paired tank bays.
-                _wall(brick, face, w, z0, z0 + 3.53, .48, [])
-                _disc(surrounds, face, 0, z0 + 1.66, .55, -.19, .023, 16)
-                _disc(glass, face, 0, z0 + 1.66, .39, -.21, -.15, 16)
-            else:
-                _wall(brick, face, w, z0, z0 + 3.53, .48, [opening])
-                _infill(glass, sash, face, opening, .26, mullion=face[2] in (0, -pi / 2))
-                trim.box(_point(*face, 0, -.062, opening[3] + opening[4] + .08),
-                         (1.01, .23, .19), face[2])
-        for u in (-1.03, 0, 1.03):
-            crenels.box(_point(*face, u, -.023, 29.96), (.52, .43, .54), face[2])
-    _course(trim, [(28.79, 3.30, 3.40), (29.05, 3.60, 3.70),
-                   (29.34, 3.62, 3.71), (29.47, 3.29, 3.36)], tx, ty)
-    cap.box((tx, ty, 29.32), (2.91, 3.03, .34))
-    cap.cylinder(tx, ty, 29.46, 31.64, .071, 8)
-    _finish(base, brick, trim, glass, surrounds, sash, crenels, cap, street_corner)
 
 
 def wuda():

@@ -415,7 +415,9 @@
   summitGround(chutian, 14.5, 26.7, 14.3, 16.2, -.38, true);
   const hongshan   = place(builtLandmark('hongshan'), AT.hongshan, .74, 0, '洪山宝塔 · 宝通禅寺', 'hongshan');
   summitGround(hongshan, 13.2, 14, 25.4, 11.3, -.43);
-  const watertower = place(builtLandmark('watertower'), AT.watertower, .82, 0, '汉口水塔', 'watertower');
+  // 米制水塔等比放到原景点高度，突出楼梯间朝西南，石基压入地面少许。
+  const watertower = place(builtLandmark('watertower'), AT.watertower,
+    31.64 * .82 / 41.32, -Math.PI / 4, '汉口水塔', 'watertower', terrainTop(AT.watertower.x, AT.watertower.z) + .24);
   const museum     = place(builtLandmark('museum'), AT.museum, .78, Math.PI-.32, '湖北省博物馆', 'museum', terrainTop(AT.museum.x,AT.museum.z)+.14);
   const honglou    = place(builtLandmark('honglou'), AT.honglou, .8, 0, '红楼', 'honglou');
   summitGround(honglou, 23, 9.8, 12, 10.6, -.53);
