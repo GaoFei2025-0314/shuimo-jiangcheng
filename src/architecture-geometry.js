@@ -102,8 +102,22 @@
       bounds.union(instanceBox.copy(geometry.boundingBox).applyMatrix4(instanceMatrix));
     }
     // r128 culls and measures an InstancedMesh by its geometry bounds alone, so cover every copy.
+    const local = geometry.boundingBox, sphere = local.getBoundingSphere(new THREE.Sphere());
     geometry.boundingBox = bounds;
     geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+    // r128 tests the ray in each copy's local frame. Group bounds can exclude the prototype entirely.
+    const cast = mesh.raycast;
+    mesh.raycast = function (ray, hits) {
+      const box = geometry.boundingBox, ball = geometry.boundingSphere;
+      geometry.boundingBox = local;
+      geometry.boundingSphere = sphere;
+      try {
+        cast.call(this, ray, hits);
+      } finally {
+        geometry.boundingBox = box;
+        geometry.boundingSphere = ball;
+      }
+    };
     return mesh;
   }
   // Visit every drawn copy of a landmark at the chosen detail level, with its matrix in the landmark's frame.

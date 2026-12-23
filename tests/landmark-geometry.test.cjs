@@ -128,3 +128,18 @@ test('the two west pavilions have open centres, eight perimeter posts, two skirt
     assert.ok(roof(4.2, 0) < 6.5 && roof(3.1, 0) > 7.1);
   }
 });
+
+test('rays hit offset architectural copies without changing the bounds used for framing', () => {
+  const geometry = new THREE.BoxGeometry(2, 1, 1);
+  const copies = instancedPart(geometry, new THREE.MeshBasicMaterial(), new Float32Array([
+    0, 0, -2, 0, 1, 0, 1, 0, 0, 12, 6, 2,
+    1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 8, 5
+  ]));
+  const bounds = geometry.boundingBox.clone(), sphere = geometry.boundingSphere.clone();
+  const pick = (x, y) => new THREE.Raycaster(new THREE.Vector3(x, y, 12), new THREE.Vector3(0, 0, -1))
+    .intersectObject(copies)[0];
+  assert.equal(pick(12, 6)?.instanceId, 0);
+  assert.equal(pick(16, 8)?.instanceId, 1);
+  assert.equal(pick(14, 7), undefined);
+  assert.ok(geometry.boundingBox.equals(bounds) && geometry.boundingSphere.equals(sphere));
+});
