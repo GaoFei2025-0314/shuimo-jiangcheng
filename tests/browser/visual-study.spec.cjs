@@ -179,7 +179,7 @@ test('Blender buildings sit on the land and both bridge approaches fit a narrow 
   expect(details.outside).toBeLessThan(1);
 });
 
-test('each atlas plate opens for its own model, with two architectural detail views', async ({ page }) => {
+test('each atlas plate opens for its own model and cycles through available details', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
   await page.locator('#b-tower').click();
@@ -216,6 +216,16 @@ test('each atlas plate opens for its own model, with two architectural detail vi
     await expect(image).toHaveAttribute('src', /^blob:/);
     await image.evaluate(image => image.decode());
     expect(await image.evaluate(image => image.naturalWidth)).toBeGreaterThanOrEqual(1000);
+    if (key === 'tv') {
+      const detail = dialog.locator('#atlas-detail');
+      for (const [button, title] of [['看塔楼环窗', '塔楼环窗'], ['看塔座环屏', '塔座环屏'], ['看全貌', '建筑全貌']]) {
+        await expect(detail).toHaveText(button);
+        await detail.click();
+        await expect(image).toHaveAttribute('alt', '龟山电视塔 · ' + title);
+        await expect(image).toHaveAttribute('src', /^blob:/);
+        await image.evaluate(image => image.decode());
+      }
+    }
     if (key === 'tower' || key === 'bridge') {
       const before = await image.getAttribute('alt');
       await dialog.locator('#atlas-detail').click();

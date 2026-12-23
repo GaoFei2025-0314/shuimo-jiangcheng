@@ -17,6 +17,8 @@ PALETTE = {
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
     "bridgeSteel": "7a8180", "granite": "a8a69e",
     "plaqueInk": "141b22", "plaqueGold": "e8c774", "suspensionOrange": "c86542",
+    "tvWhite": "e1e2dc", "tvGlass": "4b616d", "tvScreen": "202930",
+    "tvSteel": "657479", "tvRed": "b84234",
     "cityWall": "c3b9a2", "cityRoof": "687168", "cityBrick": "8f8c80", "cityShade": "81847b",
 }
 
@@ -213,6 +215,12 @@ def material(key):
         shader = mat.node_tree.nodes.get("Principled BSDF")
         shader.inputs["Base Color"].default_value = mat.diffuse_color
         shader.inputs["Roughness"].default_value = .78
+        if key == "tvWhite":
+            shader.inputs["Roughness"].default_value = .50
+            pigment_grain(mat, (1.4, 1.4, 2), .17)
+        elif key in ("tvSteel", "tvGlass"):
+            shader.inputs["Metallic"].default_value = .5 if key == "tvSteel" else .28
+            shader.inputs["Roughness"].default_value = .42 if key == "tvSteel" else .22
         if key in ("cityWall", "cityRoof", "cityBrick", "cityShade"):
             pigment_grain(mat, (.75,1.25,3.5), .52)
             neighborhood_surface(mat, key)

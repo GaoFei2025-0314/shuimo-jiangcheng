@@ -1,4 +1,4 @@
-"""Six civic landmarks, in local map units. The principal facade faces Blender -Y."""
+"""Five civic landmarks, in local map units. The principal facade faces Blender -Y."""
 from math import cos, hypot, pi, sin, tau
 
 from mesh import Part
@@ -208,81 +208,6 @@ def _disc(part, facade, u, z, radius, front, back, sides=24):
     profile = [(u + radius * cos(i * tau / sides), z + radius * sin(i * tau / sides))
                for i in range(sides)]
     _section(part, *facade, profile, front, back)
-
-
-def tv():
-    """Concrete shaft, glazed revolving pavilion, two viewing decks and aerial."""
-    plinth = Part('Guishan / embedded footing and stepped service podium', 'stone')
-    service = Part('Guishan / service pavilion walls and entry stair', 'plaster')
-    portals = Part('Guishan / recessed podium glazing', 'shadow')
-    doors = Part('Guishan / podium door frames and coping', 'steel')
-    shaft = Part('Guishan / tapered concrete shaft', 'plaster')
-    bands = Part('Guishan / shaft casting bands and service galleries', 'deck')
-    pod = Part('Guishan / revolving restaurant structural shell', 'plaster')
-    glass = Part('Guishan / panoramic restaurant and upper observation glazing', 'steel')
-    mullions = Part('Guishan / steel glazing mullions and soffit fins', 'stone')
-    walks = Part('Guishan / ring decks, balusters and safety rails', 'ink')
-    mast = Part('Guishan / antenna mast and radio equipment', 'steel')
-    aerial = Part('Guishan / aerial signal frame and rust-red collars', 'vermilion')
-
-    _course(plinth, [(-14, 18, 18), (-.05, 18, 18), (.12, 19.8, 19.8),
-                     (.74, 19.8, 19.8), (.92, 19.1, 19.1)])
-    _stairs(service, 0, -7.6, 5.2, .90, 2.18, 5)
-    for side in (-1, 1):
-        x = side * 2.74
-        doors.beam((x, -9.63, .68), (x, -7.44, 1.54), .085)
-        for y, z in ((-9.63, .3), (-8.58, .73), (-7.44, 1.13)):
-            doors.box((x, y, z), (.095, .095, .76))
-    _course(service, [(3.45, 16.8, 14.6), (3.75, 16.8, 14.6), (3.98, 15.6, 13.7),
-                      (4.22, 14.0, 12.7)])
-    for face, w in _sides(0, 0, 16, 14.1):
-        for x, width in ((-4.8, 2.5), (0, 3.05), (4.8, 2.5)):
-            opening = _opening(x, width, 1.12, 3.0)
-            _infill(portals, doors, face, opening, .33)
-        _wall(service, face, w, .87, 3.49, .62,
-              [_opening(x, width, 1.12, 3.0) for x, width in ((-4.8, 2.5), (0, 3.05), (4.8, 2.5))])
-
-    _round(shaft, [(0, 7.2), (4.0, 5.6), (7.8, 4.43), (12, 3.78),
-                   (20, 3.27), (35, 2.99), (44.8, 2.86), (57, 2.77),
-                   (65, 2.66), (73.7, 2.50), (76.0, 2.45)], 32)
-    for z, r in ((6.2, 4.99), (12.0, 3.80), (20.0, 3.29), (31.5, 3.08),
-                 (42.8, 2.93), (58.25, 2.92), (65.7, 2.94), (73.25, 2.83)):
-        _round(bands, [(z - .07, r - .08), (z, r + .015), (z + .10, r + .015)], 24)
-    _round(pod, [(43.8, 3.12), (44.45, 4.28), (45.3, 6.45), (46.4, 7.75),
-                 (47.02, 8.30), (47.57, 8.46), (48.02, 8.46)], 36)
-    for z, r, height in ((47.96, 8.39, 1.02), (50.05, 8.39, 1.03), (52.16, 8.10, 1.03),
-                         (54.05, 5.67, 1.38)):
-        _round(glass, [(z, r), (z + height, r - .05)], 36)
-        for i in range(36 if r > 8 else 24):
-            a = (i + .5) * tau / (36 if r > 8 else 24)
-            rr = r - .001
-            mullions.box((rr * cos(a), rr * sin(a), z + height / 2), (.18, .07, height + .09), a)
-    for z, r0, r1, h in ((48.94, 8.48, 8.51, 1.15), (51.04, 8.48, 8.36, 1.15),
-                          (53.14, 8.24, 7.56, .92), (55.38, 5.85, 4.54, .67),
-                          (56.70, 4.65, 3.04, .68)):
-        _round(pod, [(z, r0 - .10), (z + .21, r0), (z + h, r1)], 36)
-    for i in range(24):
-        a = i * tau / 24
-        mullions.beam((3.96 * cos(a), 3.96 * sin(a), 44.47),
-                      (7.0 * cos(a), 7.0 * sin(a), 45.97), .19, .25)
-
-    for z, r, posts in ((53.88, 7.35, 36), (55.95, 4.80, 24), (65.60, 2.86, 16)):
-        rail = [(r * cos(i * tau / posts), r * sin(i * tau / posts)) for i in range(posts)]
-        for (x, y), (nx, ny) in _edges(rail):
-            walks.box((x, y, z + .34), (.085, .085, .69))
-            walks.beam((x, y, z + .66), (nx, ny, z + .66), .078)
-    _round(mast, [(75.2, 1.33), (78, 1.15), (84.45, .84), (90.75, .55), (97.9, .18)], 16)
-    for z, r in ((76.6, 1.67), (81.7, 1.39), (86.9, 1.13), (92.0, .80)):
-        _round(aerial, [(z - .11, r - .12), (z, r), (z + .13, r)], 16)
-    for i in range(4):
-        a = pi * i / 2
-        c, s = cos(a), sin(a)
-        for z, r in ((70.0, 2.7), (76.5, 1.57), (82.0, 1.26), (87.0, 1.0)):
-            aerial.beam((c * (r - .10), s * (r - .10), z - 4.65),
-                        (c * r, s * r, z + .03), .12)
-        for z, r in ((88.4, .91), (91.3, .74), (94.0, .56)):
-            mast.beam((0, 0, z), (c * r, s * r, z), .085)
-    _finish(plinth, service, portals, doors, shaft, bands, pod, glass, mullions, walks, mast, aerial)
 
 
 def customs():

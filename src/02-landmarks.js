@@ -5,6 +5,9 @@
   const architectureTints = {
     stone: ['#766e63', '#ded5c4'], plaster: ['#9a8466', '#f1e4c8'],
     enamelWhite: ['#e4d9c6', '#fff7e6'],
+    tvWhite: ['#c3c6be', '#fffcf0'], tvGlass: ['#425966', '#8ca8aa'],
+    tvRed: ['#c84b3e', '#ff9163'], tvSteel: ['#697b7f', '#b3c4bd'],
+    tvScreen: ['#243238', '#495958'],
     timber: ['#473831', '#a16f55'], vermilion: ['#623d34', '#b0785e'],
     roofGold: ['#78502e', '#dbb878'], bronze: ['#685336', '#d0ae6e'],
     ink: ['#28312c', '#50564b'], shadow: ['#373b34', '#666452'],
@@ -58,8 +61,9 @@
     bridgeFinishes[key] = finish;
   }
   const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_stupa', 'park_cranes']);
-  const bounceLandmarks = new Set([...sheshanCompound, 'qc', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
+  const bounceLandmarks = new Set([...sheshanCompound, 'tv', 'qc', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
   const landmarkReflect = {
+    tvWhite: .17, tvGlass: .46, tvRed: .20, tvSteel: .33, tvScreen: .10,
     roofGold: .32, bronze: .36, glaze: .28,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
@@ -70,7 +74,7 @@
     shadow: ['#4a463d', '#7b7461']
   };
   const landmarkFinishes = Object.fromEntries(
-    ['vermilion', 'timber', 'glaze', 'shadow', 'ink', 'roofGold', 'bronze'].map(key => {
+    Object.keys(landmarkReflect).map(key => {
       const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
       material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
       material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .08 };

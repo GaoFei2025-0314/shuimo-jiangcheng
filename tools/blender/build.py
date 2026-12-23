@@ -294,7 +294,7 @@ def studio(scene, name):
     """Soft daylight and a paper-coloured ground, kept editable with the subject."""
     wide = name in ("bridge", "yingwuzhou")
     scene.render.resolution_x, scene.render.resolution_y = (1680, 700) if wide else (1120, 960)
-    directions = {"tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
+    directions = {"tv": (.35, -1, .15), "tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
                   "yingwuzhou": (2.9, -1.03, .89), "guiyuan": (.54, -1, .78),
                   "lake": (.65, -1, .50), "wuda": (.42, -1, .47)}
     direction = Vector(directions.get(name, (.54, -1.28, .53))).normalized()
@@ -321,6 +321,13 @@ def studio(scene, name):
     sun = bpy.data.objects.new(light.name, light)
     scene.collection.objects.link(sun)
     sun.rotation_euler = Vector((.72, .56, -1)).to_track_quat("-Z", "Y").to_euler()
+    if name == "tv":
+        # Keep the pale shaft legible against the paper in the full-height plate.
+        bg.inputs["Color"].default_value = (.70, .80, .93, 1)
+        bg.inputs["Strength"].default_value = .55
+        light.energy = 4.5
+        light.color = (1, .91, .79)
+        sun.rotation_euler = Vector((.94, .51, -.72)).to_track_quat("-Z", "Y").to_euler()
     floor = mesh.Part("Ground for studio photography", "stone")
     floor.box((0, 0, -.56), (3600, 3600, 1))
     obj = floor.finish()
@@ -366,9 +373,18 @@ def bake_model(name, create, render=True):
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        create()
+        if name == "tv":
+            create(web=True)
+        else:
+            create()
         bpy.context.view_layer.update()
         web = encode_scene(scene)
+        if name == "tv":
+            # The map and studio share sections. Reserve fine fittings for the editable model.
+            for obj in list(scene.objects):
+                bpy.data.objects.remove(obj, do_unlink=True)
+            create()
+            bpy.context.view_layer.update()
         plates = {}
         if name in landmarks.BUILDERS:
             studio(scene, name)
@@ -383,6 +399,11 @@ def bake_model(name, create, render=True):
                     details.append((key, viewpoint(scene, label + "面五层匾额",
                                     (x * 5.15, y * 5.15, 26.56),
                                     (x + skew[0], y + skew[1], .015), 7.3)))
+            elif name == "tv":
+                details.append(("tv-head", viewpoint(scene, "塔楼环窗",
+                                (0, 0, 114.4), (.44, -1, .17), 48)))
+                details.append(("tv-base", viewpoint(scene, "塔座环屏",
+                                (0, 0, 10.8), (.35, -1, .36), 57)))
             elif name == "bridge":
                 details.append(("bridge-detail", viewpoint(scene, "桥头堡与钢梁",
                                 (0, -57, 11), (1.65, -1.2, .56), 75)))

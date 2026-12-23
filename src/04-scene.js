@@ -158,8 +158,8 @@
   }
   const tower   = place(builtLandmark('tower'), AT.tower, .88, .18, '黄鹤楼', 'tower');
   summitGround(tower, 12.1, 17.4, 17.4, 13.5, -.78);
-  const tv      = place(builtLandmark('tv'), AT.tv, 1.5, 0, '龟山电视塔', 'tv');
-  tv.scale.x = tv.scale.z = 1.13;
+  // Preserve the skyline height while scaling the metre model uniformly on all axes.
+  const tv = place(builtLandmark('tv'), AT.tv, 146.85 / 221.2, 0, '龟山电视塔', 'tv');
   // Keep the exaggerated architectural footprints on the surveyed land side of the bank.
   const qc      = place(builtLandmark('qc'), qcSite, 1, qcSite.yaw, '晴川阁', 'qc', qcSite.y+.3);
   qc.scale.set(qcSite.scaleX,qcSite.scaleY,qcSite.scaleZ);
@@ -411,7 +411,7 @@
     registerPlantingSurface(geometry);
     scene.add(bank);
   }
-  summitGround(tv, 10.2, 10.8, 10.2, 15.5, .03);  // the podium footing (local 0) meets the summit soil
+  summitGround(tv, 17.4, 18.4, 17.4, 26.4, .068);  // the podium footing (local 0) meets the summit soil
   summitGround(chutian, 14.5, 26.7, 14.3, 16.2, -.38, true);
   const hongshan   = place(builtLandmark('hongshan'), AT.hongshan, .74, 0, '洪山宝塔 · 宝通禅寺', 'hongshan');
   summitGround(hongshan, 13.2, 14, 25.4, 11.3, -.43);

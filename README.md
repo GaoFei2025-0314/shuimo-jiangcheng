@@ -106,7 +106,7 @@ src/
 assets/              网站图标、街巷水墨材质、窗景、樟叶和江天薄雾
   fonts/             随源码分发的离线 WOFF2 字体子集
 tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证；glyphs.py 生成黄鹤楼匾额字形 tools/blender/glyphs.gen.py
-tools/blender/       地标、街屋与树木建模，全城工程组装和渲染
+tools/blender/       地标、街屋与树木建模，全城工程组装和渲染。guishan.py 负责龟山电视塔和网页简模
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           五类树木的 15 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
@@ -138,7 +138,11 @@ import runpy
 runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__main__")
 ```
 
-脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
+脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。龟山电视塔、黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
+
+龟山电视塔以塔前地坪为零点。[塔高 221.2 米与餐厅标高 111.5 米](https://www.zhjsw.cn/xw/2023012157256867842.html)、[筒顶标高 183 米与钢桅全长 44.2 米](https://www.sohu.com/a/785660772_685291)用于校准，露出筒顶的部分按 38.2 米绘制。排除 Tripo 原模的多余凸环后，对五个高度截面的横纵半径取均值，再按[六张实拍](docs/landmark-atlas.md)估算外筒收分、塔楼外径和环屏高度。网页按三轴相同比例缩放，保持原有天际线高度。打开「建筑图录」可轮看全貌、塔楼环窗和塔座环屏。
+
+单独重建时运行 `blender --background --factory-startup --python-exit-code 1 --python tools/blender/build.py -- --only tv`，然后运行 `npm run build`。所需截面已写入 `guishan.py`，可以离线复现。仓库保留建模代码、网页几何和图录。实拍裁图、原始 `tv-multiview.glb`、`tv.blend` 与对照图仅保存在本机 `output/architecture/`。重建会覆盖 `tv.blend`，本地校形版另加的隐藏原模集合需要从 GLB 重新导入。
 
 黄鹤楼每层四面的凸廊各有抬高的独立檐口和正脊，正脊两端立鱼尾脊饰；六十个翘角都换成琉璃鱼尾翅角并钉两枚金帽钉，檐口下挂滴水。第五层屋顶之上另有方形鼓座、小四角攒尖顶和多节葫芦宝顶，轮廓对照[维基共享资源实拍](https://commons.wikimedia.org/wiki/Category:Yellow_Crane_Tower_(1985))。四面凸廊、五层金瓦和六十翘角参考[武昌区主楼介绍](https://www.wuchang.gov.cn/sghjjrfwz/bjww/202307/t20230704_2226374.html)。武汉长江大桥按实拍改为灰色钢桁梁与灰色花岗岩：桁梁每个节间立竖杆，斜杆跨两个节间，在竖杆中点交叉成菱形格；八个圆端形桥墩加高，使桁梁离水面约一个桁高，引桥坡度随之加陡，落地点不变；主桥栏杆为葫芦立柱，两岸桥头立五头灯。武昌桥头堡朝岸一面嵌竖排石刻「長江大橋」，落款一九五七年十月，字形用霞鹜文楷 TC 重绘，并非原刻。桥头堡的通高拱窗、低重檐与红珠顶饰参考[武汉市修缮实景](https://www.wuhan.gov.cn/sy/whyw/202212/t20221212_2114209.shtml)。建筑沿用地图的夸张比例。
 

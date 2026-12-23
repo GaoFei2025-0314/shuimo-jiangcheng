@@ -79,3 +79,34 @@ test('Python splits and rejoins the generated model blocks unchanged', () => {
   // Landmarks, street house types and the Yellow Crane Tower park assets.
   assert.ok(Number(out) > 15);
 });
+
+test('Guishan keeps its circular podium and exposed mast at the correct scale', async () => {
+  const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
+  const { tv } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
+  const points = [];
+  for (const { frame: [x, y, z, step] = [0, 0, 0, 1/128], vertices, transforms } of tv) {
+    if (transforms) continue; // Repeated fixtures are not part of the structural profile.
+    for (let i = 0; i < vertices.length; i += 3) {
+      const r = Math.hypot(x + vertices[i] * step, z + vertices[i+2] * step);
+      points.push({ r, h: y + vertices[i+1] * step });
+    }
+  }
+  const tip = Math.max(...points.map(p => p.h));
+  assert.ok(Math.abs(tip - 221.2) < .02, 'summit to antenna tip, metres: ' + tip);
+  const ring = (h, r) => {
+    const edge = points.filter(p => Math.abs(p.h - h) < .02 && Math.abs(p.r - r) < .025);
+    assert.ok(edge.length >= 20, 'missing circular edge at ' + h);
+    return Math.max(...edge.map(p => p.h));
+  };
+  assert.ok(Math.abs(tip - ring(183, 2.15) - 38.2) < .05);
+  ring(21.9, 13.08);
+  ring(111.5, 8.86);
+  const radius = (a, b) => {
+    const section = points.filter(p => p.h >= a && p.h <= b);
+    assert.ok(section.length > 0, 'empty section at ' + a);
+    return Math.max(...section.map(p => p.r));
+  };
+  assert.ok(radius(110, 121) > 8.5 && radius(110, 121) < 10);
+  assert.ok(radius(12, 22) > 12 && radius(12, 22) < radius(4, 10));
+  assert.ok(radius(25, 60) > radius(70, 100));
+});

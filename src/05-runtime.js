@@ -677,7 +677,8 @@
   const details = {
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
-    bridge: [['bridge-detail','看桥头与桁架']]
+    bridge: [['bridge-detail','看桥头与桁架']],
+    tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']]
   };
   function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
   for (const key of Object.keys(LANDMARK_PLATES)) {

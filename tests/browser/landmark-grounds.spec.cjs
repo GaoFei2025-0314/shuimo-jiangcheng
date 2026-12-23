@@ -414,7 +414,8 @@ test('summit podiums stand on ground all the way round instead of overhanging th
     scene.updateMatrixWorld(true);
     // Local footprint and the footing level the summit ground has to reach under every edge.
     const podiums = {
-      tv: { x: [-9, 9], z: [-9, 9], footing: 0 },
+      // Keep the old summit clearance square in world coordinates, plus the circular rim and entrance.
+      tv: { x: [-15.32, 15.32], z: [-15.32, 15.32], footing: 0 },
       chutian: { x: [-14.3, 14.3], z: [-14.1, 12.5], footing: -.38 }
     };
     const out = {};
@@ -422,14 +423,21 @@ test('summit podiums stand on ground all the way round instead of overhanging th
       const site = scene.children.find(node => node.userData.focus === key);
       const level = site.localToWorld(new THREE.Vector3(0, footing, 0)).y;
       let gaps = 0, samples = 0, worst = 0;
-      for (let i = 0; i <= 24; i++) for (const [u, v] of [[x[0] + (x[1]-x[0])*i/24, z[0]], [x[0] + (x[1]-x[0])*i/24, z[1]],
-        [x[0], z[0] + (z[1]-z[0])*i/24], [x[1], z[0] + (z[1]-z[0])*i/24]]) {
+      const sample = (u, v) => {
         const p = site.localToWorld(new THREE.Vector3(u, 0, v));
         const ground = Math.max(onLand(p.x, p.z) ? terrainTop(p.x, p.z) : -.12, plantingSurface(p.x, p.z) ?? -Infinity);
         const gap = level - ground;
         samples++;
         if (gap > .25) gaps++;
         worst = Math.max(worst, gap);
+      };
+      for (let i = 0; i <= 24; i++) {
+        const u = x[0] + (x[1]-x[0])*i/24, v = z[0] + (z[1]-z[0])*i/24;
+        sample(u, z[0]); sample(u, z[1]); sample(x[0], v); sample(x[1], v);
+        if (key === 'tv') sample(-2.25+4.5*i/24, 17.24);
+      }
+      if (key === 'tv') {
+        for (let i = 0; i < 192; i++) sample(16.05*Math.sin(i*Math.PI/96), 16.05*Math.cos(i*Math.PI/96));
       }
       out[key] = { share: gaps / samples, worst };
     }
