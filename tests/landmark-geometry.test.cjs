@@ -220,3 +220,24 @@ test('Museum has three stacked roof tiers, paired wing halls and a clear stone f
   const stairs = [12.71, 11, 9.4, 7.59].map(z => roof(0, z));
   assert.ok(stairs.every((y, i) => y > 0 && (!i || y > stairs[i - 1])));
 });
+
+test('Guiyuan separates the release pool, sutra pavilion and four open Arhat courts', async () => {
+  const { roof, front, extent, first } = await study('guiyuan');
+  // Facing the gate, the northern library is on the right. Half-scale on the map.
+  const pavilion = extent(p => p.x > 8.22 && p.z < -1 && p.z > -12 && p.y > 1);
+  near(pavilion.max.y, 10, .37);
+  near(pavilion.getSize(new THREE.Vector3()).x, 15.39, .09);
+  const library = [16.25, 18.9, 21.19].map(x => roof(x, -4.9));
+  assert.ok(library[0] > library[1] && library[1] > library[2], 'stepped frontispiece');
+  for (const x of [-16.26-3.54, -16.26+3.54]) {
+    for (const z of [-6.2-3.54, -6.2+3.54]) assert.ok(roof(x,z) < 1, 'sky well');
+    assert.ok(roof(x, -6.2) > 4, 'covered crossing');
+  }
+  near(roof(0, 16.5), .132, .014);
+  for (const x of [-8.61, 8.61]) assert.ok(roof(x, 16.5) > 5, 'bell and drum towers');
+  near(first([0, 1, 29.91], [0,-1,0])?.y, .17, .022);
+  for (const x of [-3.28, 0, 3.28]) {
+    assert.ok(front(x, 1) < 29, 'three open gates');
+    assert.ok(first([x, 1, 31], [0,0,-1])?.z < 26);
+  }
+});

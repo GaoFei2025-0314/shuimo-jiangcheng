@@ -51,6 +51,7 @@ def swept(
     thickness=0.2,
     pitch=0.245,
     wing=0,
+    compact=False,
 ):
     """Outer and inner dimensions are across flats. The inner throat receives the next storey."""
     skin = site.part(label + " · 筒瓦", tile)
@@ -59,6 +60,9 @@ def swept(
     ribs = site.part(label + " · 垂脊", ridge)
     cols = (-1, -0.8, -0.5, 0, 0.5, 0.8, 1) if web else tuple(i / 14 for i in range(-14, 15))
     steps = (0, 0.37, 0.70, 1) if web else tuple(i / 10 for i in range(11))
+    if web and compact:
+        # Small roofs in a compound. Retain the lifted tips and the concave slope.
+        cols, steps = (-1, -0.687, 0, 0.687, 1), (0, 0.555, 1)
     for i in range(sides):
         angle = i * 2 * pi / sides
         across = Vector((cos(angle), sin(angle), 0))
@@ -263,6 +267,7 @@ def xieshan(
     soffit="plaster",
     thickness=0.17,
     pitch=0.251,
+    compact=False,
 ):
     """Single hip-and-gable roof. Both slopes share the same shoulder, including the soffit."""
     hip = rise * 0.431
@@ -277,6 +282,7 @@ def xieshan(
         throat,
         hip,
         kick,
+        compact=compact,
         tile=tile,
         ridge=ridge,
         fascia=fascia,

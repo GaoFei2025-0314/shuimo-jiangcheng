@@ -26,7 +26,7 @@
     museum:     orbit(AT.museum, 6, 150, 146, 20),
     honglou:    orbit(AT.honglou, terrainTop(AT.honglou.x, AT.honglou.z) + 6, 120, 19, 14),
     yingwuzhou: orbit(AT.yingwuzhou, 16, 320, -22, 6),
-    guiyuan:    orbit(AT.guiyuan, 5, 135, 18, 22),
+    guiyuan:    orbit(AT.guiyuan, 5, 135, 21, 29),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
   const COPY_TEXT = {
@@ -212,6 +212,7 @@
     if (key === 'xingyin') fill = layout.compact ? .98 : 1.28;
     if (key === 'honglou') fill = layout.compact ? .90 : .97;
     if (key === 'hongshan') fill = layout.compact ? .96 : 1.06;
+    if (key === 'guiyuan') fill = layout.compact ? .94 : 1.04;
     if (key === 'qintai') fill = layout.compact ? .94 : 1.13;
     if (key === 'wuda') fill = layout.compact ? .96 : 1.19;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
@@ -675,6 +676,7 @@
   const atlasTrigger = document.getElementById('atlas-open');
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const details = {
+    guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
     museum: [['museum-axis','看中轴大阶'], ['museum-hip','看叠檐和高窗']],
     wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
     qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],

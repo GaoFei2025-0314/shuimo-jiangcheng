@@ -4,6 +4,7 @@ import importlib
 import bridge
 import civic
 import gardens
+import guiyuan
 import honglou
 import hongshan
 import lake
@@ -13,7 +14,7 @@ import suspension
 import tower
 import wuda
 
-STUDIES = {"honglou": honglou, "lake": lake, "hongshan": hongshan, "qintai": qintai, "wuda": wuda, "museum": museum}
+STUDIES = {"honglou": honglou, "lake": lake, "hongshan": hongshan, "qintai": qintai, "wuda": wuda, "museum": museum, "guiyuan": guiyuan}
 
 for module in (bridge, civic, gardens, suspension, tower, *STUDIES.values()):
     importlib.reload(module)
@@ -23,6 +24,5 @@ BUILDERS = {
     "customs": civic.customs,
     "chutian": gardens.chutian, "watertower": civic.watertower,
     "yingwuzhou": suspension.build,
-    "guiyuan": gardens.guiyuan,
     **{key: study.build for key, study in STUDIES.items()},
 }

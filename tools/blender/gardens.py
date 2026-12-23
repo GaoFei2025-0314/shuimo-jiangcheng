@@ -397,22 +397,6 @@ def perimeter(site, label, runs, top, color):
         slab(coping, x, y, w + .06, d + .07, top + .11, top + .21)
 
 
-def lower_canopy(site, label, axis, y, w, d, z, h, bays, key, *, wall=None):
-    timber_frame(site, label, axis, y, w, d, z, h, bays, wall=wall)
-    roof(site, label + " roof", axis, y, w + .87, d + .96, z + h - .11,
-         1.09, key, ridge=.66, kick=.29)
-
-
-def canopy_supports(part, x, y, w, d, z, h):
-    for dx in (-w / 2, w / 2):
-        for dy in (-d / 2, d / 2):
-            part.cylinder(x + dx, y + dy, z, z + h, .15, 6)
-            part.box((x + dx, y + dy, z + h - .13), (.46, .38, .22))
-        part.box((x + dx, y, z + h - .22), (.17, d, .25))
-    for dy in (-d / 2, d / 2):
-        part.box((x, y + dy, z + h - .22), (w, .17, .25))
-
-
 ARHAT_AXES = (-7.08, 0, 7.08)
 ARHAT_ROOF_HALF_WIDTH = 1.76
 ARHAT_COURT_ROOF_HALF_WIDTH = 1.23
@@ -560,107 +544,6 @@ def arhat_court(site, x, y, floor):
     for side in (-span, span):
         slab(posts, x, y + side, 2 * span + .38, .38, 3.93, 4.24)
         slab(posts, x + side, y, .38, 2 * span - .38, 3.93, 4.24)
-
-
-def guiyuan():
-    """Guiyuan's living temple courtyards, with the distinctive 田-plan Arhat Hall."""
-    site = Assembly("归元禅寺")
-    ground = site.part("青石院落 · successive courtyards", "stone")
-    # The open courts read as blank paper between the halls, as in the painted map.
-    slab(site.part("院落 · paper courts", "enamelWhite"), 8.72, 0, 50.3, 59.5, -3.4, .04)
-    axis = site.part("香道 · laid walkway slabs", "plaster")
-    for i in range(18):
-        slab(axis, 0, -25.26 + i * 2.8, 4.86, 2.735, .04, .13)
-    perimeter(site, "界墙", [(8.72, 29.55, 50, .48), (-16.25, 0, .48, 59.1),
-                             (33.45, 0, .48, 59.1), (-9.93, -29.55, 12.8, .48),
-                             (19.04, -29.55, 28.75, .48)], 1.78, "plaster")
-
-    gate = site.part("归元禅寺山门 · portal and screen", "plaster")
-    arcade_body(gate, 0, 10.88, -29.37, -27.24, .04, 1.48, 2.72, 3.28)
-    voussoirs(site.part("山门 · stone door surround", "stone"), 0, -29.38, 1.48, 1.36)
-    roof(site, "山门 · painted terrace roof", 0, -28.3, 12.22, 4.32, 3.26, 1.37, "ink", kick=.51)
-    plaque(site, "归元禅寺山门", 0, -30.43, 3.36, .66, .84)
-    threshold = site.part("山门 · dressed threshold and inner stone margins", "stone")
-    slab(threshold, 0, -29.63, 2.88, .62, .04, .18)
-    side_doors = site.part("山门 · timber side doors and transoms", "vermilion")
-    for sign in (-1, 1):
-        x = sign * 2.57
-        slab(threshold, x, -29.47, 1.12, .73, .04, .34)
-        slab(threshold, x, -29.47, .94, .61, .34, .49)
-        slab(threshold, sign * 6.06, -19.33, .31, 6.9, .04, .23)
-        slab(side_doors, sign*3.64, -29.38, 1.26, .26, .22, 2.38)
-        slab(threshold, sign*3.64, -29.49, 1.75, .34, 2.25, 2.52)
-    for s in (-1, 1):
-        x = s * 8
-        label = "钟楼" if s < 0 else "鼓楼"
-        slab(ground, x, -15.22, 5.74, 5.4, .04, .64)
-        floor = site.part(label + " · upper gallery", "stone")
-        slab(floor, x, -15.22, 3.44, 3.31, 3.79, 4)
-        frame = site.part(label + " · lower and upper timber frame", "timber")
-        canopy_supports(frame, x, -15.22, 4.06, 3.85, .64, 2.26)
-        canopy_supports(frame, x, -15.22, 3.10, 2.87, 4, 1.91)
-        roof(site, label + " lower roof", x, -15.22, 4.98, 4.79, 2.78, 1.08, "ink",
-             inner=(3.16, 3), kick=.29)
-        roof(site, label + " upper roof", x, -15.22, 5.57, 5.15, 5.79, 1.27, "ink",
-             ridge=0, kick=.44)
-        hanging = site.part(label + " · suspended instrument", "bronze")
-        circular(hanging, x, -15.22, [(r, z) for r, z in
-                 ((.63, 4.11), (.63, 4.26), (.54, 4.53), (.38, 5.15), (.12, 5.35))])
-
-    slab(ground, 0, -.51, 19.32, 16.52, .04, 1.27)
-    flight(ground, 0, -10.77, 5.66, 2.0, .12, 1.27, 7)
-    moon_terrace = site.part("大雄宝殿 · moon terrace stone balustrade", "plaster")
-    for sign in (-1, 1):
-        x = sign * 6.17
-        slab(moon_terrace, x, -8.71, 6.12, .31, 1.22, 1.76)
-        for offset in (-3.16, 0, 3.16):
-            slab(moon_terrace, x+offset, -8.71, .42, .42, 1.22, 1.94)
-    hall(site, "大雄宝殿", 0, .65, 15.24, 10.62, 1.27, 4.92, 5, "ink",
-         wall="roofGold", rise=3.17, kick=1.04, style="vermilion")
-    roof(site, "大雄宝殿 · lower skirt roof", 0, -.08, 18.63, 12.37, 4.84, 1.15, "ink",
-         inner=(13.6, 8.75), kick=.66)
-    censer = site.part("大雄宝殿 · incense cauldron", "bronze")
-    foot = site.part("大雄宝殿 · incense stone bases", "stone")
-    for x in (-4.14, 4.14):
-        y, base = -7.42, 1.27
-        slab(foot, x, y, 1.03, 1.03, base, base+.27)
-        circular(censer, x, y, [(r, base+z) for r, z in
-                    ((.28, .27), (.29, .59), (.57, .79), (.59, 1.06), (.44, 1.19), (.32, 1.02))])
-        for sign in (-1, 1):
-            censer.beam((x + sign*.49, y, base+.85), (x + sign*.69, y, base+1.24), .25)
-    plaque(site, "大雄宝殿", 0, -4.79, 5.82, 3.35, .63)
-
-    # The perimeter wings and the cross gallery shelter the edges of all four courts.
-    rx, ry = 22.38, -.6
-    floor = .57
-    slab(ground, rx, ry, 17.68, 17.68, .04, floor)
-    arhat_walls(site, rx, ry, floor)
-    for dx in (-3.54, 3.54):
-        for dy in (-3.54, 3.54):
-            arhat_court(site, rx + dx, ry + dy, floor)
-    arhat_roof(site, rx, ry)
-
-    pond = site.part("翠微古池 · stone pond rim", "stone")
-    for x in (-4.56, 4.56):
-        slab(pond, x, 12.45, .45, 5.4, .04, .62)
-    for y in (9.75, 15.15):
-        slab(pond, 0, y, 9.55, .49, .04, .62)
-    slab(site.part("翠微古池 · reflective basin", "glaze"), 0, 12.45, 8.92, 5.03, .05, .22)
-    coping = site.part("翠微古池 · dressed rim stones", "plaster")
-    for sign in (-1, 1):
-        for i in range(6):
-            slab(coping, sign * 4.56, 10.24 + .885 * i, .55, .855, .61, .735)
-        for i in range(8):
-            slab(coping, (i - 3.5) * 1.065, 12.45 + sign * 2.7, 1.04, .58, .61, .735)
-    slab(ground, 0, 23.22, 15.0, 10.5, .04, .79)
-    flight(ground, 0, 16.32, 3.76, 1.65, .12, .79, 3)
-    lower_canopy(site, "藏经阁 · lower gallery", 0, 23.22, 12.03, 7.82, .79, 3.35, 5, "ink", wall="plaster")
-    upper_floor = site.part("藏经阁 · upper timber platform", "timber")
-    slab(upper_floor, 0, 23.22, 10.50, 6.46, 3.94, 5.12)
-    hall(site, "藏经阁 · sutra storey", 0, 23.22, 10.13, 6.1, 5.1, 2.98, 5, "ink", rise=2.13,
-         kick=.67)
-    plaque(site, "藏经阁", 0, 20.05, 7.74, 2.7, .53)
-    return site.finish()
 
 
 def walk_deck(deck, piers, handrail, path, w, *, stone=False):
