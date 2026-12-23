@@ -2,7 +2,7 @@
   "layout": {
     "src/": "单文件地图的 HTML、着色器、场景代码、内嵌地理数据、建筑图录、压缩几何及建筑解码器",
     "assets/": "网站图标、街巷水墨材质、窗景、樟叶、江天薄雾和 fonts/ 中随源码分发的 WOFF2 子集",
-    "tools/": "地理数据、Blender 建模、渲染和建筑几何编码工具，以及 fonts/ 中的离线字体子集与黄鹤楼匾额字形生成脚本",
+    "tools/": "地理数据、Blender 建模、渲染和建筑几何编码工具，以及 fonts/ 中的离线字体子集与黄鹤楼匾额、桥名与江汉关题额字形生成脚本",
     "tests/": "构建、建筑几何编解码、地形判定、地图交互、截图与浏览器回归工具",
     "docs/": "设计资料、历史视觉样板、验收记录与字体许可证",
     "dist/": "构建生成的单文件地图",
@@ -11,7 +11,8 @@
   "rootAllow": ["build.sh"],
   "keepLocal": {
     "output/architecture/*.blend": "可在 Blender 中直接打开、编辑和渲染的建筑与城市工程",
-    "output/architecture/*.png": "通过 Blender 相机渲染的建筑和城市预览",
-    "output/architecture/*.jpg": "建筑图录与前后版本的场景对照图"
+    "output/architecture/*.png": "建筑渲染、照片对照和浏览器预览",
+    "output/architecture/*.glb": "本地保留的 Tripo 初模和 Blender 精修模型",
+    "output/architecture/*.jpg": "建筑图录、实拍参考裁图与前后版本的场景对照图"
   }
 }

@@ -1,4 +1,4 @@
-"""Write the landmark inscriptions (Yellow Crane Tower, Wuhan Yangtze River Bridge) as simplified polygon outlines.
+"""Write the landmark inscriptions (Yellow Crane Tower, Wuhan Yangtze River Bridge, Hankow Customs House) as simplified polygon outlines.
 
 Downloads the pinned LXGW WenKai TC Medium release, flattens each TrueType contour and
 thins the points with Douglas-Peucker, so a raised glyph stays near 600 triangles.
@@ -29,8 +29,9 @@ INSCRIPTIONS = {
     # Wuhan Yangtze River Bridge: the carved bridgehead tablet and its date column.
     'bridge': ('長江大橋',),
     'bridgeDate': ('一九五七年十月',),
+    'customs': ('江漢關',),
 }
-TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0}
+TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'customs': 7.0}
 
 
 class Flatten(BasePen):

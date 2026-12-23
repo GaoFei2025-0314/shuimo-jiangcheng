@@ -12,6 +12,8 @@ from mathutils import Matrix, Vector
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
 PALETTE = {
+    "jhGranite": "d6c5ac", "jhTrim": "ead9bd", "jhWindow": "455363",
+    "jhDial": "326a6b", "jhRed": "bd3026",
     "stone": "c2b6a0", "plaster": "edddbd", "enamelWhite": "f1e9da", "timber": "8a4c38", "roofGold": "b78846",
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
@@ -212,7 +214,9 @@ def material(key):
         mat.use_nodes = True
         shader = mat.node_tree.nodes.get("Principled BSDF")
         shader.inputs["Base Color"].default_value = mat.diffuse_color
-        shader.inputs["Roughness"].default_value = .78
+        shader.inputs["Roughness"].default_value = .28 if key in ("jhDial", "jhWindow") else .78
+        if key in ("jhGranite", "jhTrim"):
+            pigment_grain(mat, (1.75, 1.75, 6), .54)
         if key in ("cityWall", "cityRoof", "cityBrick", "cityShade"):
             pigment_grain(mat, (.75,1.25,3.5), .52)
             neighborhood_surface(mat, key)

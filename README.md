@@ -64,7 +64,7 @@ python3 -m venv .scratch/fonts/venv
 npm run build
 ```
 
-黄鹤楼的八块匾额改字时，编辑 `tools/fonts/glyphs.py` 中的 `INSCRIPTIONS`，用同一环境运行 `.scratch/fonts/venv/bin/python tools/fonts/glyphs.py`。脚本下载固定版本的霞鹜文楷 TC Medium，将轮廓抽稀后写入 `tools/blender/glyphs.gen.py`，再在 Blender 中重建模型。
+黄鹤楼匾额、桥名或江汉关题额改字时，编辑 `tools/fonts/glyphs.py` 中的 `INSCRIPTIONS`，用同一环境运行 `.scratch/fonts/venv/bin/python tools/fonts/glyphs.py`。脚本下载固定版本的霞鹜文楷 TC Medium，将轮廓抽稀后写入 `tools/blender/glyphs.gen.py`，再在 Blender 中重建模型。
 
 ## 浏览与无障碍
 
@@ -115,8 +115,9 @@ src/
   06-audio.js        背景音乐：Web Audio 合成的古琴、水声与江风
 assets/              网站图标、街巷水墨材质、窗景、樟叶和江天薄雾
   fonts/             随源码分发的离线 WOFF2 字体子集
-tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证；glyphs.py 生成黄鹤楼匾额字形 tools/blender/glyphs.gen.py
+tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证；glyphs.py 生成黄鹤楼匾额、桥名与江汉关题额字形 tools/blender/glyphs.gen.py
 tools/blender/       地标、街屋与树木建模，全城工程组装和渲染
+  customs.py         江汉关的米制模型与地图轻量版
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           五类树木的 15 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
@@ -149,7 +150,9 @@ import runpy
 runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__main__")
 ```
 
-脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
+脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼、江汉关和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
+
+运行 `blender --background --factory-startup --python tools/blender/build.py -- --only customs` 可单独重建江汉关。`customs.py` 按同一组尺寸生成两种精度，地图和三维展厅共用轻量版，建筑图录和 `customs.blend` 使用精细版。图录按「看钟楼」「看正门」「看全貌」切换，细部图为 `customs-clock.png` 和 `customs-door.png`。参照照片、Tripo 原模及可编辑工程放在本地 `output/architecture/`，不进入网页。
 
 黄鹤楼每层四面的凸廊各有抬高的独立檐口和正脊，正脊两端立鱼尾脊饰；六十个翘角都换成琉璃鱼尾翅角并钉两枚金帽钉，檐口下挂滴水。第五层屋顶之上另有方形鼓座、小四角攒尖顶和多节葫芦宝顶，轮廓对照[维基共享资源实拍](https://commons.wikimedia.org/wiki/Category:Yellow_Crane_Tower_(1985))。四面凸廊、五层金瓦和六十翘角参考[武昌区主楼介绍](https://www.wuchang.gov.cn/sghjjrfwz/bjww/202307/t20230704_2226374.html)。武汉长江大桥按实拍改为灰色钢桁梁与灰色花岗岩：桁梁每个节间立竖杆，斜杆跨两个节间，在竖杆中点交叉成菱形格；八个圆端形桥墩加高，使桁梁离水面约一个桁高，引桥坡度随之加陡，落地点不变；主桥栏杆为葫芦立柱，两岸桥头立五头灯。武昌桥头堡朝岸一面嵌竖排石刻「長江大橋」，落款一九五七年十月，字形用霞鹜文楷 TC 重绘，并非原刻。桥头堡的通高拱窗、低重檐与红珠顶饰参考[武汉市修缮实景](https://www.wuhan.gov.cn/sy/whyw/202212/t20221212_2114209.shtml)。建筑沿用地图的夸张比例。
 
