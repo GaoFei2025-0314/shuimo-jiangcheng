@@ -679,9 +679,8 @@
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
     bridge: [['bridge-detail','看桥头与桁架']]
   };
-  function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
-  for (const key of Object.keys(LANDMARK_PLATES)) {
-    if (COPY[atlasView(key)]) atlasSite.add(new Option(COPY[atlasView(key)][0], key));
+  for (const key of galleryKeys) {
+    atlasSite.add(new Option(COPY[atlasView(key)][0], key));
   }
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
@@ -829,6 +828,12 @@
     atlasPrefetchA = setTimeout(() => { atlasPrefetchA = 0; if (atlas.open) printPlate(atlasSite.options[(at + 1) % n].value); }, 180);
     atlasPrefetchB = setTimeout(() => { atlasPrefetchB = 0; if (atlas.open) printPlate(atlasSite.options[(at - 1 + n) % n].value); }, 420);
   }
+  function openGallery(key) {
+    location.assign('?gallery#' + (galleryKeys.includes(key) ? key : 'tower'));
+  }
+  document.getElementById('gallery-open').addEventListener('click', () =>
+    openGallery(activeView === 'xingyin' ? 'lake' : activeView));
+  document.getElementById('atlas-gallery').addEventListener('click', () => openGallery(atlasSite.value));
   atlasTrigger.addEventListener('click', event => {
     clearTip();
     layout.closeSeasonMenu();

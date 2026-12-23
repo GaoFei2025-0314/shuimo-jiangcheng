@@ -1,0 +1,99 @@
+const { test, expect, ready, STARTUP } = require('./fixtures.cjs');
+const { measure } = require('./art-metrics.cjs');
+
+const angle = page => page.evaluate(() => window.__testControls.getAzimuthalAngle());
+const zoom = page => page.evaluate(() => window.__testControls.object.zoom);
+
+async function expectGallery(page, key, title) {
+  await expect(page).toHaveURL(new RegExp('\\?gallery#' + key + '$'));
+  await expect.poll(() => page.evaluate(() => window.__ready), STARTUP).toBe(true);
+  await expect(page.locator('#gallery-title')).toContainText(title);
+  await expect(page.locator('#stage canvas')).toBeVisible();
+  await expect(page.locator('#dock')).toBeHidden();
+}
+
+test('the map and atlas open their selected model and the lakeside pavilion returns to its map view', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  await page.locator('#b-qc').click();
+  await page.locator('#gallery-open').click();
+  await expectGallery(page, 'qc', '晴川阁');
+  await page.locator('#gallery-back').click();
+  await expect(page.locator('#cardTitle')).toHaveText('晴川阁', STARTUP);
+  await page.locator('#atlas-open').click();
+  await page.locator('#atlas-site').selectOption('lake');
+  await page.locator('#atlas-gallery').click();
+  await expectGallery(page, 'lake', '行吟阁');
+  await page.locator('#gallery-back').click();
+  await expect(page).toHaveURL(/#view=xingyin$/);
+  await expect(page.locator('#cardTitle')).toContainText('行吟阁', STARTUP);
+});
+
+test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 15 buildings', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?gallery#unknown');
+  await expect.poll(() => page.evaluate(() => window.__ready), STARTUP).toBe(true);
+  await expect(page.locator('#gallery-title')).toContainText('黄鹤楼', STARTUP);
+  await expect(page.locator('#gallery-spin')).toHaveAttribute('aria-pressed', 'false');
+  const initial = await angle(page);
+  const art = await measure(page, await page.screenshot({ animations: 'disabled' }), {
+    region: [.2, .32, .8, .65], exclude: [], focus: [.5, .5, .18]
+  });
+  expect(art.focusDetail, 'tower edges visible in the centre of the stage').toBeGreaterThan(.001);
+  expect(await angle(page)).toBeCloseTo(initial, 5);
+
+  await page.locator('#gallery-grid').click();
+  await expect(page.locator('#gallery-index')).toBeVisible();
+  const options = page.locator('#gallery-list button[data-key]');
+  await expect(options).toHaveCount(15);
+  const keys = await options.evaluateAll(buttons => buttons.map(b => b.dataset.key));
+  await page.locator('#gallery-list button[data-key="bridge"]').click();
+  await expect(page.locator('#gallery-index')).toBeHidden();
+  await expectGallery(page, 'bridge', '长江大桥');
+  const visited = new Set();
+  for (let i = 0; i < keys.length; i++) {
+    const previous = page.url();
+    visited.add(new URL(previous).hash.slice(1));
+    await page.locator('#gallery-next').click();
+    await expect(page).not.toHaveURL(previous);
+  }
+  expect(visited.size).toBe(15);
+  expect([...visited].sort()).toEqual(keys.sort());
+  await expectGallery(page, 'bridge', '长江大桥');
+  await page.locator('#gallery-prev').click();
+  await expect(page).not.toHaveURL(/#bridge$/);
+  await expect(page.locator('#stage canvas')).toHaveCount(1);
+  await expect(page.locator('#gallery-spin')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('drag interrupts the idle orbit, which resumes after a rest, and reset restores wheel zoom', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/?gallery#tower');
+  await expectGallery(page, 'tower', '黄鹤楼');
+  const spin = page.locator('#gallery-spin');
+  await expect(spin).toHaveAttribute('aria-pressed', 'true');
+  const initial = await angle(page), initialZoom = await zoom(page);
+  await expect.poll(async () => Math.abs(await angle(page) - initial)).toBeGreaterThan(.015);
+  const canvas = await page.locator('#stage canvas').boundingBox();
+  const x = canvas.x + canvas.width / 2, y = canvas.y + canvas.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  const before = await angle(page);
+  await page.mouse.move(x + 150, y + 30, { steps: 6 });
+  await expect.poll(async () => Math.abs(await angle(page) - before)).toBeGreaterThan(.1);
+  // A wheel event ends its own gesture while the pointer is still held down.
+  await page.mouse.wheel(0, -160);
+  await expect.poll(() => zoom(page)).toBeGreaterThan(initialZoom);
+  const resting = await angle(page);
+  await page.waitForTimeout(3500);
+  expect(await angle(page)).toBeCloseTo(resting, 5);
+  await page.mouse.up();
+  await page.waitForTimeout(500);
+  expect(await angle(page)).toBeCloseTo(resting, 5);
+  await expect.poll(async () => Math.abs(await angle(page) - resting)).toBeGreaterThan(.015);
+  await spin.click();
+  await expect(spin).toHaveAttribute('aria-pressed', 'false');
+  await page.locator('#gallery-reset').click();
+  await expect.poll(() => zoom(page)).toBeCloseTo(initialZoom, 5);
+});
