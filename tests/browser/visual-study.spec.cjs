@@ -259,7 +259,7 @@ test('the tower detail button turns through the four top-floor plaques and back'
   await expect(detail).toHaveAttribute('aria-pressed', 'false');
 
   const park = dialog.locator('#atlas-craft');
-  for (const view of ['胜像宝塔', '塔座与覆莲', '三楚一楼', '牌坊背面']) {
+  for (const view of ['胜像宝塔', '塔座与覆莲', '三楚一楼', '牌坊背面', '瞰川亭', '揽虹亭']) {
     await expect(park).toHaveText('看' + view);
     await park.click();
     await expect(image).toHaveAttribute('alt', '黄鹤楼 · ' + view);

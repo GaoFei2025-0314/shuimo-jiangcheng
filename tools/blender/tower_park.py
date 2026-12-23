@@ -2,16 +2,18 @@
 
 Architectural references: 《黄鹤楼设计纪事》 figures 4-1-8, 10–12, 14–15 and
 17–18, in the Yellow Crane Tower Management Office's digital archive.
-The small pavilion interprets the side buildings visible beside the paifang.
+Separate north and south editions share the eight-sided frame.
 """
+from functools import partial
 from math import cos, pi, sin, tau
 
 from mathutils import Vector
 
-import park_stupa
 import park_paifang
+import park_pavilion
+import park_stupa
 
-from gardens import Assembly, circular, elevation_prism, loft, slab
+from gardens import Assembly, circular, loft
 
 
 def _sweep(part, centers, radii, sides=8, lateral=(1, 0, 0)):
@@ -29,64 +31,6 @@ def _sweep(part, centers, radii, sides=8, lateral=(1, 0, 0)):
         rings.append([p + side * (width * cos(j * tau / sides))
                       + up * (depth * sin(j * tau / sides)) for j in range(sides)])
     loft(part, rings)
-
-
-def _roof(site, label, x, width, depth, eave, rise, ridge, kick):
-    """Gold glazed hip roof with curved eaves, a closed soffit and raised rolls."""
-    corners = [(-width / 2, -depth / 2), (width / 2, -depth / 2),
-               (width / 2, depth / 2), (-width / 2, depth / 2)]
-    crown = [(-ridge / 2, -.067), (ridge / 2, -.067), (ridge / 2, .067), (-ridge / 2, .067)]
-
-    def section(edge, t):
-        j = (edge + 1) % 4
-        ox, oy = (a * (1 - t) + b * t for a, b in zip(corners[edge], corners[j]))
-        ix, iy = (a * (1 - t) + b * t for a, b in zip(crown[edge], crown[j]))
-        return [(x + ox + u * (ix - ox), oy + u * (iy - oy),
-                 eave + h * rise + turn * kick * abs(2 * t - 1) ** 4)
-                for u, h, turn in ((0, 0, 1), (.24, .077, .53), (.58, .34, .19),
-                                   (.81, .64, .07), (1, 1, 0))]
-
-    rows = [section(edge, j / 12) for edge in range(4) for j in range(12)]
-    rings = list(zip(*rows))
-    soffit = [(x + (px - x) * .92, py * .87, eave - .21 + .25 * (pz - eave))
-              for px, py, pz in rings[0]]
-    fascia = [(px, py, pz - .122) for px, py, pz in rings[0]]
-    tile = site.part(label + ' · 瓦面', 'roofGold')
-    loft(tile, [soffit, fascia, *rings])
-    ridges = site.part(label + ' · 筒瓦与正脊', 'bronze')
-    for edge in range(4):
-        count = round((width if edge % 2 == 0 else depth) / .36)
-        lateral = (1, 0, 0) if edge % 2 == 0 else (0, 1, 0)
-        for j in range(1, count):
-            row = section(edge, j / count)
-            _sweep(ridges, [(a, b, c + .021) for a, b, c in row], [(.035, .033)] * len(row),
-                   4, lateral=lateral)
-        _sweep(ridges, [(a, b, c + .048) for a, b, c in section(edge, 0)],
-               [(.10, .075), (.095, .072), (.083, .061), (.072, .053), (.068, .045)], 7,
-               lateral=lateral)
-    top = eave + rise
-    ridges.beam((x - ridge / 2 - .12, 0, top + .060),
-                (x + ridge / 2 + .12, 0, top + .060), .158, .148)
-    beasts = site.part(label + ' · 正吻', 'roofGold')
-    for side in (-1, 1):
-        end = x + side * ridge / 2
-        profile = [(-.20, 0), (.17, 0), (.27, .17), (.33, .39), (.23, .54),
-                   (.06, .51), (.01, .38), (.14, .35), (.11, .22), (-.20, .09)]
-        shape = [(end + side * u, top + z) for u, z in profile]
-        elevation_prism(beasts, shape if side > 0 else shape[::-1], -.093, .093)
-
-
-def _brackets(part, x, y, z, size):
-    """Three tiers of bracket arms above an ornamental dou block."""
-    part.box((x, y, z + .08 * size), (.34 * size, .42 * size, .20 * size))
-    for i in range(3):
-        height = z + (.26 + .17 * i) * size
-        arm = (.67 + .21 * i) * size
-        part.box((x, y, height), (arm, .22 * size, .19 * size))
-        part.box((x, y, height + .045 * size), (.21 * size, arm * .85, .136 * size))
-        for side in (-1, 1):
-            part.box((x + side * arm * .42, y, height + .062 * size),
-                     (.19 * size, .31 * size, .165 * size))
 
 
 def _crane(site, label, x, y, yaw, scale, lifted):
@@ -214,51 +158,15 @@ def cranes():
                 polygon.use_smooth = len(polygon.vertices) == 4
 
 
-def pavilion():
-    site = Assembly('西区配亭')
-    base = site.part('条石台明、踏步与柱础', 'stone')
-    slab(base, 0, 0, 7.14, 5.10, 0, .23)
-    slab(base, 0, 0, 7.21, 5.18, .207, .316)
-    for side in (-1,1):
-        slab(base, 0, side*2.81, 2.39, .53, 0, .148)
-        slab(base, 0, side*2.61, 2.26, .35, .11, .249)
-    columns = site.part('游廊柱、额枋与承椽', 'timber')
-    joinery = site.part('透雕挂落、斗栱与雀替', 'glaze')
-    seats = site.part('可坐槛凳与板靠', 'vermilion')
-    for x in (-3.04,0,3.04):
-        for y in (-1.95,1.95):
-            circular(base, x, y, [(.29,.30),(.29,.39),(.24,.50),(.21,.53)], sides=12)
-            circular(columns, x, y, [(.191,.50),(.167,3.54)], sides=12)
-            _brackets(joinery, x, y, 3.40, .63)
-    for y in (-1.95,1.95):
-        columns.box((0,y,3.47), (6.46,.260,.293))
-        columns.box((0,y,3.62), (6.72,.31,.152))
-        for direction in (-1,1):
-            x=direction*1.52
-            joinery.box((x,y,3.12), (2.78,.14,.106))
-            for i in range(11):
-                u=x+(i-5)*.23
-                joinery.box((u,y,3.244), (.067,.103,.285))
-                joinery.beam((u-.085,y,3.215),(u+.087,y,3.315),.045)
-    for x in (-3.04,3.04):
-        columns.box((x,0,3.48), (.24,4.02,.26))
-        seats.box((x,0,.716), (.453,3.34,.131))
-        seats.box((x,0,1.087), (.173,3.26,.128))
-        for y in (-1.13,0,1.13):
-            seats.box((x,y,.72), (.167,.156,.79))
-        for y in (-1.33,-.86,-.45,.45,.86,1.33):
-            seats.box((x,y,.934), (.094,.074,.278))
-    for y in (-1.62,-1.27,-.90,-.54,-.18,.18,.54,.90,1.27,1.62):
-        columns.box((0,y,3.63), (6.38,.083,.136))
-    _roof(site, '低檐歇山', 0, 8.50, 6.40, 3.91, 1.17, 4.82, .47)
-    site.finish()
-
-
-STUDIES = {'park_stupa': park_stupa, 'park_paifang': park_paifang}
+STUDIES = {
+    'park_stupa': park_stupa, 'park_paifang': park_paifang,
+    'park_pavilion': park_pavilion, 'park_pavilion_north': park_pavilion,
+}
 
 BUILDERS = {
     'park_paifang': park_paifang.build,
     'park_stupa': park_stupa.build,
     'park_cranes': cranes,
-    'park_pavilion': pavilion,
+    'park_pavilion': park_pavilion.build,
+    'park_pavilion_north': partial(park_pavilion.build, north=True),
 }

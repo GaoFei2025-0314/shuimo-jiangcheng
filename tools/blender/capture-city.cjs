@@ -146,7 +146,7 @@ function capture() {
         city.meshes.filter(m => m.material === 'Land').length !== 3)
       throw new Error('Missing landmarks, districts or banks. Rebuild dist/index.html before capture.');
     const parkKeys = city.parkAssets.map(asset => asset.key).sort();
-    if (parkKeys.join(',') !== 'park_cranes,park_paifang,park_pavilion,park_pavilion,park_stupa')
+    if (parkKeys.join(',') !== 'park_cranes,park_paifang,park_pavilion,park_pavilion_north,park_stupa')
       throw new Error('Missing architectural groups from the Yellow Crane Tower park.');
     if (city.greenway.length < city.eastLake.length / 2 || !city.atmosphere.length || !city.meshes.some(m => m.material === 'DistantRidge'))
       throw new Error('Missing lake greenway, mist or distant ridges in the captured map.');

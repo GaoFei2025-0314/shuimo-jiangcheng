@@ -179,10 +179,14 @@ test('the Yellow Crane Tower view includes the west courts, pond and selectable 
     }
     checkMouth(park.paths[1], true, '西区 · 西门石阶', '西区 · 山脚街口');
     checkMouth(park.paths[4], false, '西区 · 由牌坊至归鹤池', park.courts[2].name);
-    return { keys: park.assets.map(a => a.userData.parkAsset).sort(), supports, seams, outside, stupaPoint,
+    const pair = park.assets.filter(asset => asset.userData.parkAsset.startsWith('park_pavilion'));
+    const facing = pair.map((post, i) => post.getWorldDirection(new THREE.Vector3()).dot(
+      pair[1-i].position.clone().sub(post.position).normalize()));
+    return { facing, keys: park.assets.map(a => a.userData.parkAsset).sort(), supports, seams, outside, stupaPoint,
       position: camera.position.toArray(), target: controls.target.toArray() };
   });
-  expect(report.keys).toEqual(['park_cranes','park_paifang','park_pavilion','park_pavilion','park_stupa']);
+  expect(report.keys).toEqual(['park_cranes','park_paifang','park_pavilion','park_pavilion_north','park_stupa']);
+  expect(Math.min(...report.facing)).toBeGreaterThan(.999);
   expect(Math.max(...report.supports)).toBeLessThan(.06);
   expect(Math.max(...report.seams)).toBeLessThan(.23);
   expect(report.outside).toEqual([]);

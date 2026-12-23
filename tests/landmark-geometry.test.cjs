@@ -111,3 +111,20 @@ test('San Chu gate has three clear spans, four shafts, a raised middle roof and 
   const box = extent().getSize(new THREE.Vector3());
   near(box.x / box.y, 1.84, .08);
 });
+
+test('the two west pavilions have open centres, eight perimeter posts, two skirts and separate names', async () => {
+  for (const name of ['park_pavilion','park_pavilion_north']) {
+    const { first, extent, roof } = await study(name);
+    assert.equal(first([0, 2, 6], [0, 0, -1]), undefined);
+    for (let i = 0; i < 8; i++) {
+      const theta = i * Math.PI / 4;
+      const spoke = a => first([0, 2, 0], [Math.sin(a), 0, Math.cos(a)]);
+      assert.ok(spoke(theta + Math.PI / 8), 'corner column');
+      assert.equal(spoke(theta), undefined, 'empty bay');
+    }
+    const gold = extent((p, m) => m === 'plaqueGold' && p.z > 3);
+    assert.ok(gold.min.y >= 3.75 && gold.max.y < 5.25);
+    near(roof(0, 0), 10.92, .02);
+    assert.ok(roof(4.2, 0) < 6.5 && roof(3.1, 0) > 7.1);
+  }
+});

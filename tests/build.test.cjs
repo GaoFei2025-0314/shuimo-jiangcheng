@@ -152,7 +152,7 @@ test('exported bridges and west garden models retain valid triangles on the web 
     assert.ok(parts.every(part => part.frame), landmark + ' exports local quantization frames');
     assert.ok(parts.some(part => part.normals), landmark + ' exports authored normals');
   }
-  const materialCounts = { bridge: 5, yingwuzhou: 5, park_paifang: 8, park_stupa: 3, park_cranes: 5, park_pavilion: 6 };
+  const materialCounts = { bridge: 5, yingwuzhou: 5, park_paifang: 8, park_stupa: 3, park_cranes: 5, park_pavilion: 6, park_pavilion_north: 6 };
   for (const [name, minimum] of Object.entries(materialCounts)) {
     const batches = models[name];
     assert.ok(new Set(batches.map(part => part.material)).size >= minimum, name);
