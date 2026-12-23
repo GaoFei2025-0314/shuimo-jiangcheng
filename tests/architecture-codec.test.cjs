@@ -4,6 +4,7 @@ const { execFileSync } = require('node:child_process');
 const { readFileSync } = require('node:fs');
 const { join } = require('node:path');
 const { compileFunction } = require('node:vm');
+const THREE = require('three');
 
 const root = join(__dirname, '..');
 function encode(models) {
@@ -62,6 +63,47 @@ test('instanced prototypes keep their copies, detail level, frame and octahedral
       typed('stone', nail)
     ]
   });
+});
+
+test('Jianghan Customs keeps its four-metre clocks above the entrance and its full flagpole height', async () => {
+  const source = readFileSync(join(root, 'src/architecture.gen.js'), 'utf8');
+  const { customs } = await unpack(compileFunction(source + '\nreturn PACKED_ARCHITECTURE;')());
+  const geometry = readFileSync(join(root, 'src/architecture-geometry.js'), 'utf8');
+  const { architectureGeometry, instancedPart, eachLandmarkCopy } = compileFunction(
+    geometry + '\nreturn { architectureGeometry, instancedPart, eachLandmarkCopy };', ['THREE']
+  )(THREE);
+  const model = new THREE.Group();
+  for (const part of customs) {
+    const geo = architectureGeometry('customs', part);
+    const mesh = part.transforms ? instancedPart(geo, undefined, part.transforms) : new THREE.Mesh(geo);
+    mesh.name = part.material;
+    model.add(mesh);
+  }
+
+  // Web coordinates are Y-up, with the entrance facing +Z. Include repeated dial geometry.
+  const dials = Array.from({ length: 4 }, () => new THREE.Box3());
+  const point = new THREE.Vector3();
+  let tip = -Infinity, parapet = -Infinity;
+  eachLandmarkCopy(model, (mesh, matrix) => {
+    const positions = mesh.geometry.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const { x, y, z } = point.fromBufferAttribute(positions, i).applyMatrix4(matrix);
+      tip = Math.max(tip, y);
+      if (Math.abs(x) > 14) parapet = Math.max(parapet, y);
+      if (mesh.name !== 'jhDial') continue;
+      const side = Math.abs(x) > Math.abs(z - 6.6);
+      dials[side ? (x > 0 ? 2 : 3) : (z > 6.6 ? 0 : 1)].expandByPoint(point);
+    }
+  });
+  assert.ok(Math.abs(tip - 45.85) < .02, 'height including flagpole: ' + tip);
+  assert.ok(Math.abs(parapet - 19.45) < .8, 'outer parapet height: ' + parapet);
+  for (const [index, dial] of dials.entries()) {
+    const size = dial.getSize(new THREE.Vector3()), centre = dial.getCenter(new THREE.Vector3());
+    const side = index >= 2;
+    assert.ok(Math.abs(size.y - 4) < .1 && Math.abs((side ? size.z : size.x) - 4) < .1, 'dial diameter ' + index);
+    assert.ok(Math.abs(centre.y - 27.9) < .15, 'dial elevation ' + index);
+    assert.ok(Math.abs(side ? centre.z - 6.6 : centre.x) < .3, 'dial alignment ' + index);
+  }
 });
 
 test('Python splits and rejoins the generated model blocks unchanged', () => {

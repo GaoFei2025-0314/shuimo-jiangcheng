@@ -16,7 +16,7 @@
     bridge:  orbit(AT.bridge, 6.2, 174, -71, 11),
     qc:      orbit(qc.position, qc.position.y + 7, 112, 65, 8),
     tv:      orbit(AT.tv, 82, 350, 104, 7),
-    customs: orbit(AT.customs, 18, 115, 92, 11),
+    customs: orbit(customs.position, 19, 114, 129, 10),
     wuda:    orbit(wudaAt, terrainTop(wudaAt.x, wudaAt.z) + 6, 112, 152, 26),
     xingyin:  orbit(xingyin.position, xingyin.position.y + 5, 68, 22, 17),
     lake:    orbit(lakeC, 3, 560, 14, 25),
@@ -36,7 +36,7 @@
     bridge:  '全长一千六百七十米，正桥一千一百五十六米，九孔八墩，最大跨径一百二十八米；上层行车、下层走火车，两端立着七层桥头堡。',
     qc:      '在汉阳龟山东麓的禹功矶上，北望汉水入江口，东濒长江，与黄鹤楼夹江相望。一九八四年起复建，旁有铁门关。',
     tv:      '塔身二百二十一点二米，海拔三百一十一点四米，一九八五年建成，中国第一座自行设计施工的电视塔，人称「亚洲桅杆」。',
-    customs: '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门朝东，面对长江。',
+    customs: '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门上方，石刻「江汉关」三字自右向左排列。',
     wuda:    '一九三一年落成，依狮子山南坡而建，三座罗马券拱门连起四栋斋舍，门上是歇山亭楼，绿琉璃瓦掩在樱花里。',
     xingyin: '行吟阁立于听涛景区湖畔。三重攒尖顶下，屈原像面湖而立，荷风桥连接岸边游径。',
     lake:    '中国最大的城中湖，水域约三十三平方公里，绿道一百零五公里。磨山三面环水，自南岸伸入湖中。',
@@ -211,7 +211,7 @@
     if (portraitLake) fill = .96;
     if (key === 'honglou' && !layout.compact) fill = .68;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
-    if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
+    if (key === 'museum' || key === 'tower' || key === 'customs' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
     // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
     if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
@@ -677,6 +677,7 @@
   const details = {
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
+    customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
     bridge: [['bridge-detail','看桥头与桁架']]
   };
   for (const key of galleryKeys) {

@@ -10,6 +10,8 @@
     ink: ['#28312c', '#50564b'], shadow: ['#373b34', '#666452'],
     steel: ['#263e3e', '#7b9389'], deck: ['#646961', '#ada99b'],
     bridgeSteel: ['#3f4544', '#a3a9a5'], granite: ['#6d6b64', '#d3d0c6'],
+    jhGranite: ['#c2ad90', '#f4debc'], jhTrim: ['#d4c1a2', '#fff0d8'],
+    jhDial: ['#589690', '#86bcb3'], jhWindow: ['#52666b', '#84938f'], jhRed: ['#da5040', '#f66945'],
     plaqueInk: ['#0c1318', '#2c3842'],
     plaqueGold: ['#c09650', '#f3d88d'],
     suspensionOrange: ['#864432', '#dc895d'],
@@ -58,6 +60,7 @@
     bridgeFinishes[key] = finish;
   }
   const landmarkReflect = {
+    jhGranite: .14, jhTrim: .17, jhWindow: .11, jhDial: .26, jhRed: .15,
     roofGold: .32, bronze: .36, glaze: .28,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
@@ -68,7 +71,7 @@
     shadow: ['#4a463d', '#7b7461']
   };
   const landmarkFinishes = Object.fromEntries(
-    ['vermilion', 'timber', 'glaze', 'shadow', 'ink', 'roofGold', 'bronze'].map(key => {
+    Object.keys(landmarkReflect).map(key => {
       const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
       material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
       material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .08 };

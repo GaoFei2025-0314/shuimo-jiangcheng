@@ -294,7 +294,7 @@ def studio(scene, name):
     """Soft daylight and a paper-coloured ground, kept editable with the subject."""
     wide = name in ("bridge", "yingwuzhou")
     scene.render.resolution_x, scene.render.resolution_y = (1680, 700) if wide else (1120, 960)
-    directions = {"tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
+    directions = {"customs": (.49, -1, .21), "tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
                   "yingwuzhou": (2.9, -1.03, .89), "guiyuan": (.54, -1, .78),
                   "lake": (.65, -1, .50), "wuda": (.42, -1, .47)}
     direction = Vector(directions.get(name, (.54, -1.28, .53))).normalized()
@@ -321,6 +321,12 @@ def studio(scene, name):
     sun = bpy.data.objects.new(light.name, light)
     scene.collection.objects.link(sun)
     sun.rotation_euler = Vector((.72, .56, -1)).to_track_quat("-Z", "Y").to_euler()
+    if name == "customs":
+        bg.inputs["Color"].default_value = (.70, .80, .93, 1)
+        bg.inputs["Strength"].default_value = .55
+        light.energy = 4.5
+        light.color = (1, .92, .81)
+        sun.rotation_euler = Vector((.94, .62, -.72)).to_track_quat("-Z", "Y").to_euler()
     floor = mesh.Part("Ground for studio photography", "stone")
     floor.box((0, 0, -.56), (3600, 3600, 1))
     obj = floor.finish()
@@ -366,9 +372,18 @@ def bake_model(name, create, render=True):
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        create()
+        if name == "customs":
+            create(web=True)
+        else:
+            create()
         bpy.context.view_layer.update()
         web = encode_scene(scene)
+        if name == "customs":
+            # Rebuild the studio version with carved mouldings and individual balusters.
+            for obj in list(scene.objects):
+                bpy.data.objects.remove(obj, do_unlink=True)
+            create()
+            bpy.context.view_layer.update()
         plates = {}
         if name in landmarks.BUILDERS:
             studio(scene, name)
@@ -390,6 +405,11 @@ def bake_model(name, create, render=True):
                                 (5.90, -49.80435, 14.77), (1, -.14, .11), 3.6)))
                 details.append(("bridge-name", viewpoint(scene, "武昌桥头「長江大橋」石刻",
                                 (8.6, 84.7, 9.85), (.12, 1, .06), 4.6)))
+            elif name == "customs":
+                details.append(("customs-clock", viewpoint(scene, "钟楼与表盘",
+                                (0, landmarks.customs.CY, 30.5), (.43, -1, .14), 37)))
+                details.append(("customs-door", viewpoint(scene, "正门与柱廊",
+                                (0, -12, 11), (.12, -1, .05), 38)))
             elif name == "yingwuzhou":
                 details.append(("yingwuzhou-craft", viewpoint(scene, "主缆、吊杆与边梁",
                                 (7.40, -34, 10.6), (.66, .70, .28), 11.8)))

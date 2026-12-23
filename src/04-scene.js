@@ -352,7 +352,9 @@
     stair.applyMatrix4(qc.matrixWorld);
     scene.add(stair);
   }
-  const customs = place(builtLandmark('customs'), {x:AT.customs.x-2,z:AT.customs.z}, .98, Math.PI / 2, '江汉关', 'customs');
+  // 侧廊平行于沿江大道，台阶和基座退至岸坡以内。米制模型等比缩放至原地图高度。
+  const customs = place(builtLandmark('customs'), {x:AT.customs.x-13,z:AT.customs.z},
+    41.43 / 45.85, THREE.MathUtils.degToRad(152), '江汉关', 'customs');
   // The three archways face downhill; their toe meets the graded campus apron.
   const wuda    = place(builtLandmark('wuda'), AT.wuda, .74, Math.PI-.08, '武大 · 老斋舍', 'wuda');
   summitGround(wuda, 25, 7.8, 8.5, 16.5, -.42);
