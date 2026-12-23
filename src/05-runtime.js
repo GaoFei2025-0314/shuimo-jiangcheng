@@ -685,7 +685,9 @@
   const craftButton = document.getElementById('atlas-craft');
   const westCourt = [
     { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
-    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' }
+    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' },
+    { plate: 'park_paifang', label: '三楚一楼', caption: '四根朱柱分出三间，西面额题「三楚一樓」。' },
+    { plate: 'park_paifang-reverse', label: '牌坊背面', caption: '从主楼回望，牌坊东面题「江山入畫」。' }
   ];
   const craftPlates = key => key === 'tower' ? westCourt : bridgeCraft[key] ? [bridgeCraft[key]] : [];
   let plateMode = 'whole', detailIndex = 0, craftIndex = 0;

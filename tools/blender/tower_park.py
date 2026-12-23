@@ -9,6 +9,7 @@ from math import cos, pi, sin, tau
 from mathutils import Vector
 
 import park_stupa
+import park_paifang
 
 from gardens import Assembly, circular, elevation_prism, loft, slab
 
@@ -86,100 +87,6 @@ def _brackets(part, x, y, z, size):
         for side in (-1, 1):
             part.box((x + side * arm * .42, y, height + .062 * size),
                      (.19 * size, .31 * size, .165 * size))
-
-
-# Raised, hand-drawn strokes preserve the right-to-left plaque readings from
-# figures 4-1-11 and 12 without a font installation or baked label texture.
-_PLAQUE_STROKES = {
-    '三': (((.18,.78),(.80,.83)), ((.25,.52),(.73,.56)), ((.10,.20),(.90,.25))),
-    '一': (((.08,.48),(.35,.51),(.70,.53),(.92,.56)),),
-    '楚': (((.06,.79),(.45,.80)), ((.25,.93),(.25,.55)), ((.23,.74),(.09,.58)),
-          ((.28,.71),(.42,.62)), ((.53,.80),(.92,.82)), ((.72,.94),(.72,.54)),
-          ((.70,.74),(.54,.60)), ((.74,.73),(.91,.57)), ((.18,.48),(.83,.51),(.72,.41)),
-          ((.51,.47),(.51,.13)), ((.52,.32),(.77,.33)), ((.33,.38),(.28,.22),(.12,.06)),
-          ((.30,.24),(.58,.11),(.91,.07))),
-    '樓': (((.07,.67),(.36,.69)), ((.22,.92),(.21,.09)), ((.21,.65),(.14,.46),(.05,.30)),
-          ((.23,.58),(.35,.46)), ((.42,.79),(.89,.81)), ((.43,.62),(.89,.64)),
-          ((.44,.82),(.46,.51),(.84,.52),(.88,.82)), ((.65,.93),(.65,.44)),
-          ((.38,.42),(.92,.45)), ((.62,.42),(.50,.22),(.75,.13),(.89,.06)),
-          ((.80,.35),(.71,.21),(.52,.11),(.37,.07)), ((.36,.29),(.91,.32))),
-    '江': (((.12,.86),(.24,.76)), ((.10,.62),(.23,.54)), ((.09,.21),(.29,.46)),
-          ((.42,.73),(.86,.76)), ((.64,.73),(.61,.20)), ((.36,.18),(.92,.21))),
-    '山': (((.49,.92),(.47,.19)), ((.15,.67),(.16,.16),(.82,.19)), ((.85,.72),(.83,.12))),
-    '入': (((.46,.84),(.49,.67),(.44,.50),(.32,.33),(.09,.14)),
-          ((.49,.78),(.56,.59),(.68,.37),(.92,.14))),
-    '畫': (((.18,.82),(.79,.84),(.77,.60)), ((.12,.72),(.92,.75)), ((.20,.61),(.80,.64)),
-          ((.19,.52),(.83,.54)), ((.48,.95),(.49,.44)),
-          ((.23,.44),(.77,.45),(.75,.16),(.24,.15),(.23,.44)), ((.25,.30),(.75,.32)),
-          ((.49,.43),(.49,.16)), ((.12,.065),(.87,.08))),
-}
-
-
-def _inscription(part, text, y, z, face):
-    for index, glyph in enumerate(text):
-        for stroke in _PLAQUE_STROKES[glyph]:
-            centers = [(face * ((1.5 - index) * .79 + (u - .5) * .71), y,
-                        z + (v - .5) * .68) for u, v in stroke]
-            _sweep(part, centers, [(.030, .021)] * len(centers), 6, lateral=(0, 1, 0))
-
-
-def paifang():
-    site = Assembly('三楚一楼')
-    stone = site.part('石柱础、抱鼓与压顶线', 'stone')
-    shafts = site.part('四根朱漆柱', 'vermilion')
-    lintel = site.part('枋额、挂落与彩画底', 'timber')
-    bracket = site.part('三楼分布斗栱', 'glaze')
-    painting = site.part('枋额描金、垂饰', 'bronze')
-    for x, height in [(-7.75, 6.20), (-3.25, 9.38), (3.25, 9.38), (7.75, 6.20)]:
-        for z, w, d, h in [(.09, 1.21, 1.59, .18), (.41, 1.08, 1.38, .48),
-                           (.79, 1.16, 1.52, .14), (1.03, .90, 1.00, .36)]:
-            stone.box((x, 0, z), (w, d, h))
-        circular(shafts, x, 0, [(.344, 1.17), (.326, height)], sides=16, angle=pi/16, sy=1.05)
-        for y in (-.83, .83):
-            stone.box((x, y, .28), (.85, .49, .55))
-            _sweep(stone, [(x, y * .80, .47), (x, y, .51), (x, y * 1.09, .65),
-                           (x, y * .94, .81)], [(.34, .30), (.35, .27), (.30, .22), (.21, .18)], 10)
-    for bay, x, width, depth, beam, eave, rise, ridge in [
-        ('明间主楼', 0, 10.62, 4.60, 7.51, 9.41, 1.67, 6.23),
-        ('北次间', 6.63, 6.74, 3.28, 5.58, 6.88, 1.28, 3.91),
-        ('南次间', -6.63, 6.74, 3.28, 5.58, 6.88, 1.28, 3.91),
-    ]:
-        # Lower wing openings are kept entirely clear below their painted beams.
-        w = 6.66 if x == 0 else 5.02
-        axis = x * 5.50 / 6.63
-        lintel.box((axis, 0, beam), (w, .72, .39))
-        lintel.box((axis, 0, beam + .37), (w + .22, .89, .42))
-        lintel.box((axis, 0, eave - .77), (w + .77, .99, .20))
-        lintel.box((axis, 0, (beam + .56 + eave - .61) / 2),
-                   (w-.04, .76, eave - beam - 1.17))
-        for face in (-1, 1):
-            y = face * .449
-            for dz in (.18, .52):
-                painting.box((axis, y, beam + dz), (w - .14, .042, .032))
-            for i in range(11 if x == 0 else 9):
-                u = axis + w * (.12 + .76 * i / (10 if x == 0 else 8) - .5)
-                painting.box((u, y * 1.017, beam + .36), (.108, .037, .157), 0)
-            for offset in (-w * .405, w * .405):
-                painting.box((axis + offset, y * 1.018, beam + .368), (.46, .042, .223))
-            count = 9 if x == 0 else 7
-            for i in range(count):
-                _brackets(bracket, x + width * .77 * (i / (count-1) - .5),
-                          face * depth * .229, eave - .81, .97 if x == 0 else .80)
-        _roof(site, bay, x, width, depth, eave, rise, ridge, .59 if x == 0 else .47)
-
-    board = site.part('双面白底匾额', 'plaster')
-    surround = site.part('匾框与镶条', 'glaze')
-    gold = site.part('三楚一樓与江山入畫 · 阳文', 'plaqueGold')
-    for face, text in [(1, '三楚一樓'), (-1, '江山入畫')]:
-        y, z = -face * .46, 8.32
-        surround.box((0, y, z), (3.85, .20, 1.11))
-        board.box((0, y - face * .118, z), (3.65, .12, .90))
-        for dx in (-1.77, 1.77):
-            gold.box((dx, y - face * .178, z), (.022, .030, .78))
-        for dz in (-.397, .397):
-            gold.box((0, y - face * .178, z + dz), (3.57, .030, .024))
-        _inscription(gold, text, y - face * .192, z, face)
-    site.finish()
 
 
 def _crane(site, label, x, y, yaw, scale, lifted):
@@ -347,10 +254,10 @@ def pavilion():
     site.finish()
 
 
-STUDIES = {'park_stupa': park_stupa}
+STUDIES = {'park_stupa': park_stupa, 'park_paifang': park_paifang}
 
 BUILDERS = {
-    'park_paifang': paifang,
+    'park_paifang': park_paifang.build,
     'park_stupa': park_stupa.build,
     'park_cranes': cranes,
     'park_pavilion': pavilion,

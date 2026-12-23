@@ -50,6 +50,7 @@ def swept(
     sides=4,
     thickness=0.2,
     pitch=0.245,
+    wing=0,
 ):
     """Outer and inner dimensions are across flats. The inner throat receives the next storey."""
     skin = site.part(label + " · 筒瓦", tile)
@@ -69,7 +70,10 @@ def swept(
             c *= tan(pi / sides)
 
         def point(u, t, dz=0):
-            z = eave + rise * (0.34 * t + 0.66 * t * t) + kick * abs(u) ** 4 * (1 - t) ** 3
+            # A wing roof returns into the taller central structure at its inner end.
+            along = across.x * u + out.x
+            curl = kick * min(1, max(0, 1 + wing * along))
+            z = eave + rise * (0.34 * t + 0.66 * t * t) + curl * abs(u) ** 4 * (1 - t) ** 3
             return Vector((x, y, z + dz)) + across * ((a + (c - a) * t) * u) + out * (b + (d - b) * t)
 
         high = [[point(u, t) for u in cols] for t in steps]
@@ -80,7 +84,7 @@ def swept(
         strip(ceiling, [high[-1], low[-1]])
         tip = [row[0] for row in high]
         moulding(ribs, tip, 0.94 * thickness, 0.97 * thickness)
-        if kick > 0.36:
+        if kick > 0.36 and wing * (out.x - across.x) >= 0:
             # A short returned tip, turned up beyond the tiles.
             foot = tip[0] + Vector((0, 0, 0.07))
             toe = foot + out * 0.10 - across * 0.10 + Vector((0, 0, thickness * 1.4))
@@ -152,3 +156,25 @@ def tablet(
         vertical=vertical,
         face_only=web,
     )
+
+
+def dougong(part, x, y, z, height, web):
+    """Alternating transverse arms and projecting blocks above a column or beam."""
+
+    def block(dx, dy, dz, w, d, h):
+        part.box((x + height * dx, y + height * dy, z + height * dz), (height * w, height * d, height * h))
+
+    block(0, 0, 0.109, 0.35, 0.4, 0.233)
+    block(0, 0, 0.34, 0.81, 0.234, 0.257)
+    block(0, 0, 0.55, 0.235, 1.51, 0.225)
+    block(0, 0, 0.79, 1.08, 0.35, 0.278)
+    block(0, 0, 0.927, 0.293, 1.94, 0.146)
+    if web:
+        return
+    for sign in (-1, 1):
+        block(0.307 * sign, 0, 0.501, 0.192, 0.365, 0.233)
+        block(0.446 * sign, 0, 0.93, 0.178, 0.283, 0.212)
+        block(0, 0.671 * sign, 0.719, 0.4, 0.175, 0.194)
+        block(0, 0.59 * sign, 0.81, 0.915, 0.207, 0.155)
+        for other in (-1, 1):
+            block(0.375 * other, 0.589 * sign, 0.941, 0.197, 0.305, 0.148)

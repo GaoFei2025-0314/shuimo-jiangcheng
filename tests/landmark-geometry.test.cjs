@@ -97,3 +97,17 @@ test('Shengxiang Pagoda has a circular 5.68 m footing, separate enclosing rail, 
   const lips = samples.filter((r, i) => r > samples[i - 1] && r >= samples[i + 1]);
   assert.equal(lips.length, 13);
 });
+
+test('San Chu gate has three clear spans, four shafts, a raised middle roof and relief on both faces', async () => {
+  const { extent, first, roof } = await study('park_paifang');
+  const through = x => first([x, 3, 5], [0, 0, -1]);
+  for (const sign of [-1, 1]) {
+    for (const x of [0, 2.2, 4.14, 6.83]) assert.equal(through(sign * x), undefined);
+    for (const x of [3.08, 7.82]) assert.ok(through(sign * x), 'shaft ' + x);
+    assert.ok(roof(0, 0) > roof(sign * 6.4, 0) + 1.64);
+    const gold = extent((p, m) => m === 'plaqueGold' && sign * p.z > .58);
+    assert.ok(gold.max.x - gold.min.x > 2.74 && gold.min.y > 6);
+  }
+  const box = extent().getSize(new THREE.Vector3());
+  near(box.x / box.y, 1.84, .08);
+});
