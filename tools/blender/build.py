@@ -30,6 +30,8 @@ import architecture_codec
 for module in (mesh, landmarks, neighborhood, tower_park, trees, architecture_codec):
     importlib.reload(module)
 
+STUDIES = {**landmarks.STUDIES, **tower_park.STUDIES}
+
 # Blender is Z-up; the web map is Y-up. Points map (x, y, z) -> (x, z, -y).
 Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
 # 64-sample Fibonacci sky-dome rays spanning low lateral gallery elevations (y in [0.12, 0.97]).
@@ -296,8 +298,8 @@ def studio(scene, name):
     scene.render.resolution_x, scene.render.resolution_y = (1680, 700) if wide else (1120, 960)
     directions = {"tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
                   "yingwuzhou": (2.9, -1.03, .89), "guiyuan": (.54, -1, .78),
-                  "lake": (.65, -1, .50), "wuda": (.42, -1, .47)}
-    study = landmarks.STUDIES.get(name)
+                  "wuda": (.42, -1, .47)}
+    study = STUDIES.get(name)
     direction = Vector(study.DIRECTION if study else directions.get(name, (.54, -1.28, .53))).normalized()
     rotation = (-direction).to_track_quat("-Z", "Y")
     side, up = rotation @ Vector((1,0,0)), rotation @ Vector((0,1,0))
@@ -327,12 +329,18 @@ def studio(scene, name):
         bg.inputs["Strength"].default_value = .7
         light.color = (1, .902, .769)
         light.energy = 4.1
-        sun.rotation_euler = Vector((.75, .89, -1)).to_track_quat("-Z", "Y").to_euler()
+        sun.rotation_euler = Vector(getattr(study, "SUN", (.75, .89, -1))).to_track_quat("-Z", "Y").to_euler()
     floor = mesh.Part("Ground for studio photography", "stone")
     floor.box((0, 0, -.56), (3600, 3600, 1))
     obj = floor.finish()
     paper = bpy.data.materials.new("Studio / warm paper")
-    paper.diffuse_color = (.76, .72, .62, 1)
+    paper.diffuse_color = getattr(study, "BACKDROP", (.76, .72, .62, 1))
+    if hasattr(study, "BACKDROP"):
+        paper.use_nodes = True
+        back = paper.node_tree.nodes.get("Principled BSDF")
+        back.inputs["Base Color"].default_value = paper.diffuse_color
+        back.inputs["Roughness"].default_value = 1
+    scene.view_settings.exposure = getattr(study, "EXPOSURE", 0)
     obj.data.materials[0] = paper
     del obj["ink_material"]
     scene.render.engine = "CYCLES"
@@ -373,7 +381,7 @@ def bake_model(name, create, render=True):
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        study = landmarks.STUDIES.get(name)
+        study = STUDIES.get(name)
         if study:
             create(web=True)
         else:
@@ -387,7 +395,7 @@ def bake_model(name, create, render=True):
             create()
             bpy.context.view_layer.update()
         plates = {}
-        if name in landmarks.BUILDERS:
+        if name in landmarks.BUILDERS or study:
             studio(scene, name)
             details = []
             if study:

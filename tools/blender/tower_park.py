@@ -8,6 +8,8 @@ from math import cos, pi, sin, tau
 
 from mathutils import Vector
 
+import park_stupa
+
 from gardens import Assembly, circular, elevation_prism, loft, slab
 
 
@@ -180,62 +182,6 @@ def paifang():
     site.finish()
 
 
-def _folded_course(part, profile):
-    rings = [[(r * lip * cos(a), r * lip * sin(a), z)
-              for i in range(12) for delta, lip in ((-.208,.89),(-.109,1),(.109,1),(.208,.89))
-              for a in [i * tau / 12 + delta]] for r, z in profile]
-    loft(part, rings)
-
-
-def stupa():
-    site = Assembly('胜像宝塔')
-    base = site.part('圆台与三重十二折角塔座', 'plaster')
-    circular(base, 0, 0, [(2.84, 0), (2.84, .16), (2.74, .25), (2.74, .46),
-                           (2.65, .54), (2.52, .57)], sides=40)
-    _folded_course(base, [(2.52,.55),(2.53,.72),(2.43,.81),(2.34,.92),(2.34,1.24),
-                          (2.45,1.30),(2.48,1.45),(2.35,1.54),(2.18,1.59)])
-    _folded_course(base, [(2.18,1.56),(2.23,1.72),(2.15,1.80),(2.04,1.88),
-                          (2.03,2.15),(2.16,2.20),(2.18,2.39),(2.01,2.49),(1.90,2.52)])
-    _folded_course(base, [(1.90,2.49),(1.95,2.62),(1.87,2.70),(1.79,2.79),(1.78,3.11),
-                          (1.91,3.16),(2.01,3.32),(1.94,3.46),(1.67,3.56)])
-
-    relief = site.part('塔座浮雕、覆莲纹与肩部小联珠', 'stone')
-    white = site.part('覆莲、覆钵与塔肩', 'plaster')
-    circular(white, 0, 0, [(1.59,3.51),(1.64,3.64),(1.52,3.73),(1.37,3.85)], sides=32)
-    circular(white, 0, 0, [(1.33,3.82),(1.38,4.00),(1.50,4.37),(1.65,4.80),(1.71,5.15),
-                           (1.67,5.39),(1.60,5.54),(1.44,5.69),(1.22,5.74),(1.06,5.76)], sides=40)
-    circular(white, 0, 0, [(.87,5.74),(.89,5.90),(.94,5.98),(1.01,6.04),
-                           (1.04,6.16),(1.00,6.26),(.77,6.36),(.69,6.43)], sides=28)
-    for i in range(24):
-        a = i * tau / 24
-        leaf = [(1.60*cos(a),1.60*sin(a),3.62),(1.53*cos(a),1.53*sin(a),3.71),
-                (1.43*cos(a),1.43*sin(a),3.78)]
-        _sweep(relief, leaf, [(.027,.026),(.043,.035),(.016,.015)], 6,
-               lateral=(-sin(a),cos(a),0))
-        if i % 2:
-            relief.box((.96*cos(a),.96*sin(a),6.05), (.112,.22,.087), a)
-            continue
-        for z, r in [(1.10,2.36),(2.02,2.065),(2.97,1.82)]:
-            # Abstract relief follows the panel rhythm of the stone-carved original.
-            rail = [(r*cos(a+t),r*sin(a+t),z+h) for t,h in
-                    [(-.072,-.048),(-.046,.032),(0,.067),(.045,.028),(.071,-.045)]]
-            _sweep(relief, rail, [(.025,.025)] * len(rail), 5, lateral=(cos(a),sin(a),0))
-
-    finial = site.part('十三相轮与石伞盖', 'plaster')
-    rings = [(.69,6.39)]
-    for i in range(13):
-        r = .70 - i*.024
-        z = 6.44 + i*.096
-        rings.extend([(r-.051,z),(r,z+.024),(r-.008,z+.060),(r-.058,z+.081)])
-    rings += [(.39,7.69),(.54,7.75),(.87,7.87),(.88,7.96),(.78,8.04),(.55,8.12),(.21,8.16)]
-    circular(finial, 0, 0, rings, sides=24)
-    tip = site.part('铜合金宝瓶、宝珠与顶针', 'shadow')
-    circular(tip, 0, 0, [(.21,8.14),(.23,8.23),(.18,8.35),(.21,8.49),(.28,8.63),
-                         (.25,8.79),(.16,8.93),(.13,9.01),(.17,9.10),(.13,9.20),
-                         (.067,9.24),(.043,9.36)], sides=20)
-    site.finish()
-
-
 def _crane(site, label, x, y, yaw, scale, lifted):
     body = site.part(label + ' · 躯身、挽颈', 'glaze')
     wing = site.part(label + ' · 层叠翼羽', 'steel')
@@ -401,9 +347,11 @@ def pavilion():
     site.finish()
 
 
+STUDIES = {'park_stupa': park_stupa}
+
 BUILDERS = {
     'park_paifang': paifang,
-    'park_stupa': stupa,
+    'park_stupa': park_stupa.build,
     'park_cranes': cranes,
     'park_pavilion': pavilion,
 }

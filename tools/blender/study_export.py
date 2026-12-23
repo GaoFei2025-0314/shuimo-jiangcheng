@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build import OUTPUT, landmarks  # noqa: E402
+from build import OUTPUT, STUDIES  # noqa: E402
 
 
 def collect(scene, name, objects):
@@ -89,6 +89,9 @@ def export_materials(objects):
         if not tree:
             continue
         bsdf = tree.nodes.get("Principled BSDF")
+        # Direct image textures are already portable.
+        if any(link.from_node.type == "TEX_IMAGE" for link in bsdf.inputs["Base Color"].links):
+            continue
         for socket in ("Base Color", "Normal"):
             for link in list(bsdf.inputs[socket].links):
                 tree.links.remove(link)
@@ -131,7 +134,7 @@ def stats(objects):
 
 
 def package(key):
-    study = landmarks.STUDIES[key]
+    study = STUDIES[key]
     bpy.ops.wm.open_mainfile(filepath=str(OUTPUT / (key + ".blend")))
     scene = bpy.context.scene
     parts = [o for o in scene.objects if "ink_material" in o]
@@ -145,7 +148,7 @@ def package(key):
         collect(scene, label, objects)
     scene["study"] = study.__doc__.splitlines()[0]
     scene["source"] = "docs/landmark-atlas.md"
-    reference(scene, key, study.REFERENCE)
+    reference(scene, getattr(study, "REFERENCE_KEY", key), study.REFERENCE)
     layered = OUTPUT / (key + "-study.blend")
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(layered), compress=True)

@@ -295,7 +295,7 @@
       .map(s=>tower.worldToLocal(V(s.a.x,0,s.a.z)));
     flatWalk('西区 · 山径接西门石坪',[[streetLocal.x,streetLocal.z],...oldWay.map(p=>[p.x,p.z])],1.30,true,trailSoil);
 
-    model('park_stupa','胜像宝塔',-44.1,-19.2,lower,.73);
+    model('park_stupa','胜像宝塔',-44.1,-19.2,lower,.60);
     model('park_paifang','三楚一楼牌坊',-26.6,-14.49,middle,.49,-Math.PI/2);
     model('park_cranes','黄鹤归来铜雕',-16.55,-1.22,upper-.19,.71,-Math.PI/2);
     model('park_pavilion','西区 · 北侧游亭',-17.17,-7.60,upper,.54,-Math.PI/2);

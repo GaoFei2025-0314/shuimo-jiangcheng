@@ -84,3 +84,16 @@ test('Xingyin Pavilion has a through passage, three diminishing square roofs and
     near(size.z, size.x, .04);
   }
 });
+
+test('Shengxiang Pagoda has a circular 5.68 m footing, separate enclosing rail, bell and 13 discs', async () => {
+  const { extent, front, roof } = await study('park_stupa');
+  near(roof(0, 0), 9.36, .01);
+  const base = extent((p, k) => p.y < .12 && k === 'enamelWhite').getSize(new THREE.Vector3());
+  near(base.x, 5.68, .025);
+  near(base.z, 5.68, .025);
+  assert.ok(front(0, .8) > 3.15, 'surrounding stone railing');
+  assert.ok(front(0, 5.09) > front(0, 3.78) + .18, 'incurved bell');
+  const samples = Array.from({ length: 261 }, (_, i) => front(0, 6.38 + i * .005));
+  const lips = samples.filter((r, i) => r > samples[i - 1] && r >= samples[i + 1]);
+  assert.equal(lips.length, 13);
+});

@@ -683,7 +683,12 @@
   }
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
-  let plateMode = 'whole', detailIndex = 0;
+  const westCourt = [
+    { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
+    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' }
+  ];
+  const craftPlates = key => key === 'tower' ? westCourt : bridgeCraft[key] ? [bridgeCraft[key]] : [];
+  let plateMode = 'whole', detailIndex = 0, craftIndex = 0;
   // The studio renders arrive on a grey cyclorama. Print each one onto the map's paper the
   // first time it opens: the backdrop becomes paper, paint settles to a light wash, value
   // steps become ink lines, and the same fibre runs through it. The original shows meanwhile.
@@ -722,6 +727,8 @@
       for (let i = 0; i < w * h; i++) lum[i] = (.26 * px[i * 4] + .59 * px[i * 4 + 1] + .15 * px[i * 4 + 2]) / 255;
       const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       const fibre = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
+      // The white stone needs room above the sunlit faces for the paper highlights.
+      const washGain = key.startsWith('park_stupa') ? .89 : 1.08;
       const OCHRE0 = sKey === 'spring' ? .20 : sKey === 'autumn' ? .52 : .785;
       const OCHRE1 = 1.658, INDIGO0 = 3.75, INDIGO1 = 4.363, TAU = Math.PI * 2;
       const capWarm = sKey === 'snow' ? .022 : sKey === 'rain' ? .038 : sKey === 'autumn' ? .072 : sKey === 'spring' ? .065 : .06;
@@ -731,7 +738,7 @@
         const r = px[o], g = px[o + 1], b = px[o + 2], l = lum[i], l255 = l * 255;
         const ground = 1 - smooth(10, 34, Math.hypot(r - bgR, g - bgG, b - bgB));
         // Light wash over the value of the drawing (zero per-pixel allocations).
-        const wash = smooth(.04, .96, Math.min(1, l * 1.08 + .05));
+        const wash = smooth(.04, .96, Math.min(1, l * washGain + .05));
         let rOut = kR + (pR - kR) * wash + (r - l255) * .5;
         let gOut = kG + (pG - kG) * wash + (g - l255) * .5;
         let bOut = kB + (pB - kB) * wash + (b - l255) * .5;
@@ -793,11 +800,13 @@
     detailIndex = details[key] ? Math.min(index, details[key].length - 1) : 0;
     const detail = details[key] && details[key][detailIndex], nextDetail = details[key] && details[key][detailIndex + 1];
     const detailView = mode === 'detail', nameView = mode === 'name';
-    const craft = bridgeCraft[key], craftView = mode === 'craft';
+    const choices = craftPlates(key), craftView = mode === 'craft';
+    craftIndex = craftView ? index : 0;
+    const craft = choices[craftIndex], nextCraft = choices[craftView ? craftIndex + 1 : 0];
     const plateKey = craftView ? craft.plate : nameView ? inscription.plate : detailView ? detail[0] : key;
     const cacheKey = plateKey + ':' + seasonCtrl.current;
     craftButton.hidden = !craft;
-    craftButton.textContent = craftView ? '看全貌' : craft ? '看'+craft.label : '';
+    craftButton.textContent = nextCraft ? '看' + nextCraft.label : craftView ? '看全貌' : '';
     craftButton.setAttribute('aria-pressed', String(craftView));
     atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌');
     atlasPlate.src = printedUrls.get(cacheKey) || 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
@@ -814,7 +823,7 @@
     nameButton.hidden = !inscription;
     nameButton.textContent = nameView ? '看全貌' : '看桥名';
     nameButton.setAttribute('aria-pressed', String(nameView));
-    locateButton.textContent = craftView ? '在地图中看构件' : nameView ? '在地图中看桥名' : '在地图中查看';
+    locateButton.textContent = craftView && bridgeCraft[key] ? '在地图中看构件' : nameView ? '在地图中看桥名' : '在地图中查看';
     // 册页页码：翻页时知道自己在第几幅、共几幅。
     document.getElementById('atlas-count').textContent = (atlasSite.selectedIndex + 1) + ' / ' + atlasSite.options.length;
     // 换幅时轻淡入，让翻页有可见的反馈。
@@ -890,7 +899,11 @@
     else if (detailIndex + 1 < details[atlasSite.value].length) showPlate('detail', detailIndex + 1);
     else showPlate('whole');
   });
-  craftButton.addEventListener('click', () => showPlate(plateMode === 'craft' ? 'whole' : 'craft'));
+  craftButton.addEventListener('click', () => {
+    const next = plateMode === 'craft' ? craftIndex + 1 : 0;
+    if (next < craftPlates(atlasSite.value).length) showPlate('craft', next);
+    else showPlate();
+  });
   nameButton.addEventListener('click', () => showPlate(plateMode === 'name' ? 'whole' : 'name'));
   document.getElementById('atlas-close').addEventListener('click', () => atlas.close());
   locateButton.addEventListener('click', () => { atlas.close(); flyTo(atlasView(atlasSite.value), plateMode); });

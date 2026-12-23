@@ -257,6 +257,19 @@ test('the tower detail button turns through the four top-floor plaques and back'
   await expect(image).toHaveAttribute('alt', '黄鹤楼 · 建筑全貌');
   await expect(detail).toHaveText('看西面匾额');
   await expect(detail).toHaveAttribute('aria-pressed', 'false');
+
+  const park = dialog.locator('#atlas-craft');
+  for (const view of ['胜像宝塔', '塔座与覆莲']) {
+    await expect(park).toHaveText('看' + view);
+    await park.click();
+    await expect(image).toHaveAttribute('alt', '黄鹤楼 · ' + view);
+    await expect(image).toHaveAttribute('src', /^blob:/);
+    await image.evaluate(image => image.decode());
+    await expect(detail).toHaveText('看西面匾额');
+  }
+  await expect(park).toHaveText('看全貌');
+  await park.click();
+  await expect(image).toHaveAttribute('alt', '黄鹤楼 · 建筑全貌');
 });
 
 test('both bridge craft plates locate their modelled joints in desktop and portrait views', async ({ page }) => {

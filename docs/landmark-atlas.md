@@ -36,6 +36,7 @@ npm run build
 
 - **红楼**　[正面](https://commons.wikimedia.org/wiki/File:%E6%AD%A6%E6%98%8C%E8%B5%B7%E4%B9%89%E5%86%9B%E6%94%BF%E5%BA%9C%E6%97%A7%E5%9D%80%E6%AD%A3%E9%9D%A22019_%282%29.jpg)（ScareCriterion12，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[斜侧](https://commons.wikimedia.org/wiki/File:20240621_Site_of_the_Wuchang_Uprising_Military_Government_05.jpg)（Windmemories，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[另一翼](https://commons.wikimedia.org/wiki/File:20240621_Site_of_the_Wuchang_Uprising_Military_Government_10.jpg)（Windmemories，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[屋顶](https://www.iwenbo.fun/museum/3300.html)。门廊凸出量和顶亭高度由立面估计，方顶与背面翼楼取航拍的相对位置。
 - **行吟阁**　[湖北日报雪景](https://news.cnhubei.com/content/2026-01/21/content_19786282.html)、[沈哲916 航拍](https://shenzhe.tuchong.com/128157795/)、[携程门廊及屈原像组照](https://you.ctrip.com/sight/wuhan145/1489076.html)。[底边 12 米](https://www.pinshiwen.com/gsdq/yongshanshui/20201028300759.html)取底层墙体尺度。Tripo 原模上层不全，三重檐的宽度由雪景和俯拍估算。两侧门联只在精修版刻字。
+- **胜像宝塔**　[正面](https://commons.wikimedia.org/wiki/File:2020-01-02.China.Wuhan.Yellow-Crane-Tower.%E9%BB%84%E9%B9%A4%E6%A5%BC.P1720810.jpg)（Josep Panadero，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[侧面](https://commons.wikimedia.org/wiki/File:61492-Wuhan_%2849149964043%29.jpg)（xiquinhosilva，[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)）、[仰视](https://commons.wikimedia.org/wiki/File:Yellow_Crane_Tower_%2810160488263%29.jpg)（Gary Todd from Xinzheng, China）、[背面](https://commons.wikimedia.org/wiki/File:%E8%83%9C%E5%83%8F%E5%AE%9D%E5%A1%94.jpg)（霧島聖，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）。按实拍补全半圈缺失的石栏。塔座和十三层相轮参考[佛塔与塔身图录](https://www.zgs.org.tw/ebook/book21/book21.pdf#page=108)，石雕以浅浮雕概括。
 
 ## 桥梁细部
 
@@ -47,7 +48,7 @@ npm run build
 
 西侧镜头沿上山顺序收入胜像宝塔、三楚一楼牌坊、归鹤池和黄鹤楼。下院接山脚街道，穿过牌坊后拾级至池院，绕过池岸，从上院北口接入登楼石阶。两座低亭分居池院两侧，树丛和山坡延续到园外。院落顺序、牌坊正背题字和龟蛇托双鹤的组合取自园史照片与西区平面图。侧亭和种植按照片概括，院落间距按地图地形调整。[《黄鹤楼设计纪事》西区平面与实景照片](https://hhl.cnkgraph.com/Picture/%E9%BB%84%E9%B9%A4%E6%A5%BC%E8%AE%BE%E8%AE%A1%E7%BA%AA%E4%BA%8B) · [武汉市园林和林业局公园资料](https://ylj.wuhan.gov.cn/zwgk/zwxxgkzl_12298/jggk_12304/xsdwszjzz_12308/202001/t20200110_726398.shtml)
 
-胜像宝塔按方形须弥座、覆钵塔身和塔刹分件，参考记载的底边 5.68 米和通高 9.36 米。铜鹤、龟蛇、牌坊题字、池岸和水面在 Blender 中均可分别选择。网页「黄鹤楼」保留整个片区的镜头，「建筑图录」仍可依次近看主楼顶层四面的匾额。[武汉出版社胜像宝塔资料](https://www.whcbs.com/Upload/BookReadFile/202004/6b12d252be024801b0a9a083ae91f393.pdf)
+胜像宝塔按圆台、三层十字折角须弥座、覆钵塔身和塔刹分件，取座宽 5.68 米、通高 9.36 米。外围石栏按照片另计。铜鹤、龟蛇、牌坊题字、池岸和水面在 Blender 中均可分别选择。网页「黄鹤楼」保留整个片区的镜头，「建筑图录」可轮看主楼四面匾额，也可以点「看胜像宝塔」翻看西区建筑。[武汉出版社胜像宝塔资料](https://www.whcbs.com/Upload/BookReadFile/202004/6b12d252be024801b0a9a083ae91f393.pdf)
 
 西门石坪向北接山脚土径，土径通向武昌街区。池院下方以两组低灌丛承接台缘和山坡，西门的一株乔木收小树冠，让出入口。网页和两份 Blender 工程共用场地坐标。红楼位于画面东南侧，本片区游线从北侧石阶抵达黄鹤楼。
 
