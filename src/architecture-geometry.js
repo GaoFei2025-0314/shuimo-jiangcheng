@@ -89,11 +89,17 @@
     }
     return geometry;
   }
-  // Both views use the same three passages. Undo the non-uniform quay scale on the map.
   function placeTiemen(object, quayScale) {
-    object.position.set(20, .028, 8);
-    object.scale.setScalar(quayScale ? .274 : .321);
-    if (quayScale) object.scale.divide(quayScale);
+    if (quayScale) {
+      // Keep the map's stair and passages aligned despite the non-uniform quay.
+      object.position.set(20, .028, 8);
+      object.scale.setScalar(.274).divide(quayScale);
+    } else {
+      // The gallery's Qingchuan roof stands 12.13 local units above its stone terrace.
+      // Use its 17.5 m reference height for both exhibits, leaving a gap past the east court.
+      object.position.set(35.5, 0, 2.35);
+      object.scale.setScalar(12.13 / 17.5);
+    }
     return object;
   }
   // A prototype is decoded once and drawn at each authored transform.

@@ -9,8 +9,8 @@ const THREE = require('three');
 const source = name => readFileSync(join(__dirname, '..', 'src', name + '.js'), 'utf8');
 const unpack = compileFunction(source('architecture-codec') + '\nreturn unpackArchitecture')();
 const models = unpack(compileFunction(source('architecture.gen') + '\nreturn PACKED_ARCHITECTURE')());
-const { architectureGeometry, instancedPart, eachLandmarkCopy } = compileFunction(
-  source('architecture-geometry') + '\nreturn { architectureGeometry, instancedPart, eachLandmarkCopy }', ['THREE']
+const { architectureGeometry, instancedPart, eachLandmarkCopy, placeTiemen } = compileFunction(
+  source('architecture-geometry') + '\nreturn { architectureGeometry, instancedPart, eachLandmarkCopy, placeTiemen }', ['THREE']
 )(THREE);
 
 async function study(key) {
@@ -270,4 +270,20 @@ test('Tiemen keeps the three street passages, battered front, recessed wings and
     assert.ok(roof(9.49*s, 0) < 22 && roof(9.49*s, 0) > 18, 'side roofs');
   }
   assert.ok(roof(0,0) >= 25.18);
+});
+
+test('the gallery pairs Tiemen with Qingchuan at one scale without changing the map passages', async () => {
+  const pavilion = (await study('qc')).extent(), pass = (await study('tiemen')).extent();
+  const placed = placeTiemen(new THREE.Group());
+  placed.updateMatrix();
+  const shown = pass.clone().applyMatrix4(placed.matrix);
+  near((shown.max.y - shown.min.y) / (pavilion.max.y - .76), 26 / 17.5, .005);
+  near(shown.min.y, 0, .01);
+  assert.ok(shown.min.x > pavilion.max.x, 'leave the east pavilion unobstructed');
+  near(placed.scale.x, placed.scale.y, 1e-6);
+  near(placed.scale.x, placed.scale.z, 1e-6);
+  const quay = new THREE.Vector3(.85, .92, .60);
+  const onMap = placeTiemen(new THREE.Group(), quay);
+  assert.deepEqual(onMap.position.toArray(), [20, .028, 8]);
+  for (const axis of ['x', 'y', 'z']) near(onMap.scale[axis] * quay[axis], .274, 1e-6);
 });

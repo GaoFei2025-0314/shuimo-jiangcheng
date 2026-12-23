@@ -18,6 +18,7 @@ test('the map and atlas open their selected model and the lakeside pavilion retu
   await page.locator('#b-qc').click();
   await page.locator('#gallery-open').click();
   await expectGallery(page, 'qc', '晴川阁');
+  await expect(page.locator('#gallery-title')).toContainText('铁门关');
   await page.locator('#gallery-back').click();
   await expect(page.locator('#cardTitle')).toHaveText('晴川阁', STARTUP);
   await page.locator('#atlas-open').click();

@@ -48,7 +48,7 @@
     scene.add(new THREE.HemisphereLight(0xeaf3ff, 0xffe3c4, .84), keyLight, rim);
 
     const pigments = {
-      brownAshlar: 0x927057,
+      brownAshlar: 0xa5846b,
       blueTile: 0x3c5062,
       paleGranite: 0xc2bdb0,
       cobalt: 0x27447a,
@@ -65,12 +65,47 @@
       plaqueGold: 0xe8c774, suspensionOrange: 0xc86542, cityWall: 0xc3b9a2, cityRoof: 0x687168,
       cityBrick: 0x8f8c80, cityShade: 0x81847b
     };
+    // Match the full Blender model's staggered sandstone courses without adding relief meshes.
+    const blocks = 12, courses = 24;
+    function ashlarTexture() {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = 512;
+      const ctx = tile.getContext('2d');
+      ctx.fillStyle = '#9b9387';
+      ctx.fillRect(0, 0, tile.width, tile.height);
+      const w = tile.width / blocks, h = tile.height / courses;
+      for (let row = 0; row < courses; row++) {
+        const offset = row % 2 * .5;
+        for (let col = 0; col <= blocks; col++) {
+          // Both halves of the stone crossing the seam must have the same colour.
+          const tone = 192 + (col % blocks * 41 + row * 23 + (col % blocks) * row * 11) % 64;
+          ctx.fillStyle = 'rgb(' + tone + ',' + (tone - 4) + ',' + (tone - 8) + ')';
+          ctx.fillRect((col - offset) * w + .5, row * h + .5, w - 1, h - 1);
+        }
+      }
+      const texture = new THREE.CanvasTexture(tile);
+      texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
+      return texture;
+    }
+    function ashlarUV(geo) {
+      const { position: p, normal: n } = geo.attributes;
+      const uv = new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+      for (let i = 0; i < p.count; i++) {
+        const end = Math.abs(n.getX(i)) > Math.abs(n.getZ(i));
+        const top = Math.abs(n.getY(i)) > .7;
+        const u = end && !top ? p.getZ(i) : p.getX(i);
+        const v = top ? p.getZ(i) : p.getY(i) - .039;
+        uv.setXY(i, u / (.894 * blocks), v / (.343 * courses));
+      }
+      geo.setAttribute('uv', uv);
+    }
     const materials = {};
     function finish(key) {
       if (!materials[key]) {
         const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold', 'patina'].includes(key);
         materials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pigments[key]).convertSRGBToLinear(), vertexColors: true,
+          map: key === 'brownAshlar' ? ashlarTexture() : null,
           side: THREE.DoubleSide, metalness: metal ? .22 : .01,
           roughness: key === 'deepGlass' ? .27 : metal ? .53 : ['glaze', 'roofGold'].includes(key) ? .46 : .84
         });
@@ -174,9 +209,13 @@
         for (const part of models[name]) {
           if (part.level === 'far') continue;
           const geo = architectureGeometry(name, part), mat = finish(part.material);
+          if (part.material === 'brownAshlar') ashlarUV(geo);
           const sky = geo.getAttribute('skyVisibility').array, color = new Uint8Array(sky.length * 3);
           for (let i = 0; i < sky.length; i++) {
-            const ao = Math.round(48 + 207 * (sky[i] / 255) ** 1.5);
+            // Spreading the springer's shadow across a whole spandrel produces dark radial streaks.
+            const wall = part.material === 'brownAshlar' && Math.abs(geo.attributes.normal.getZ(i)) > .95;
+            const ambient = (sky[i] / 255) ** 1.5;
+            const ao = wall ? Math.round(165 + 90 * ambient) : Math.round(48 + 207 * ambient);
             color[i * 3] = color[i * 3 + 1] = color[i * 3 + 2] = ao;
           }
           geo.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
@@ -200,7 +239,7 @@
 
     // 固定转轴和取景尺度，转到斜角时也给檐角留出余量。
     const directions = {
-      qc: [.185, .41, 1], honglou: [.38, .35, 1],
+      qc: [-.175, .345, 1], honglou: [.38, .35, 1],
       tower: [-1.55, .45, .6], bridge: [2.8, 1, 1.35], yingwuzhou: [2.9, 1, 1.03],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
     };
@@ -277,7 +316,7 @@
       controls.update();
       rest();
     }
-    const title = key => SITE_NAMES[atlasView(key)].title;
+    const title = key => key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title;
     function show(key) {
       if (!galleryKeys.includes(key)) key = 'tower';
       if (current !== key) mount(key);
@@ -408,7 +447,7 @@
       preference.removeEventListener('change', motion);
       controls.dispose();
       clearSubject();
-      Object.values(materials).forEach(mat => mat.dispose());
+      Object.values(materials).forEach(mat => { mat.map?.dispose(); mat.dispose(); });
       shadowTarget.dispose();
       projection.dispose();
       floor.material.dispose();
