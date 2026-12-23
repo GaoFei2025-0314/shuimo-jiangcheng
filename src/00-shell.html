@@ -271,6 +271,7 @@
     body[data-bridge-detail] #map-actions:not(:has([data-painting])) { left: calc(max(16px, 3vw) + 46px); right: auto; }
   }
   .sr-only { position: fixed; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+  #map-exhibits { display: flex; align-items: center; }
   #action-menu { display: flex; align-items: center; }
   #action-menu .sep { color: var(--ink-faint); font-size: 13px; padding: 0 1px; }
   #season-wrap { position: relative; display: inline-flex; align-items: center; }
@@ -333,8 +334,8 @@
   #map-actions:has(#walk-view:not([hidden])) { right: max(16px, 3.2vw); gap: .25rem; }
   #map-actions:has(#walk-view:not([hidden])) #reset-view,
   #map-actions:has(#walk-view:not([hidden])) .sep,
-  #map-actions:has([data-painting]) #walk-open,
-  #map-actions:has([data-painting]) #walk-open + .sep { display: none; }
+  #map-actions:has([data-painting]) #map-exhibits,
+  #map-actions:has([data-painting]) #map-exhibits + .sep { display: none; }
   /* 已在全城预设视角时直接隐去「回全城」，偏离后立即复现。 */
   #reset-view[aria-disabled="true"],
   #reset-view[aria-disabled="true"] + .sep { display: none; }
@@ -431,6 +432,7 @@
     background-position: calc(100% - 13px) 55%,calc(100% - 9px) 55%;
   }
   #atlas footer .ink-text { letter-spacing: .12em; }
+  #atlas-gallery { color: var(--cinnabar); }
   #atlas-walk { margin-left: auto; color: var(--ink-soft); }
   #atlas-locate { margin-left: 6px; color: var(--cinnabar); font-weight: 600; }
   @media(max-width: 550px) {
@@ -535,6 +537,12 @@
     #card { max-width: none; }
     #card h2 { text-wrap: balance; }
   }
+  @media (min-width: 641px) and (max-width: 730px) and (min-height: 501px) {
+    #map-actions #action-menu > .ink-text, #map-exhibits .ink-text, #map-actions #season-toggle {
+      padding-inline: 4px; --ink-inset: 4px; letter-spacing: .08em;
+    }
+    #action-menu .sep { padding: 0; }
+  }
   @media (max-width: 640px), (max-height: 500px) {
     #title { left: max(16px, env(safe-area-inset-left)); top: max(12px, env(safe-area-inset-top)); max-width: calc(100% - 144px); }
     #title h1 { font-size: 32px; }
@@ -558,6 +566,7 @@
     }
     #map-actions[data-open]:not(:has([data-painting])) #action-menu .ink-text:not([aria-disabled="true"]):not(.season-opt):not([hidden]) { display: flex; align-items: center; justify-content: flex-end; padding: 0 18px; font-size: 14px; }
     #map-actions[data-open] #action-menu .sep { display: none; }
+    #map-exhibits { justify-content: flex-end; }
     #map-actions:has([data-painting]) #poem-toggle,
     #map-actions:has([data-painting]) #walk-open,
     #map-actions:has(#walk-view:not([hidden])) #reset-view { display: none !important; }
@@ -675,6 +684,123 @@
   body[data-capture][data-capture-poem] #poem::before { opacity: 1 !important; }
   body[data-capture] :is(#stage, #far-hills, .far-hill, #sun) { animation: none !important; transition: none !important; }
   body[data-capture][data-state="ready"] #stage { opacity: 1 !important; }
+
+  /* 单体展厅沿用地图的宣纸与题字，画幅交给独立的正交相机。 */
+  body[data-gallery] { background: radial-gradient(ellipse at 51% 43%, #fffefa 0, #f8f6ef 54%, #ece9df 100%); }
+  body[data-gallery]::before { opacity: .26; }
+  body[data-gallery] > :not(#gallery, #stage, #grain, #err, svg),
+  body:not([data-gallery][data-state="ready"]) #gallery { display: none !important; }
+  body[data-gallery] #grain { opacity: .065; }
+  body[data-gallery] #stage { animation: none; mask-image: none; cursor: grab; }
+  body[data-gallery] #stage:active { cursor: grabbing; }
+  body[data-gallery] canvas:not([data-pointer-focus]):focus-visible { outline: 1px solid var(--cinnabar); outline-offset: -6px; }
+  #gallery {
+    --gx: max(4vw, 16px, env(safe-area-inset-left), env(safe-area-inset-right));
+    --gy: clamp(16px, 3.5vh, 44px);
+    inset: 0; pointer-events: none; user-select: none;
+  }
+  #gallery :is(a, button, dialog) { pointer-events: auto; }
+  #gallery :is(a, button) {
+    color: var(--ink-soft); background: none; font: 500 15px/1.4 var(--song); letter-spacing: .1em;
+    text-decoration: none; cursor: pointer; padding: 0; border: 0; min-height: 44px; min-width: 44px;
+    display: inline-flex; gap: 9px; align-items: center; justify-content: center;
+  }
+  #gallery :is(a, button):focus-visible { outline: 1.5px solid var(--cinnabar); outline-offset: 2px; }
+  @media (hover: hover) {
+    #gallery :is(a, button):hover { color: var(--cinnabar); }
+  }
+  #gallery button[aria-current="true"] { color: var(--cinnabar); }
+  #gallery svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linejoin: round; stroke-linecap: round; }
+  #gallery > header, #gallery > footer {
+    position: absolute; left: var(--gx); right: var(--gx); display: flex; align-items: center; justify-content: space-between;
+  }
+  #gallery > header { top: max(var(--gy), env(safe-area-inset-top)); }
+  #gallery > footer { bottom: max(var(--gy), env(safe-area-inset-bottom)); }
+  #gallery header strong { font: 400 25px/1 var(--brush); letter-spacing: .16em; }
+  #gallery header strong::before { content: ""; display: inline-block; height: 17px; border-left: 1px solid var(--hair); margin: 0 22px 0 12px; }
+  #gallery header > div, #gallery footer > div { display: flex; align-items: center; }
+  #gallery-back svg { width: 29px; }
+  #gallery-label { position: absolute; top: 20%; left: 7.2%; display: flex; align-items: center; flex-direction: column; gap: 16px; }
+  #gallery-title {
+    margin: 0; writing-mode: vertical-rl; white-space: nowrap; color: var(--ink); letter-spacing: .1em;
+    font: 400 min(5.1vw, 8.6vh, 86px, calc(52vh / var(--letters))) / 1 var(--brush);
+    filter: url(#title-ink); text-shadow: 0 0 16px var(--paper);
+  }
+  #gallery-label .stamp { font-size: 18px; padding: 5px 3px; }
+  #gallery-tools { position: absolute; right: var(--gx); top: 50%; transform: translateY(-50%); display: grid; gap: 2px; justify-items: center; }
+  #gallery-tools::after { content: ""; width: 21px; border-top: 1px solid var(--hair); margin: 6px 0; }
+  #gallery-reset { order: 1; }
+  #gallery #gallery-reset svg { width: 21px; }
+  #gallery-pages { gap: clamp(6px, 1.2vw, 26px); font: 17px Georgia, serif; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
+  #gallery-pages i { display: inline-block; height: 1px; width: clamp(24px, 3.2vw, 62px); background: var(--hair); }
+  #gallery-count { font-size: 26px; color: var(--cinnabar); }
+  #gallery #gallery-pages svg { width: 36px; }
+  #gallery-hint { font-size: 13px; letter-spacing: .18em; color: var(--ink-faint); gap: 10px; position: absolute; left: 50%; transform: translateX(-50%); white-space: nowrap; }
+  #gallery-hint span + span::before { content: "·"; margin-right: 10px; }
+  #gallery-hint .touch { display: none; }
+  @media (pointer: coarse) {
+    #gallery-hint .mouse { display: none; }
+    #gallery-hint .touch { display: inline; }
+  }
+  #gallery #gallery-spin svg { height: 26px; width: 26px; }
+  #gallery-spin[aria-pressed="true"] svg { color: var(--cinnabar); }
+  #gallery-spin[aria-pressed="true"] .play, #gallery-spin[aria-pressed="false"] .pause { display: none; }
+  #gallery[data-close] {
+    background: linear-gradient(to bottom, var(--paper), var(--wash) calc(var(--gy) + 44px), transparent calc(var(--gy) + 82px)),
+                linear-gradient(to top, var(--paper), var(--wash) calc(var(--gy) + 44px), transparent calc(var(--gy) + 82px));
+  }
+  #gallery[data-close] #gallery-label {
+    top: max(var(--gy), env(safe-area-inset-top)); height: 44px; left: 50%; width: auto;
+    transform: translateX(-50%); flex-direction: row; justify-content: center;
+  }
+  #gallery[data-close] #gallery-title { writing-mode: horizontal-tb; font-size: min(25px, calc(50vw / var(--letters))); filter: none; }
+  #gallery[data-close] :is(.stamp, strong) { display: none; }
+  #gallery[data-close] #gallery-tools { background: var(--wash); border-radius: 22px; }
+  @media (pointer: fine) {
+    #gallery[data-close] #gallery-hint .mouse { display: none; }
+    #gallery[data-close] #gallery-hint .pan { display: inline; }
+  }
+  #gallery-hint .pan { display: none; }
+  #gallery-index {
+    border: 0; padding: 0; width: min(1010px, 92vw); max-height: 90dvh; color: var(--ink); background: var(--paper);
+    box-shadow: 0 18px 80px #211e1730; overscroll-behavior: contain;
+  }
+  #gallery-index::backdrop { background: rgba(34,31,26,.42); }
+  #gallery-index header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; padding: 12px 18px 8px 30px; background: var(--paper); z-index: 1; }
+  #gallery-index h2 { font: 400 26px var(--brush); letter-spacing: .14em; margin: 0; }
+  #gallery-list { display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 28px 28px; gap: 18px; }
+  #gallery #gallery-list button { font-size: 14px; letter-spacing: .03em; flex-direction: column; padding-bottom: 7px; }
+  #gallery-list button[aria-current="true"] { box-shadow: inset 0 -2px var(--cinnabar); }
+  #gallery-list img { width: 100%; height: min(15vh, 144px); min-height: 90px; object-fit: contain; filter: brightness(1.36); mix-blend-mode: multiply; }
+  @media (max-width: 940px) {
+    #gallery-hint { display: none !important; }
+    #gallery-list { grid-template-columns: repeat(3, 1fr); }
+  }
+  @media (max-width: 699px) and (min-height: 521px) {
+    #gallery { --gy: 14px; }
+    #gallery-label { left: 0; width: 100%; top: max(13%, calc(env(safe-area-inset-top) + 65px)); flex-direction: row; justify-content: center; gap: 8px; }
+    #gallery-title { writing-mode: horizontal-tb; font-size: min(11vw, 6vh, calc(76vw / var(--letters))); }
+    #gallery-label .stamp { font-size: 13px; }
+    #gallery-tools { top: auto; bottom: max(11%, calc(env(safe-area-inset-bottom) + 56px)); left: 50%; right: auto; transform: translateX(-50%); grid-auto-flow: column; gap: 10px; }
+    #gallery-tools::after { width: 0; height: 18px; border-left: 1px solid var(--hair); align-self: center; }
+  }
+  @media (max-width: 699px), (max-height: 520px) {
+    #gallery header strong { display: none; }
+    #gallery[data-close] > header :is(a, button) { gap: 0; font-size: 0; }
+    #gallery :is(a, button) { font-size: 14px; gap: 6px; letter-spacing: .04em; }
+    #gallery-count { font-size: 22px; }
+    #gallery-pages { gap: 5px; font-size: 15px; }
+    #gallery #gallery-pages svg { width: 28px; }
+    #gallery-list { grid-template-columns: repeat(2, 1fr); padding: 8px 12px 20px; gap: 12px; }
+    #gallery-index header { padding: 6px 6px 6px 16px; }
+  }
+  @media (max-height: 520px) {
+    #gallery { --gy: 5px; }
+    #gallery-label { left: 5%; top: 19%; gap: 6px; }
+    #gallery-tools { right: 3vw; }
+    #gallery-label .stamp { font-size: 12px; }
+    #gallery-list { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  }
 </style>
 <body data-state="loading">
 <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
@@ -725,7 +851,11 @@
     <button type="button" id="poem-toggle" class="panel-toggle ink-text ink-underline" disabled aria-controls="poem" aria-expanded="false">题跋</button>
     <button type="button" id="reset-view" class="ink-text ink-underline" disabled><span aria-hidden="true">↑</span>回全城</button>
     <span class="sep" aria-hidden="true">·</span>
-    <button type="button" id="walk-open" class="ink-text ink-underline" disabled aria-controls="walk-view">游街巷</button>
+    <div id="map-exhibits">
+      <button type="button" id="walk-open" class="ink-text ink-underline" disabled aria-controls="walk-view">游街巷</button>
+      <span class="sep" aria-hidden="true">·</span>
+      <button type="button" id="gallery-open" class="ink-text ink-underline" disabled>建筑展厅</button>
+    </div>
     <span class="sep" aria-hidden="true">·</span>
     <div id="season-wrap">
       <button type="button" id="season-toggle" class="ink-text ink-underline" disabled aria-expanded="false" aria-controls="season-menu" aria-label="四时：平居浅绛">四时<span id="season-mark" aria-hidden="true">平</span></button>
@@ -764,6 +894,7 @@
     <button id="atlas-detail" class="ink-text ink-underline" type="button" aria-pressed="false" hidden>细部</button>
     <button id="atlas-craft" class="ink-text ink-underline" type="button" aria-pressed="false" hidden>构件特写</button>
     <button id="atlas-name" class="ink-text ink-underline" type="button" aria-pressed="false" hidden>看桥名</button>
+    <button id="atlas-gallery" class="ink-text ink-underline" type="button">进入三维展厅</button>
     <button id="atlas-walk" class="ink-text ink-underline" type="button">游两岸街巷</button>
     <button id="atlas-locate" class="ink-text ink-underline" type="button">在地图中查看</button>
   </footer>
@@ -824,4 +955,30 @@
 </div>
 <p id="walk-hint" class="ui" role="status" aria-live="polite" hidden></p>
 <div id="tip" aria-hidden="true"></div>
+
+<main id="gallery" class="ui" aria-label="建筑展厅">
+  <header>
+    <div><a id="gallery-back" href="?" aria-label="返回地图"><svg viewBox="0 0 30 22" aria-hidden="true"><path d="M28 11H2l8-7M2 11l8 7"/></svg>返回地图</a><strong>建筑展厅</strong></div>
+    <button id="gallery-grid" aria-label="全部建筑" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部建筑</button>
+  </header>
+  <div id="gallery-label"><h1 id="gallery-title" aria-live="polite"></h1><span class="stamp" aria-hidden="true">江城</span></div>
+  <div id="gallery-tools">
+    <button id="gallery-in" aria-label="放大" title="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M12 3v18"/></svg></button>
+    <button id="gallery-out" aria-label="缩小" title="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/></svg></button>
+    <button id="gallery-reset" aria-label="重置视角" title="重置视角"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3v6h6M3.4 9a9 9 0 1 1 .6 8"/></svg></button>
+  </div>
+  <footer>
+    <div id="gallery-pages">
+      <button id="gallery-prev" aria-label="上一座建筑"><svg viewBox="0 0 36 22" aria-hidden="true"><path d="M34 11H2l9-7M2 11l9 7"/></svg></button>
+      <span id="gallery-count"></span><i></i><span id="gallery-total"></span>
+      <button id="gallery-next" aria-label="下一座建筑"><svg viewBox="0 0 36 22" aria-hidden="true"><path d="M2 11h32l-9-7m9 7-9 7"/></svg></button>
+    </div>
+    <div id="gallery-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6C5 6.5 2 9 2 12s4 5.5 10 5.5S22 15 22 12s-2-4.3-5-5.3M7 3l3 3-3 3"/></svg><span>拖动旋转</span><span class="mouse">滚轮缩放</span><span class="touch">双指缩放</span><span class="pan">右键平移</span></div>
+    <button id="gallery-spin" aria-pressed="true"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11"/><path class="pause" d="M11 9v8M15 9v8"/><path class="play" d="M11 8.5v9L18 13Z"/></svg>自动旋转</button>
+  </footer>
+  <dialog id="gallery-index" aria-labelledby="gallery-index-title">
+    <header><h2 id="gallery-index-title">全部建筑</h2><button id="gallery-close" aria-label="关闭目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 16M4 20 20 4"/></svg></button></header>
+    <div id="gallery-list"></div>
+  </dialog>
+</main>
 <div id="err" role="status" aria-live="polite"><p id="loadMessage">正在铺展江城画卷…</p><button id="retry" type="button" hidden>重新加载</button></div>

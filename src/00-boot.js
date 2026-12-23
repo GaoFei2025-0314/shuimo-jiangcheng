@@ -9,6 +9,7 @@
       document.getElementById('stage').setAttribute('aria-busy', 'false');
       const atlas = document.getElementById('atlas');
       if (atlas?.open) atlas.close();
+      document.getElementById('gallery-index')?.close();
       document.getElementById('tip').style.opacity = '0';
       document.getElementById('walk-hint').hidden = true;
       document.getElementById('loadMessage').textContent = message;
