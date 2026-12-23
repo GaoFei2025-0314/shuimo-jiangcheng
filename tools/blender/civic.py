@@ -1,5 +1,5 @@
 """Civic landmarks, in local map units. The principal facade faces Blender -Y."""
-from math import cos, hypot, pi, sin, tau
+from math import cos, pi, sin, tau
 
 from mesh import Part
 
@@ -149,59 +149,6 @@ def _sides(x, y, width, depth, corner=.025):
             ((x + width / 2, y, pi / 2), depth - corner),
             ((x, y + depth / 2, pi), width),
             ((x - width / 2, y, -pi / 2), depth - corner))
-
-
-def _hip(roof, seams, x, y, w, d, z, height, neck_w, neck_d, lift, tile_pitch):
-    """Closed swept hip roof. Follow its section with standing laps and closed hip rolls."""
-    corners = ((-1, -1), (1, -1), (1, 1), (-1, 1))
-    rows = (0, .18, .41, .67, 1)
-    count_x = max(4, round(w / tile_pitch))
-    count_y = max(4, round(d / tile_pitch))
-    count = (count_x, count_y, count_x, count_y)
-
-    def sample(edge, t, v):
-        a, b = corners[edge], corners[(edge + 1) % 4]
-        u, p = (a[k] + (b[k] - a[k]) * t for k in range(2))
-        curl = lift * abs(2 * t - 1) ** 3 * (1-v) ** 2
-        return (x + u * (w + (neck_w - w) * v) / 2,
-                y + p * (d + (neck_d - d) * v) / 2,
-                z + height * v ** 1.30 + curl)
-
-    stations = 6 if lift > .12 else 1
-    rings = [[sample(edge, i / stations, v)
-              for edge in range(4) for i in range(stations)] for v in rows]
-    n = len(rings[0])
-    top = [p for ring in rings for p in ring]
-    thickness = .19 if w < 15 else .27
-    vertices = top + [(a, b, c - thickness) for a, b, c in top]
-    offset = len(top)
-    faces = []
-    for start in range(0, offset - n, n):
-        for i in range(n):
-            a, b = start + i, start + (i + 1) % n
-            face = (a, b, b + n, a + n)
-            faces.append(face)
-            faces.append(tuple(offset + j for j in reversed(face)))
-    last = tuple(range(offset - n, offset))
-    faces.extend((last, tuple(j + offset for j in reversed(last))))
-    faces.extend((b, a, a + offset, b + offset) for a, b in _edges(list(range(n))))
-    roof.solid(vertices, faces)
-
-    def raised(path, width):
-        dx, dy = (path[-1][k] - path[0][k] for k in range(2))
-        length = hypot(dx, dy)
-        u, v = dy * width / length / 2, -dx * width / length / 2
-        _loft(seams, [[(a + u, b + v, z - .020), (a - u, b - v, z - .020),
-                       (a, b, z + width * .49)] for a, b, z in path])
-
-    for edge in range(4):
-        raised([sample(edge, 0, v) for v in rows], .15 if w > 15 else .10)
-        for i in range(1, count[edge]):
-            raised([sample(edge, i / count[edge], v) for v in rows],
-                   .072 if w > 15 else .051)
-    if neck_w > 1.5:
-        seams.beam((x - neck_w / 2 - .12, y, z + height + .08),
-                   (x + neck_w / 2 + .12, y, z + height + .08), .20, .23)
 
 
 def _disc(part, facade, u, z, radius, front, back, sides=24):
@@ -497,87 +444,3 @@ def watertower():
     cap.box((tx, ty, 29.32), (2.91, 3.03, .34))
     cap.cylinder(tx, ty, 29.46, 31.64, .071, 8)
     _finish(base, brick, trim, glass, surrounds, sash, crenels, cap, street_corner)
-
-
-def museum():
-    """North campus of the Hubei Provincial Museum, drawn as a Chu-style complex."""
-    ground = Part('Hubei Museum / embedded site, stepped terraces and grand stair', 'stone')
-    paving = Part('Hubei Museum / podium copings and courtyard walks', 'plaster')
-    shell = Part('Hubei Museum / gallery walls and clerestory frames', 'plaster')
-    curtain = Part('Hubei Museum / recessed clerestories and gallery glazing', 'shadow')
-    metal = Part('Hubei Museum / window mullions and bronze entrance doors', 'steel')
-    roofs = Part('Hubei Museum / deep blue-gray Chu roofs', 'steel')
-    raised = Part('Hubei Museum / roof seams, hip rolls and eave trims', 'glaze')
-    soffit = Part('Hubei Museum / colonnades, fascia and roofline piers', 'stone')
-    _course(ground, [(-4.8, 64, 34), (-.17, 64, 34), (-.04, 63.30, 33.25)])
-    _course(ground, [(-.08, 37.5, 22.2), (1.07, 37.0, 21.95),
-                     (1.26, 36.72, 21.8), (2.53, 34.50, 19.78),
-                     (2.73, 34.44, 19.70), (3.89, 33.4, 18.10)], 0, 3.96)
-    _course(paving, [(3.85, 33.8, 18.43), (4.11, 33.80, 18.43)], 0, 3.96)
-    _stairs(ground, 0, -5.47, 8.5, 4.02, 7.32, 13)
-    cheek = Part('Hubei Museum / stepped granite cheeks and landing returns', 'stone')
-    for sign in (-1, 1):
-        x = sign * 4.65
-        for step in range(4):
-            back = -12.8 + 1.9 * step
-            top = .63 + 1.02 * step
-            cheek.box((x, back + .97, top / 2), (.67, 1.94, top))
-            paving.box((x, back + .97, top + .06), (.75, 1.94, .12))
-        cheek.box((x, -5.04, 2.18), (.77, .62, 4.36))
-        paving.box((x, -5.04, 4.42), (.88, .74, .14))
-        for offset in (1.24, 2.48, 3.72):
-            paving.box((sign * (4.65 + offset), -5.12, 4.18), (1.19, .45, .15))
-    paving.box((0, -14.72, .055), (8.56, 3.71, .17))
-    for x in (-8.91, 8.91):
-        paving.box((x, -11.0, .035), (1.02, 8.11, .13))
-
-    for k in (-1, 0, 1):
-        x, y = 22 * k, (4.2 if k == 0 else -5.2)
-        wing = k != 0
-        z0 = 2.18 if wing else 4.05
-        if wing:
-            _course(ground, [(-.06, 17.0, 17.33), (.31, 17.04, 17.37),
-                             (.56, 16.79, 16.92), (2.0, 16.35, 16.45)], x, y)
-            _course(paving, [(1.95, 16.57, 16.67), (2.22, 16.57, 16.67)], x, y)
-            _stairs(ground, x, y - 8.03, 4.16, 2.12, 2.45, 7)
-            paving.box((x - k * 7.20, y + 7.67, 1.07), (5.65, 5.0, 2.13))
-        # Each tier divides into an open colonnade, window ribbon and a differently pitched roof.
-        tiers = ((14.35, 12.43, z0, 4.74, 17.72, 15.90, 1.07, 12.80, 10.91),
-                 (12.71, 10.63, 5.76, 6.81, 14.53, 12.40, 3.05, 5.15, 3.0)) if wing else (
-                    (26.90, 14.12, z0, 6.88, 33.4, 18.62, 1.30, 24.25, 12.92),
-                    (24.10, 12.58, 8.12, 9.47, 27.64, 15.34, 1.37, 21.65, 11.55),
-                    (21.54, 11.32, 10.77, 12.28, 24.14, 14.17, 3.86, 8.10, 3.80))
-        for level, (w, d, low, eave, rw, rd, rise, nw, nd) in enumerate(tiers):
-            for face, span in _sides(x, y, w, d):
-                wall_span = span if level else span - 1.72
-                n = max(3, round(wall_span / (3.1 if level else 2.70)))
-                pitch = wall_span / n
-                front = face[2] == 0
-                if level == 0:
-                    wall = _point(*face, 0, .86, 0)[:2] + (face[2],)
-                else:
-                    wall = face
-                openings = [_opening((i - (n - 1) / 2) * pitch, pitch * (.60 if level == 0 else .74),
-                                     low + (.24 if front else .37), eave - .40)
-                            for i in range(n)]
-                _wall(shell, wall, wall_span, low - .09, eave + .08, .49, openings)
-                for op in openings:
-                    _infill(curtain, metal, wall, op, .31, sill_trim=False,
-                            mullion=level == 0)
-                for i in range(1, n):
-                    u = (i - n / 2) * pitch
-                    soffit.box(_point(*face, u, -.045, (low + eave) / 2),
-                               (.27 if level else .40, .28 if level else .58, eave - low), face[2])
-                soffit.box(_point(*face, 0, -.045, eave - .18),
-                           (span - .05, .39, .25), face[2])
-            _hip(roofs, raised, x, y, rw, rd, eave, rise, nw, nd, .06, 2.40 if wing else 2.26)
-            _course(soffit, [(eave - .23, rw - .11, rd - .11),
-                              (eave - .115, rw - .10, rd - .10)], x, y)
-        if not wing:
-            for u in (-7.3, -3.67, 0, 3.67, 7.3):
-                metal.box((u, y - 6.31, 5.51), (1.10, .15, 2.45))
-            for dx in (-1, 1):
-                _hip(roofs, raised, dx * 13.65, 8.40, 11.72, 13.82, 8.61, 3.47,
-                     4.41, 3.52, .05, 2.4)
-                shell.box((dx * 13.65, 8.47, 7.86), (10.0, 12.26, 1.62))
-    _finish(ground, paving, shell, curtain, metal, roofs, raised, soffit, cheek)

@@ -60,12 +60,18 @@ test('footbridges, museum approach and hillside stairs meet their ground surface
       return Math.abs(outer - firstStep) / museum.scale.y;
     });
 
+    // The ends of both side paths must reach the first tread on the court side.
+    const sideEntries = landmarkGrounds.museum.paths.slice(1, 3).map(path => {
+      const landing = path.at(-1).clone();
+      return Math.abs(height(museum, landing, .55) - landing.y) / museum.scale.y;
+    });
+
     const stair = scene.getObjectByName('黄鹤楼 · 贴坡石阶');
     const slopes = landmarkGrounds.tower.steps.flatMap(({ sections }) => [.1, .5, .9].map(t => {
       const ys = sections.map(([left, right]) => height(stair, left.clone().lerp(right, t), .15));
       return Math.max(...ys.slice(1).map((y, i) => y - ys[i]));
     }));
-    return { bridges, forecourt, slopes };
+    return { bridges, forecourt, sideEntries, slopes };
   });
   expect(result.bridges).toHaveLength(2);
   for (const bridge of result.bridges) {
@@ -74,6 +80,8 @@ test('footbridges, museum approach and hillside stairs meet their ground surface
     expect(bridge.cover).toBeLessThan(.025);
   }
   for (const gap of result.forecourt) expect(gap).toBeLessThan(.5 * 4.02 / 13);
+  expect(result.sideEntries).toHaveLength(2);
+  for (const gap of result.sideEntries) expect(gap).toBeLessThan(.1);
   expect(result.slopes).toHaveLength(6);
   expect(Math.max(...result.slopes)).toBeLessThan(.035);
 });

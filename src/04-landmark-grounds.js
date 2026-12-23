@@ -401,12 +401,13 @@
           const x=sign*(z > 30 ? 7.2 : 9.2);
           box(beds,x,z,z > 30 ? 3.04 : 5.10,2.66,.115,.045);
         }
-        const wing = [plan(museum,sign*10.9,20.9),plan(museum,sign*17.8,20.25),plan(museum,sign*22,16.01)];
+        // The two side doors face the central court, between the front and rear halls.
+        const wing = [plan(museum,sign*10.9,20.9),plan(museum,sign*11.37,18.74),plan(museum,sign*12.72,18.74)];
         for (const p of wing) p.y=landHeightAt(p)+.065;
         const row = wing.map((p,i)=>section(wing[Math.max(0,i-1)],wing[Math.min(i+1,wing.length-1)],p,2.15));
         ribbon('省博北馆 · '+(sign<0?'东':'西')+'翼步道','湖北省博物馆',stone,'Path',row);
         pathRecord(landmarkGrounds.museum,row);
-        const sideYard=[[26.1,11.4,20.6],[28.3,9.1,22.9],[37.8,9.35,22.5],
+        const sideYard=[[27.42,11.4,20.6],[29.3,9.1,22.9],[37.8,9.35,22.5],
           [42.4,11.7,22.4],[46.8,14.4,19.8]].map(([z,a,b])=>(sign<0?[-b,-a]:[a,b]).map(x=>{
             const p=plan(museum,x,z);
             p.y=landHeightAt(p)+.037;

@@ -202,3 +202,21 @@ test('Wuhan University has three walk-through portals, eight sunken courts and o
     near(roof(x, -2.78), 1.88, .08);
   }
 });
+
+test('Museum has three stacked roof tiers, paired wing halls and a clear stone forecourt', async () => {
+  const { roof, extent } = await study('museum');
+  near((extent().max.y - .22) * 3, 39.87, .054);
+  for (const sign of [-1, 1]) {
+    const side = x => roof(x * sign, .8);
+    assert.ok(side(0) > side(10) && side(10) > side(12.7) && side(12.7) > side(15.5));
+    assert.ok(roof(17.35 * sign, -6.3) > 8, 'attached roof behind main gallery');
+    for (const z of [7.24, 20.82]) {
+      const x = sign * 22;
+      assert.ok(roof(x, z) > roof(x, 14.11) + 3, 'two distinct wing roofs');
+      near(roof(x, z), roof(-x, z), .04);
+    }
+    assert.ok((roof(sign * 9, 16) ?? 0) < .55, 'open plaza');
+  }
+  const stairs = [12.71, 11, 9.4, 7.59].map(z => roof(0, z));
+  assert.ok(stairs.every((y, i) => y > 0 && (!i || y > stairs[i - 1])));
+});

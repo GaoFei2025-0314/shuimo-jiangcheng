@@ -12,6 +12,8 @@ from mathutils import Matrix, Vector
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
 PALETTE = {
+    "blueTile": "3c5062",
+    "paleGranite": "c2bdb0",
     "cobalt": "27447a",
     "ochre": "daa048",
     "oldOchre": "975747",

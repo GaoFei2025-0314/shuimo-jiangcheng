@@ -3,6 +3,8 @@
 
   // Blender meshes are embedded in the HTML so file:// and offline model loading share one path.
   const architectureTints = {
+    blueTile: ['#425062', '#84919e'],
+    paleGranite: ['#8f8473', '#dfdccb'],
     cobalt: ['#243549', '#536787'],
     ochre: ['#a6793c', '#e6bb69'],
     oldOchre: ['#724539', '#b5785d'],
@@ -66,7 +68,7 @@
     bridgeFinishes[key] = finish;
   }
   const landmarkReflect = {
-    roofGold: .32, bronze: .36, glaze: .28,
+    roofGold: .32, bronze: .36, glaze: .28, blueTile: .26, paleGranite: .09,
     firedBrick: .32, redPantile: .25, patina: .28, deepGlass: .08, pineNeedles: .21,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };

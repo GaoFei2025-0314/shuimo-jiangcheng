@@ -675,6 +675,7 @@
   const atlasTrigger = document.getElementById('atlas-open');
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const details = {
+    museum: [['museum-axis','看中轴大阶'], ['museum-hip','看叠檐和高窗']],
     wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
     qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],
     hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
