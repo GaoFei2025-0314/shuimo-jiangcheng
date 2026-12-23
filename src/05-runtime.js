@@ -33,7 +33,7 @@
     home:    '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。',
     core:    '龟蛇隔江对峙：蛇山踞武昌，上有黄鹤楼；龟山在汉阳，顶立电视塔。大桥自蛇山头跨向龟山东麓。',
     tower:   '从蛇山西麓拾级而上，经过胜像宝塔、三楚一楼牌坊和归鹤池，抵达主楼。楼高五十一点四米，西面顶层悬「黃鶴樓」匾。',
-    bridge:  '全长一千六百七十米，正桥一千一百五十六米，九孔八墩，最大跨径一百二十八米；上层行车、下层走火车，两端立着七层桥头堡。',
+    bridge:  '全长一千六百七十点四米。正桥八墩九孔，每孔跨度一百二十八米。上层通汽车，下层走双线铁路，两端各有一对七层桥头堡。',
     qc:      '在汉阳龟山东麓的禹功矶上，北望汉水入江口，东濒长江，与黄鹤楼夹江相望。一九八四年起复建，旁有铁门关。',
     tv:      '塔身二百二十一点二米，海拔三百一十一点四米，一九八五年建成，中国第一座自行设计施工的电视塔，人称「亚洲桅杆」。',
     customs: '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门朝东，面对长江。',
@@ -71,8 +71,8 @@
   let activeView = 'core', cameraMode = 'preset', flight = null, flightStart=0;
   // Close-up camera targets use the local axes of the baked Blender meshes.
   const bridgeInscriptions = {
-    // The carved tablet faces the Wuchang shore from the landward side of the eastern shaft.
-    bridge: { model: bridge, at: V(8.6,9.85,-84.72), front: V(.12,.06,-1), width: 4.2, distance: 7.5, plate: 'bridge-name' },
+    // The tablet is set into the Wuchang parapet facing the footway.
+    bridge: { model: bridge, at: V(5.67,12.652,-86.24), front: V(-1,.11,-.06), width: 1.37, distance: 2.37, plate: 'bridge-name' },
     yingwuzhou: { model: yingwuzhou, at: V(0,34.25,1.09), front: V(.12,.07,1), width: 17, distance: 23, plate: 'yingwuzhou-detail' }
   };
   const bridgeCraft = {
@@ -412,11 +412,11 @@
     bridgeCloseView = bridgeInscriptions[key] && (mode === 'name' || mode === 'craft') ? mode : 'whole';
     bridgeWhole.hidden = bridgeCloseView === 'whole';
     layout.setBridgeDetail(bridgeCloseView === 'craft');
-    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? 6 : 22;
+    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? (key === 'bridge' ? 1.2 : 6) : 22;
     cardTitle.textContent = COPY[key][0];
     cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
       : bridgeCloseView === 'name' && key === 'bridge'
-      ? '桥头堡朝岸的一面嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
+      ? '武昌桥头栏杆上嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
       : COPY[key][1];
     if (bridgeWhole.hidden && document.activeElement === bridgeWhole) {
       buttons.find(b => b.dataset.view === key)?.focus({ preventScroll: true });

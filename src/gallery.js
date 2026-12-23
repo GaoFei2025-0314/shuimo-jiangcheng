@@ -32,7 +32,6 @@
     controls.minPolarAngle = .08;
     controls.maxPolarAngle = Math.PI / 2 - .035;
     controls.minZoom = .68;
-    controls.maxZoom = 6;
     controls.rotateSpeed = .65;
     controls.screenSpacePanning = true;
     const keyLight = new THREE.DirectionalLight(0xffedcf, 1.35);
@@ -158,7 +157,8 @@
       renderer.clippingPlanes = [];
       subject.position.setScalar(0);
       subject.scale.setScalar(1);
-      for (const part of models[key]) {
+      // The map has a tight hairpin around Guishan. Use the metre-scale bridge in the gallery.
+      for (const part of models[key === 'bridge' ? 'bridge_metric' : key]) {
         if (part.level === 'far') continue;
         const geo = architectureGeometry(key, part), mat = finish(part.material);
         const sky = geo.getAttribute('skyVisibility').array, color = new Uint8Array(sky.length * 3);
@@ -185,7 +185,7 @@
 
     // 固定转轴和取景尺度，转到斜角时也给檐角留出余量。
     const directions = {
-      tower: [-1.55, .45, .6], bridge: [2.8, 1, 1.35], yingwuzhou: [2.9, 1, 1.03],
+      tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84], yingwuzhou: [2.9, 1, 1.03],
       guiyuan: [.54, .78, 1], lake: [.65, .50, 1], wuda: [.42, .47, 1], qintai: [.6, .74, 1]
     };
     let current, dirty = true, resumeAt = 0, previous = 0, frameId = 0;
@@ -230,8 +230,17 @@
       controls.target.clamp(min.copy(limit).negate(), limit);
       camera.position.add(controls.target);
     }
+    const bridgeViews = byId('bridge-views');
+    function selectBridgeShot(shot) {
+      for (const button of bridgeViews.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.shot === shot));
+      }
+    }
     function reset() {
+      bridgeViews.hidden = current !== 'bridge';
+      selectBridgeShot('span');
       camera.position.fromArray(directions[current] || [.54, .53, 1.28]).setLength(4);
+      controls.maxZoom = current === 'bridge' ? 54 : 6;
       camera.zoom = 1;
       controls.target.setScalar(0);
       constrainView();
@@ -253,6 +262,39 @@
       dirty = true;
       rest();
     }
+    // Orthographic close-ups in the metre-scale model's Y-up coordinates.
+    const bridgeShots = {
+      pier: { at: [0, 23, 0], eye: [1, .094, .094], width: 165, height: 78 },
+      gate: { at: [6, 24.5, -581], eye: [1, .23, -.55], width: 114, height: 81 }
+    };
+    bridgeViews.onclick = event => {
+      const shot = event.target.dataset.shot;
+      if (!shot || current !== 'bridge') return;
+      if (shot === 'span') {
+        reset();
+      } else {
+        const {at, eye, width, height} = bridgeShots[shot];
+        controls.target.copy(subject.localToWorld(new THREE.Vector3(...at)));
+        camera.position.fromArray(eye).setLength(4).add(controls.target);
+        camera.zoom = controls.maxZoom;
+        controls.update();
+        fit();
+        const aspect = stage.clientWidth / stage.clientHeight;
+        const widthInMetres = Math.max(width * (aspect < 1 ? .55 : 1), height * aspect);
+        if (shot === 'pier' && aspect < 1) {
+          // A portrait crop needs a supporting pier to give the truss scale.
+          const dz = -64 * subject.scale.x;
+          camera.position.z += dz;
+          controls.target.z += dz;
+        }
+        camera.zoom = Math.min(controls.maxZoom, (camera.right-camera.left) / (widthInMetres * subject.scale.x));
+        constrainView();
+        camera.updateProjectionMatrix();
+        selectBridgeShot(shot);
+        dirty = true;
+      }
+      rest();
+    };
     function orbitBy(yaw, pitch) {
       const pos = new THREE.Spherical().setFromVector3(camera.position.sub(controls.target));
       pos.theta += yaw;

@@ -337,16 +337,17 @@ test('both inscribed bridge names are legible in the atlas and on the physical m
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const scene = window.__testScene, camera = window.__testCamera, renderer = window.__testRenderer;
         const model = scene.children.find(o => o.userData.modelKey === key);
-        // Both names face along the model's z axis: the bridge's carved tablet and the tower beam's lettering.
-        const carved = key === 'bridge', center = carved ? new THREE.Vector3(8.6,9.85,-84.72) : new THREE.Vector3(0,33.24,1.51);
+        // Wuchang's railing tablet faces the footway (-X). The suspension bridge name faces +Z.
+        const carved = key === 'bridge', center = carved ? new THREE.Vector3(5.67,12.652,-86.24) : new THREE.Vector3(0,33.24,1.51);
         // Find the raised lettering by its actual face plane, independently of material batches.
         const facePoints = mesh => {
           const vertices = mesh.geometry.attributes.position, letters = new THREE.Box3();
           const p = new THREE.Vector3(); let hits = 0;
           for (let i=0; i<vertices.count; i++) {
             p.fromBufferAttribute(vertices,i);
-            const normalOffset = p.z-center.z, lateral = p.x-center.x;
-            if (Math.abs(normalOffset)>.045 || Math.abs(lateral)>(carved ? .8 : 5.4) || Math.abs(p.y-center.y)>(carved ? 1.4 : .61)) continue;
+            const normalOffset = carved ? p.x-center.x : p.z-center.z;
+            const lateral = carved ? p.z-center.z : p.x-center.x;
+            if (Math.abs(normalOffset)>.045 || Math.abs(lateral)>(carved ? .294 : 5.4) || Math.abs(p.y-center.y)>(carved ? .49 : .61)) continue;
             letters.expandByPoint(p); hits++;
           }
           return { mesh, letters, hits };

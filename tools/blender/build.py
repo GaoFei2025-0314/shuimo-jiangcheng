@@ -21,13 +21,15 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 import mesh
 import landmarks
+import bridge_metric
+import bridge_profile
 import neighborhood
 import tower_park
 import trees
 import architecture_codec
 
 # Rebuilding in the same Blender MCP session should pick up edited model sources.
-for module in (mesh, landmarks, neighborhood, tower_park, trees, architecture_codec):
+for module in (mesh, bridge_profile, landmarks, bridge_metric, neighborhood, tower_park, trees, architecture_codec):
     importlib.reload(module)
 
 # Blender is Z-up; the web map is Y-up. Points map (x, y, z) -> (x, z, -y).
@@ -223,6 +225,8 @@ def encode_scene(scene):
     for material_key, lod, matrices, frame, verts, indices, oct_normals, _ in encoded_blocks:
         pts = dequantize_points(frame, verts)
         block_points.append(pts)
+        if lod == "far":
+            continue  # An alternate silhouette must not shade the detailed model.
         if matrices is None:
             add_bvh(pts, indices)
         else:
@@ -336,13 +340,13 @@ def studio(scene, name):
     scene.render.filepath = str(OUTPUT / (name + ".png"))
 
 
-def viewpoint(scene, name, target, direction, width):
+def viewpoint(scene, name, target, direction, width, distance=None):
     lens = bpy.data.cameras.new(name)
     lens.type, lens.ortho_scale, lens.clip_end = "ORTHO", width, 3600
     camera = bpy.data.objects.new(name, lens)
     scene.collection.objects.link(camera)
     direction = Vector(direction).normalized()
-    camera.location = Vector(target) + direction * max(75, width * 1.8)
+    camera.location = Vector(target) + direction * (distance or max(75, width * 1.8))
     camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
     return camera
 
@@ -370,6 +374,13 @@ def bake_model(name, create, render=True):
         bpy.context.view_layer.update()
         web = encode_scene(scene)
         plates = {}
+        if name == "bridge_metric" and render:
+            studio(scene, "bridge")
+            scene.camera.data.clip_end = 6200
+            plates["bridge"] = plate(scene, "bridge")
+            scene.camera = viewpoint(scene, "武昌引桥与钢桁架", (6, 581, 24.5), (1, .56, .23), 107)
+            scene.render.resolution_x, scene.render.resolution_y = 1120, 680
+            plates["bridge-detail"] = plate(scene, "bridge-detail")
         if name in landmarks.BUILDERS:
             studio(scene, name)
             details = []
@@ -384,12 +395,11 @@ def bake_model(name, create, render=True):
                                     (x * 5.15, y * 5.15, 26.56),
                                     (x + skew[0], y + skew[1], .015), 7.3)))
             elif name == "bridge":
-                details.append(("bridge-detail", viewpoint(scene, "桥头堡与钢梁",
-                                (0, -57, 11), (1.65, -1.2, .56), 75)))
+                viewpoint(scene, "桥头堡与钢梁", (0, -57, 11), (1.65, -1.2, .56), 75)
                 details.append(("bridge-craft", viewpoint(scene, "铸铁栏花 · 鱼戏莲荷",
                                 (5.90, -49.80435, 14.77), (1, -.14, .11), 3.6)))
                 details.append(("bridge-name", viewpoint(scene, "武昌桥头「長江大橋」石刻",
-                                (8.6, 84.7, 9.85), (.12, 1, .06), 4.6)))
+                                (5.67, 86.24, 12.652), (-1, -.075, .075), 2.61, distance=2.4)))
             elif name == "yingwuzhou":
                 details.append(("yingwuzhou-craft", viewpoint(scene, "主缆、吊杆与边梁",
                                 (7.40, -34, 10.6), (.66, .70, .28), 11.8)))
@@ -398,7 +408,8 @@ def bake_model(name, create, render=True):
             mesh.save_project(scene, OUTPUT / (name + ".blend"))
             if not render:
                 return web, plates
-            plates[name] = plate(scene, name)
+            if name != "bridge":  # The metre-scale model supplies the main and detail plates.
+                plates[name] = plate(scene, name)
             for key, camera in details:
                 scene.camera = camera
                 scene.render.resolution_x, scene.render.resolution_y = 1120, 680
@@ -497,9 +508,15 @@ def bake_vegetation():
 def build(only=None, render=True):
     """Rebuild every model, or only the named ones and keep the others' encoded blocks."""
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    models = dict(landmarks.BUILDERS)
+    models = {}
+    for key, create in landmarks.BUILDERS.items():
+        models[key] = create
+        if key == "bridge":
+            models["bridge_metric"] = bridge_metric.build
     models.update(neighborhood.BUILDERS)
     models.update(tower_park.BUILDERS)
+    if only and "bridge" in only:
+        only = [*only, "bridge_metric"]
     target = ROOT / "src" / "architecture.gen.js"
     plate_file = ROOT / "src" / "architecture-plates.gen.js"
     plate_prefix = "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "

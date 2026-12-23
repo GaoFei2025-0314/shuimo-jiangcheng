@@ -859,9 +859,10 @@
         const d = s - 83, t = Math.min(1, d / 12);
         const offset = 1.24 * (12 * t ** 3 * (1 - .5 * t) + Math.max(0, d - 12));
         const slope = 1.24 * t * t * (3 - 2 * t);
-        const len = Math.hypot(bridgeLengthRatio, slope);
-        u = offset + xBl * bridgeLengthRatio / len;
-        sBent = s - xBl * slope / (bridgeLengthRatio * len);
+        // Ease the cross-section without folding the inner edge of the footway.
+        const shift = slope / Math.hypot(bridgeLengthRatio, 1.24);
+        u = offset + xBl * Math.sqrt(1 - shift * shift);
+        sBent = s - xBl * shift / bridgeLengthRatio;
       }
       return bridge.localToWorld(V(u, zBl, sBent));
     }
