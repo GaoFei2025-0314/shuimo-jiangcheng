@@ -1,0 +1,154 @@
+"""Swept hip roofs. Project the tile rows up each slope, clipping them at the hips."""
+
+from math import cos, pi, sin, tan
+from mathutils import Vector
+from tower import raised_inscription
+
+
+def strip(part, rows, reverse=False):
+    """Skin an ordered grid. Adjacent strips share the same boundary samples."""
+    n = len(rows[0])
+    faces = []
+    for j in range(len(rows) - 1):
+        for i in range(j * n, (j + 1) * n - 1):
+            face = (i, i + 1, i + 1 + n, i + n)
+            faces.append(face[::-1] if reverse else face)
+    part.solid([p for row in rows for p in row], faces)
+
+
+def moulding(part, line, width, height):
+    """Continuous convex cap across a curved ridge, with a foot sunk into the tiles."""
+    across = line[-1] - line[0]
+    side = Vector((across.y, -across.x, 0)).normalized() * (width / 2)
+    section = ((-1, -0.35), (-1, 0.48), (0, 1), (1, 0.48), (1, -0.35))
+    rows = [[p + side * dx + Vector((0, 0, dz * height)) for dx, dz in section] for p in line]
+    n = len(section)
+    faces = [tuple(range(n)), tuple(reversed(range(n * (len(line) - 1), n * len(line))))]
+    for j in range(len(line) - 1):
+        for i in range(n):
+            a, b = j * n + i, j * n + (i + 1) % n
+            faces.append((a, a + n, b + n, b))
+    part.solid([p for row in rows for p in row], [face[::-1] for face in faces])
+
+
+def swept(
+    site,
+    label,
+    web,
+    x,
+    y,
+    eave,
+    span,
+    inner,
+    rise,
+    kick,
+    *,
+    tile="patina",
+    ridge="glaze",
+    fascia="plaster",
+    soffit="stone",
+    sides=4,
+    thickness=0.2,
+    pitch=0.245,
+):
+    """Outer and inner dimensions are across flats. The inner throat receives the next storey."""
+    skin = site.part(label + " · 筒瓦", tile)
+    edge = site.part(label + " · 连檐", fascia)
+    ceiling = site.part(label + " · 檐底", soffit)
+    ribs = site.part(label + " · 垂脊", ridge)
+    cols = (-1, -0.8, -0.5, 0, 0.5, 0.8, 1) if web else tuple(i / 14 for i in range(-14, 15))
+    steps = (0, 0.37, 0.70, 1) if web else tuple(i / 10 for i in range(11))
+    for i in range(sides):
+        angle = i * 2 * pi / sides
+        across = Vector((cos(angle), sin(angle), 0))
+        out = Vector((sin(angle), -cos(angle), 0))
+        a, b = span[i % 2] / 2, span[1 - i % 2] / 2
+        c, d = inner[i % 2] / 2, inner[1 - i % 2] / 2
+        if sides != 4:
+            a *= tan(pi / sides)
+            c *= tan(pi / sides)
+
+        def point(u, t, dz=0):
+            z = eave + rise * (0.34 * t + 0.66 * t * t) + kick * abs(u) ** 4 * (1 - t) ** 3
+            return Vector((x, y, z + dz)) + across * ((a + (c - a) * t) * u) + out * (b + (d - b) * t)
+
+        high = [[point(u, t) for u in cols] for t in steps]
+        low = [[q - Vector((0, 0, thickness)) for q in row] for row in high]
+        strip(skin, high)
+        strip(ceiling, low, True)
+        strip(edge, [low[0], high[0]])
+        strip(ceiling, [high[-1], low[-1]])
+        tip = [row[0] for row in high]
+        moulding(ribs, tip, 0.94 * thickness, 0.97 * thickness)
+        if kick > 0.36:
+            # A short returned tip, turned up beyond the tiles.
+            foot = tip[0] + Vector((0, 0, 0.07))
+            toe = foot + out * 0.10 - across * 0.10 + Vector((0, 0, thickness * 1.4))
+            ribs.beam(foot, toe, thickness * 0.76)
+        if web:
+            continue
+        n = max(2, round(a / pitch))
+        rolls = site.part(label + " · 瓦垄与滴水", tile)
+        rafters = site.part(label + " · 椽头", fascia)
+        for j in range(1 - n, n):
+            pos = a * j / n
+            end = min(1, (a - abs(pos)) / max(0.001, a - c))
+            line = [point(pos / (a + (c - a) * t), t, 0.009) for t in (k * end / 9 for k in range(10))]
+            line[0] += out * 0.055
+            moulding(rolls, line, pitch * 0.48, pitch * 0.23)
+            # Exposed rafter tails use the same compounding corner lift as the surface.
+            t = min(0.31, end * 0.95)
+            start = point(pos / a, 0, -thickness - 0.042) + out * 0.018
+            stop = point(pos / (a + (c - a) * t), t, -thickness - 0.042)
+            rafters.beam(start, stop, pitch * 0.53, pitch * 0.49)
+
+
+def tablet(
+    site,
+    web,
+    title,
+    center,
+    w,
+    h,
+    *,
+    side=0,
+    face="plaqueInk",
+    trim="bronze",
+    letters="plaqueGold",
+    vertical=False,
+):
+    """A projecting sign; coordinates are relative to the front before rotation about the site."""
+    x, y, z = center
+    angle = side * pi / 2
+
+    def box(part, dx, dy, dz, width, depth, height):
+        a, b = x + dx, y + dy
+        part.box(
+            (a * cos(angle) - b * sin(angle), a * sin(angle) + b * cos(angle), z + dz),
+            (width, depth, height),
+            angle,
+        )
+
+    frame = site.part(title + " · 匾框", trim)
+    box(frame, 0, 0.07, 0, w, 0.18, h)
+    rim = min(w, h) * 0.072
+    box(site.part(title + " · 匾心", face), 0, -0.023, 0, w - 2 * rim, 0.045, h - 2 * rim)
+    if not web:
+        for sign in (-1, 1):
+            box(frame, (w * 0.5 - rim * 1.28) * sign, -0.05, 0, rim * 0.25, 0.024, h - 2 * rim)
+            box(frame, 0, -0.05, (h * 0.5 - rim * 1.28) * sign, w - 2 * rim, 0.024, rim * 0.25)
+    pitch = ((h if vertical else w) - 4 * rim) / len(title)
+    em = min(pitch, (w if vertical else h) - 3 * rim)
+    raised_inscription(
+        site.part(title + " · 题字", letters),
+        title,
+        side,
+        y - 0.061,
+        z,
+        pitch,
+        em * 0.00096,
+        0.013,
+        center_x=x,
+        vertical=vertical,
+        face_only=web,
+    )

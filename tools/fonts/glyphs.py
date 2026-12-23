@@ -30,8 +30,10 @@ INSCRIPTIONS = {
     'bridge': ('長江大橋',),
     'bridgeDate': ('一九五七年十月',),
     'honglou': ('鄂軍都督府',),
+    'lake': ('行吟閣',),
+    'xingyinCouplet': ('集芙蓉以為裳又樹蕙之百畝', '帥雲霓而來御將往觀乎四荒',),
 }
-TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'honglou': 8.0}
+TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0}
 
 
 class Flatten(BasePen):

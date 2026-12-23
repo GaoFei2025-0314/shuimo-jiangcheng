@@ -5,17 +5,18 @@ import bridge
 import civic
 import gardens
 import honglou
+import lake
 import suspension
 import tower
 
-STUDIES = {"honglou": honglou}
+STUDIES = {"honglou": honglou, "lake": lake}
 
 for module in (bridge, civic, gardens, suspension, tower, *STUDIES.values()):
     importlib.reload(module)
 
 BUILDERS = {
     "tower": tower.build, "bridge": bridge.build, "qc": gardens.qc, "tv": civic.tv,
-    "customs": civic.customs, "wuda": civic.wuda, "lake": gardens.lake,
+    "customs": civic.customs, "wuda": civic.wuda,
     "chutian": gardens.chutian, "hongshan": gardens.hongshan, "watertower": civic.watertower,
     "museum": civic.museum, "yingwuzhou": suspension.build,
     "guiyuan": gardens.guiyuan, "qintai": gardens.qintai,

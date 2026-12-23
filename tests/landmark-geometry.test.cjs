@@ -71,3 +71,16 @@ test('Red Chamber keeps its two open courts, seven bays on each side and project
   assert.ok(roof(0, -13) > 7 && front(1.68, 3) > 20.6);
   near(extent().max.y, 21.6, 1.4);
 });
+
+test('Xingyin Pavilion has a through passage, three diminishing square roofs and a 6.8 m monument', async () => {
+  const { extent, roof, first } = await study('lake');
+  near(roof(0, 0) - .98, 22.5, .05);
+  near(roof(0, 13.95) - .98, 6.8, .05);
+  assert.equal(first([0, 3.4, 9], [0, 0, -1]), undefined, 'one can see through both doors');
+  for (const [low, high, width] of [[6.6, 9.9, 16.4], [12.3, 15.5, 14.3], [17.6, 22.6, 11.9]]) {
+    // Measure the pale fascia, excluding the ends of the green ridge ornaments.
+    const size = extent((p, k) => k === 'plaster' && p.y > low && p.y < high).getSize(new THREE.Vector3());
+    near(size.x, width, .02);
+    near(size.z, size.x, .04);
+  }
+});

@@ -38,7 +38,7 @@
     tv:      '塔身二百二十一点二米，海拔三百一十一点四米，一九八五年建成，中国第一座自行设计施工的电视塔，人称「亚洲桅杆」。',
     customs: '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门朝东，面对长江。',
     wuda:    '一九三一年落成，依狮子山南坡而建，三座罗马券拱门连起四栋斋舍，门上是歇山亭楼，绿琉璃瓦掩在樱花里。',
-    xingyin: '行吟阁立于听涛景区湖畔。三重攒尖顶下，屈原像面湖而立，荷风桥连接岸边游径。',
+    xingyin: '行吟阁立于听涛景区湖畔。三层方阁上覆翠瓦，阁前屈原像面湖而立，荷风桥连接岸边游径。',
     lake:    '中国最大的城中湖，水域约三十三平方公里，绿道一百零五公里。磨山三面环水，自南岸伸入湖中。',
     chutian: '立于磨山之巅，按楚国「章华台」形制而建，外五层内六层，高三十六米，台前三百四十五级石阶，顶置青铜凤标。',
     hongshan:   '宝通禅寺依洪山南坡层层而上，为武汉四大丛林之一。寺后洪山宝塔始建于元代，八面七级，砖石仿木。',
@@ -209,6 +209,7 @@
     const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds : viewBounds[key];
     let fill = .8;
     if (portraitLake) fill = .96;
+    if (key === 'xingyin') fill = layout.compact ? .98 : 1.28;
     if (key === 'honglou') fill = layout.compact ? .90 : .97;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
     if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
@@ -671,6 +672,7 @@
   const atlasTrigger = document.getElementById('atlas-open');
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const details = {
+    lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],
     honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],

@@ -48,6 +48,7 @@
     scene.add(new THREE.HemisphereLight(0xeaf3ff, 0xffe3c4, .84), keyLight, rim);
 
     const pigments = {
+      pineNeedles: 0x435e4c,
       firedBrick: 0xba6548,
       redPantile: 0xa85242,
       deepGlass: 0x273440,
@@ -191,7 +192,7 @@
     const directions = {
       honglou: [.38, .35, 1],
       tower: [-1.55, .45, .6], bridge: [2.8, 1, 1.35], yingwuzhou: [2.9, 1, 1.03],
-      guiyuan: [.54, .78, 1], lake: [.65, .50, 1], wuda: [.42, .47, 1], qintai: [.6, .74, 1]
+      guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.42, .47, 1], qintai: [.6, .74, 1]
     };
     let current, dirty = true, resumeAt = 0, previous = 0, frameId = 0;
     const up = new THREE.Vector3(0, 1, 0);

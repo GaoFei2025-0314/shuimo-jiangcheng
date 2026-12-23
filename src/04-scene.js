@@ -357,7 +357,6 @@
   const wuda    = place(builtLandmark('wuda'), AT.wuda, .74, Math.PI-.08, '武大 · 老斋舍', 'wuda');
   summitGround(wuda, 25, 7.8, 8.5, 16.5, -.42);
   const xingyin = place(builtLandmark('lake'), { x: AT.xingyin.x-7.7, z: AT.xingyin.z }, .34, -.35, '东湖 · 行吟阁', 'xingyin', .45);
-  xingyin.scale.y = .42; // 在狭小的湖岛上保留三层楼阁的宽高关系。
   const chutian = place(builtLandmark('chutian'), AT.chutian, .82, 0, '东湖 · 楚天台', 'chutian');
   // Blend a grass shoulder under each footing without burying the entrance steps.
   function summitGround(site, halfWidth, back, front, margin, baseLocal, wet = false) {

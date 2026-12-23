@@ -15,7 +15,7 @@
 | 汉口水塔 | watertower | 八角砖体、雉堞、偏置的高出屋面的楼梯塔。[武汉市水务局史料](https://swj.wuhan.gov.cn/tzdt/gzdt/202609/t20260902_2842003.html)、[湖北日报实景](https://m.cnhubei.com/content/2021-12/03/content_14295613.html) |
 | 湖北省博物馆 | museum | 北区一主两翼的馆舍，分别处理高台、台阶、深檐和相接的院落。[武汉文明网航拍](https://hbwh.wenming.cn/zt2025/wcnrxwhdcs/sxdd/202509/t20250924_9034770.html)、[湖北省住建厅建筑档案](https://zjt.hubei.gov.cn/bmdt/ztzl/hbcjda/gzdt_7471/201910/t20191028_80086.shtml) |
 | 红楼 | honglou | 湖北谘议局旧址主楼面阔 73 米，进深 42 米。每层中廊两侧各有七开间，三角山花下悬「鄂軍都督府」，后方两院敞开。图录可切换门廊和背面俯视。[荆楚网建筑尺度](https://www.cnhubei.com/xwzt/2012/hbwh/whhbzs/jcls/201209/t2220417.shtml)、[辛亥革命博物院](https://www.1911museum.cn/view_2910.html) |
-| 东湖行吟阁 | lake | 听涛湖畔的三重攒尖顶楼阁、屈原像、荷风桥与临水码头。地图保留东湖全景，并可定位到行吟阁。[东湖风景区管委会](https://www.whdonghu.gov.cn/xwzx_6309/dhyw/202006/t20200629_1386587.shtml)、[OSM 建筑轮廓](https://www.openstreetmap.org/way/126869184) |
+| 东湖行吟阁 | lake | 从岛上步道到四角攒尖的宝顶高 22.5 米，前后穿堂通透。屈原像高 3.6 米，连基座高 6.8 米。图录可近看竖匾、门联与雕像。地图保留东湖全景，并可定位到行吟阁。[东湖风景区管委会](https://www.whdonghu.gov.cn/xwzx_6309/dhyw/202006/t20200629_1386587.shtml)、[OSM 建筑轮廓](https://www.openstreetmap.org/way/126869184) |
 | 晴川阁 | qc | 江岸石台、双重灰瓦飞檐和铁门关拱券、关楼。[汉阳区政府实景](https://www.hanyang.gov.cn/xwdt_38/hyyw/202309/t20230914_2263603.shtml) |
 | 磨山楚天台 | chutian | 层台、橙色山花和屋顶铜凤，另建山下双凤标。[湖北日报实拍](https://news.hubeidaily.net/pc/707930.html)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202308/t20230814_2246453.shtml) |
 | 洪山宝塔与宝通禅寺 | hongshan | 七级八角塔身、逐层收分的砖檐与塔刹；寺院用黄墙朱柱。[武汉市文旅局实景](https://m.thepaper.cn/newsDetail_forward_25571447)、[历史照片](https://www.hpcbristol.sjtu.edu.cn/visual/GJ01-056) |
@@ -35,6 +35,7 @@ npm run build
 ```
 
 - **红楼**　[正面](https://commons.wikimedia.org/wiki/File:%E6%AD%A6%E6%98%8C%E8%B5%B7%E4%B9%89%E5%86%9B%E6%94%BF%E5%BA%9C%E6%97%A7%E5%9D%80%E6%AD%A3%E9%9D%A22019_%282%29.jpg)（ScareCriterion12，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[斜侧](https://commons.wikimedia.org/wiki/File:20240621_Site_of_the_Wuchang_Uprising_Military_Government_05.jpg)（Windmemories，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[另一翼](https://commons.wikimedia.org/wiki/File:20240621_Site_of_the_Wuchang_Uprising_Military_Government_10.jpg)（Windmemories，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[屋顶](https://www.iwenbo.fun/museum/3300.html)。门廊凸出量和顶亭高度由立面估计，方顶与背面翼楼取航拍的相对位置。
+- **行吟阁**　[湖北日报雪景](https://news.cnhubei.com/content/2026-01/21/content_19786282.html)、[沈哲916 航拍](https://shenzhe.tuchong.com/128157795/)、[携程门廊及屈原像组照](https://you.ctrip.com/sight/wuhan145/1489076.html)。[底边 12 米](https://www.pinshiwen.com/gsdq/yongshanshui/20201028300759.html)取底层墙体尺度。Tripo 原模上层不全，三重檐的宽度由雪景和俯拍估算。两侧门联只在精修版刻字。
 
 ## 桥梁细部
 

@@ -3,6 +3,7 @@
 
   // Blender meshes are embedded in the HTML so file:// and offline model loading share one path.
   const architectureTints = {
+    pineNeedles: ['#394e45', '#617b64'],
     firedBrick: ['#97593f', '#df9a73'],
     redPantile: ['#854f3c', '#cf8d69'],
     deepGlass: ['#18242b', '#445560'],
@@ -63,7 +64,7 @@
   }
   const landmarkReflect = {
     roofGold: .32, bronze: .36, glaze: .28,
-    firedBrick: .32, redPantile: .25, patina: .28, deepGlass: .08,
+    firedBrick: .32, redPantile: .25, patina: .28, deepGlass: .08, pineNeedles: .21,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
   const liftedTints = {
