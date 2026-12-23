@@ -211,6 +211,7 @@
     if (portraitLake) fill = .96;
     if (key === 'xingyin') fill = layout.compact ? .98 : 1.28;
     if (key === 'honglou') fill = layout.compact ? .90 : .97;
+    if (key === 'hongshan') fill = layout.compact ? .96 : 1.06;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
     if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
@@ -672,6 +673,7 @@
   const atlasTrigger = document.getElementById('atlas-open');
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const details = {
+    hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
     lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],
     honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],

@@ -143,3 +143,24 @@ test('rays hit offset architectural copies without changing the bounds used for 
   assert.equal(pick(14, 7), undefined);
   assert.ok(geometry.boundingBox.equals(bounds) && geometry.boundingSphere.equals(sphere));
 });
+
+test('Hongshan has seven stepped octagons, alternating recessed gates and a centred finial', async () => {
+  const { extent, first } = await study('hongshan');
+  const crown = extent(p => p.y > 46);
+  near(crown.max.y - 2.21, 44.1, .04);
+  near(crown.getCenter(new THREE.Vector3()).x, 0, .04);
+  let last = Infinity;
+  for (const [i, h] of [2.86, 9.61, 15.44, 21.03, 26.41, 31.52, 36.4].entries()) {
+    function depth(angle, offset) {
+      const d = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle));
+      const p = d.clone().multiplyScalar(9).add(new THREE.Vector3(offset * d.z, h + 1.08, -offset * d.x));
+      return first(p.toArray(), d.clone().negate().toArray()).dot(d);
+    }
+    const a = i % 2 * Math.PI / 4;
+    const apothem = depth(a, .89);
+    if (!i) near(apothem * 2, 11.26, .06);
+    assert.ok(apothem < last && apothem - depth(a, 0) > .3, 'recess at tier ' + (i + 1));
+    assert.ok(depth(a + Math.PI / 4, 0) > apothem - .22, 'alternating blind bay');
+    last = apothem;
+  }
+});

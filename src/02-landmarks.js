@@ -3,6 +3,9 @@
 
   // Blender meshes are embedded in the HTML so file:// and offline model loading share one path.
   const architectureTints = {
+    cobalt: ['#243549', '#536787'],
+    ochre: ['#a6793c', '#e6bb69'],
+    oldOchre: ['#724539', '#b5785d'],
     pineNeedles: ['#394e45', '#617b64'],
     firedBrick: ['#97593f', '#df9a73'],
     redPantile: ['#854f3c', '#cf8d69'],

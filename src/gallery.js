@@ -48,6 +48,9 @@
     scene.add(new THREE.HemisphereLight(0xeaf3ff, 0xffe3c4, .84), keyLight, rim);
 
     const pigments = {
+      cobalt: 0x27447a,
+      ochre: 0xdaa048,
+      oldOchre: 0x975747,
       pineNeedles: 0x435e4c,
       firedBrick: 0xba6548,
       redPantile: 0xa85242,
