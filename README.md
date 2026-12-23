@@ -14,7 +14,7 @@
 
 ## 建筑展厅
 
-从地图顶栏的「建筑展厅」（手机上在「⋯」中），或从建筑图录的「进入三维展厅」打开当前景点。展厅与地图共用一个离线文件，打开 `?gallery#tower` 可直达黄鹤楼。复制当前网址就能分享其他展品。展厅只初始化独立相机、灯光和当前展品，不构建全城。15 件展品沿用图录的模型分组，寺院包含原有院落，桥梁保留引桥。模型比例沿用地图资产的艺术处理。
+从地图顶栏的「建筑展厅」（手机上在「⋯」中），或从建筑图录的「进入三维展厅」打开当前景点。展厅与地图共用一个离线文件，打开 `?gallery#tower` 可直达黄鹤楼。复制当前网址就能分享其他展品。展厅只初始化独立相机、灯光和当前展品，不构建全城。15 件展品沿用图录的模型分组，寺院包含原有院落，桥梁保留引桥。武汉长江大桥的展厅和图录全景使用米制桥体。打开 `?gallery#bridge`，可在「全桥」「钢桁梁」「桥头堡」之间切换。地图上保留压缩的桥长和汉阳侧接街弯道。
 
 - 拖动旋转视角，滚轮或双指缩放，放大后可用右键或双指平移。松手 3 秒后恢复缓慢旋转，约 72 秒转一圈。点击「自动旋转」可暂停或继续。系统偏好减少动态效果时默认静止。
 - 可在「全部建筑」选择展品，也能用左右按钮按图录顺序切换。「返回地图」定位到当前景点，行吟阁的展厅网址为 `?gallery#lake`，地图网址为 `#view=xingyin`。
@@ -117,6 +117,10 @@ assets/              网站图标、街巷水墨材质、窗景、樟叶和江�
   fonts/             随源码分发的离线 WOFF2 字体子集
 tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证；glyphs.py 生成黄鹤楼匾额字形 tools/blender/glyphs.gen.py
 tools/blender/       地标、街屋与树木建模，全城工程组装和渲染
+  bridge.py          地图版武汉长江大桥和公用的桁架、桥头、灯具、栏花及题刻
+  bridge_profile.py  武汉长江大桥的米制尺寸、墩位和檐口截面
+  bridge_metric.py   展厅和独立模型共用的米制桥体
+  bridge_study.py    导出分层工程与 GLB，检查几何并渲染实拍对照机位
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           五类树木的 15 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
@@ -128,7 +132,7 @@ tests/               单文件构建、浏览器交互回归与取景截图
   affected.cjs       L2 分级：按改动文件挑选浏览器用例（affected.test.cjs 校验规则与用例清单）
   architecture-codec.test.cjs  Python 编码与网页解码的往返对照
   terrain-membership.test.cjs  原版陆地与湖泊判定的逐点对照
-  python/            建筑编码、osm.py 和 streetgeo.py 的单元测试（npm run test:python）
+  python/            建筑编码、桥梁尺寸、osm.py 和 streetgeo.py 的单元测试（npm run test:python）
   browser/gallery.spec.cjs  进入和返回地图、15 件展品轮换、缩放复位与空闲旋转回归
   browser/street-blocks.spec.cjs  核心区真实街块的浏览器回归
   browser/art-direction.spec.cjs  主镜头的画面经营回归：纸色占比、画心细节集中度、彩度上限与浅绛色谱（度量在 art-metrics.cjs）
@@ -151,13 +155,27 @@ runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__
 
 脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
 
-黄鹤楼每层四面的凸廊各有抬高的独立檐口和正脊，正脊两端立鱼尾脊饰；六十个翘角都换成琉璃鱼尾翅角并钉两枚金帽钉，檐口下挂滴水。第五层屋顶之上另有方形鼓座、小四角攒尖顶和多节葫芦宝顶，轮廓对照[维基共享资源实拍](https://commons.wikimedia.org/wiki/Category:Yellow_Crane_Tower_(1985))。四面凸廊、五层金瓦和六十翘角参考[武昌区主楼介绍](https://www.wuchang.gov.cn/sghjjrfwz/bjww/202307/t20230704_2226374.html)。武汉长江大桥按实拍改为灰色钢桁梁与灰色花岗岩：桁梁每个节间立竖杆，斜杆跨两个节间，在竖杆中点交叉成菱形格；八个圆端形桥墩加高，使桁梁离水面约一个桁高，引桥坡度随之加陡，落地点不变；主桥栏杆为葫芦立柱，两岸桥头立五头灯。武昌桥头堡朝岸一面嵌竖排石刻「長江大橋」，落款一九五七年十月，字形用霞鹜文楷 TC 重绘，并非原刻。桥头堡的通高拱窗、低重檐与红珠顶饰参考[武汉市修缮实景](https://www.wuhan.gov.cn/sy/whyw/202212/t20221212_2114209.shtml)。建筑沿用地图的夸张比例。
+黄鹤楼每层四面的凸廊各有抬高的独立檐口和正脊，正脊两端立鱼尾脊饰；六十个翘角都换成琉璃鱼尾翅角并钉两枚金帽钉，檐口下挂滴水。第五层屋顶之上另有方形鼓座、小四角攒尖顶和多节葫芦宝顶，轮廓对照[维基共享资源实拍](https://commons.wikimedia.org/wiki/Category:Yellow_Crane_Tower_(1985))。四面凸廊、五层金瓦和六十翘角参考[武昌区主楼介绍](https://www.wuchang.gov.cn/sghjjrfwz/bjww/202307/t20230704_2226374.html)。
 
 里分、洋行和公寓各有三种屋型，仓房、高层、退台塔楼和错高板楼各有两种。里分在封火墙连排、双山墙与高低侧屋之间变化。洋行保留有进深的拱券柱廊，用双角亭、阶梯女儿墙或单侧山墙区分。仓房有双坡双棚和宽山墙带侧棚两种。公寓用错位阳台、退台和坡顶楼梯间变化轮廓，高楼则用楼梯芯位置、退台节奏和错高屋肩分出差异。地块按坐标哈希选择变体，并尽量错开相邻的同类屋舍。与手工瓦面、门廊贴合的街巷屋舍沿用原屋型。
 
 鹦鹉洲长江大桥的三座橘红门式塔向上收分，横梁两端加腋，主缆穿过独立鞍座罩，双吊杆接入带斜面风嘴的边梁。洪山宝塔七级八角塔身逐级收分，每级三道深色叠涩腰檐托起石平座。宝通禅寺的山门、大雄宝殿与祖师殿沿坡分台，石阶相连。
 
 归元禅寺罗汉堂的四翼以坡屋顶相接，纵横正脊相贯，垂脊沿外角下落。四座露天天井的内檐下有木廊柱，外墙的门窗凹入墙面，墙基与墙帽分色。大雄宝殿前有月台和香炉，翠微古池后是两层藏经阁。
+
+### 单独重建武汉长江大桥
+
+在项目根目录用 Blender 5.2 后台进程运行。第一条命令同时更新网页地图、展厅和四张图录渲染，其余景点复用原数据。第二条命令输出独立精修工程，第三条命令更新离线页面。
+
+```sh
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/build.py -- --only bridge
+blender --background --factory-startup --python-exit-code 1 --python tools/blender/bridge_study.py
+npm run build
+```
+
+`output/architecture/bridge.blend` 用于城市地图。米制精修版为同目录的 `bridge-study.blend` 和 `bridge-refined.glb`。脚本检查网格封闭性、全长和 GLB 回读结果，然后按六个实拍角度及江面、题刻两个补充视角渲染。若只需其中几张，可在第二条命令末尾加 `-- 03 04 hero`。
+
+若同目录下有 `bridge-span-multiview.glb`、`bridge-truss-multiview.glb` 和 `bridge-tower-multiview.glb`，脚本会把它们放入默认隐藏的 Tripo 底稿集合。首次三组生成记录、原稿、参考照片、工程和审阅图留在本地。重建精修版用本仓库的尺寸和轮廓，不调用外部生成服务。详见[照片署名、尺寸来源和估算范围](docs/landmark-atlas.md#武汉长江大桥的比例和取景)。
 
 ### 编辑全城场景
 
