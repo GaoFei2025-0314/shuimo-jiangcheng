@@ -76,11 +76,15 @@
     glaze: ['#476257', '#94a792'],
     shadow: ['#4a463d', '#7b7461']
   };
+  function litLandmark(key) {
+    const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
+    material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
+    material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .10 };
+    return material;
+  }
   const landmarkFinishes = Object.fromEntries(
     Object.keys(landmarkReflect).map(key => {
-      const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
-      material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
-      material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .08 };
+      const material = litLandmark(key);
       if (shelteredInk[key]) {
         material.defines.ARCHITECTURE_SHADOW = 1;
         material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' ? .68 : .60) };
@@ -88,6 +92,8 @@
       return [key, material];
     })
   );
+  // Three south-facing gateways are viewed against the light from the cherry walk.
+  const dormWalls = Object.fromEntries(['cityBrick', 'granite', 'stone'].map(key => [key, litLandmark(key)]));
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
   function decodeWords(data, Type) {
@@ -98,6 +104,7 @@
       const { material: key, level, transforms } = part;
       const geometry = architectureGeometry(name, part);
       let material = architectureMaterials[key];
+      if (name === 'wuda' && dormWalls[key]) material = dormWalls[key];
       if (kind === 'apartment' && key === 'cityShade') material = apartmentWindow;
       if ((name === 'bridge' || name === 'yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
       if (bounceLandmarks.has(name) && landmarkFinishes[key]) material = landmarkFinishes[key];

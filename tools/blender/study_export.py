@@ -96,7 +96,7 @@ def export_materials(objects):
             for link in list(bsdf.inputs[socket].links):
                 tree.links.remove(link)
         bsdf.inputs["Base Color"].default_value = material.diffuse_color
-        if key == "firedBrick":
+        if key in ("firedBrick", "cityBrick"):
             tex = tree.nodes.new("ShaderNodeTexImage")
             tex.image = masonry(material)
             tree.links.new(tex.outputs["Color"], bsdf.inputs["Base Color"])
@@ -106,8 +106,8 @@ def export_materials(objects):
         if data in seen:
             continue
         seen.add(data)
-        if ob["ink_material"] == "firedBrick":
-            uv = data.uv_layers.new(name="Brick")
+        if ob["ink_material"] in ("firedBrick", "cityBrick"):
+            uv = data.uv_layers.active or data.uv_layers.new(name="Brick")
             for i, loop in enumerate(data.loops):
                 x, y, z = data.vertices[loop.vertex_index].co
                 uv.uv[i].vector = ((x + y) / (0.26 * 8), z / (0.086 * 16))

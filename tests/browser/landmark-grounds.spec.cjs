@@ -357,15 +357,25 @@ test('hillside landmarks sit on cut terraces instead of sinking into the slope',
       const site = scene.children.find(node => node.userData.focus === key);
       const inverse = site.matrixWorld.clone().invert(), local = new THREE.Vector3(), world = new THREE.Vector3();
       const cells = new Map();
+      // Test the geometry at every placement. A prototype can be outside the site or in another scale.
+      const localMatrix = new THREE.Matrix4(), copy = new THREE.Matrix4();
       site.traverse(mesh => {
         if (!mesh.isMesh) return;
-        const position = mesh.geometry.attributes.position, toLocal = inverse.clone().multiply(mesh.matrixWorld);
-        for (let i = 0; i < position.count; i++) {
-          // Foundation skirts below the floor are meant to sit in the ground.
-          if (local.fromBufferAttribute(position, i).applyMatrix4(toLocal).y < -.4) continue;
-          world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-          const cell = Math.floor(world.x) + ',' + Math.floor(world.z);
-          if (!(cells.get(cell) <= world.y)) cells.set(cell, world.y);
+        const position = mesh.geometry.attributes.position;
+        const count = mesh.isInstancedMesh ? mesh.count : 1;
+        for (let index = 0; index < count; index++) {
+          if (mesh.isInstancedMesh) {
+            mesh.getMatrixAt(index, copy);
+            copy.premultiply(mesh.matrixWorld);
+          } else copy.copy(mesh.matrixWorld);
+          localMatrix.multiplyMatrices(inverse, copy);
+          for (let i = 0; i < position.count; i++) {
+            // Foundation skirts below the floor are meant to sit in the ground.
+            if (local.fromBufferAttribute(position, i).applyMatrix4(localMatrix).y < -.4) continue;
+            world.fromBufferAttribute(position, i).applyMatrix4(copy);
+            const cell = Math.floor(world.x) + ',' + Math.floor(world.z);
+            if (!(cells.get(cell) <= world.y)) cells.set(cell, world.y);
+          }
         }
       });
       let buried = 0, deepest = 0;

@@ -17,7 +17,7 @@
     qc:      orbit(qc.position, qc.position.y + 7, 112, 65, 8),
     tv:      orbit(AT.tv, 82, 350, 104, 7),
     customs: orbit(AT.customs, 18, 115, 92, 11),
-    wuda:    orbit(wudaAt, terrainTop(wudaAt.x, wudaAt.z) + 6, 112, 152, 26),
+    wuda:    orbit(wudaAt, terrainTop(wudaAt.x, wudaAt.z) + 2.35, 112, 143, 28),
     xingyin:  orbit(xingyin.position, xingyin.position.y + 5, 68, 22, 17),
     lake:    orbit(lakeC, 3, 560, 14, 25),
     chutian: orbit(AT.chutian, terrainTop(AT.chutian.x, AT.chutian.z) + 14, 155, 22, 19),
@@ -213,6 +213,7 @@
     if (key === 'honglou') fill = layout.compact ? .90 : .97;
     if (key === 'hongshan') fill = layout.compact ? .96 : 1.06;
     if (key === 'qintai') fill = layout.compact ? .94 : 1.13;
+    if (key === 'wuda') fill = layout.compact ? .96 : 1.19;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
     if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
@@ -674,6 +675,7 @@
   const atlasTrigger = document.getElementById('atlas-open');
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const details = {
+    wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
     qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],
     hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
     lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],

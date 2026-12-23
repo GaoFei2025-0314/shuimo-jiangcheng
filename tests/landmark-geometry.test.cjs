@@ -180,3 +180,25 @@ test('Qintai has a straight lintel, a compact square terrace and a taller roof o
   assert.ok(roof(7.35, -10.55) > 8 && roof(10.22, -10.55) < 7.75, 'sloped hip below the gable');
   assert.ok(roof(0, -10.55) > 8, 'closed ridge');
 });
+
+test('Wuhan University has three walk-through portals, eight sunken courts and one common roof level', async () => {
+  const { roof, first, extent } = await study('wuda');
+  const size = extent(p => p.y >= 0).getSize(new THREE.Vector3());
+  near(size.x * 4, 198.4, 1);
+  assert.ok(size.x / size.y > 8 && size.x / size.y < 10, 'low linear dormitory silhouette');
+  for (const x of [-12.65, 0, 12.65]) {
+    for (const dx of [-.52, .52]) {
+      const within = first([x + dx, 1.73, 7.15], [0, 0, -1]);
+      assert.ok(within && within.z < 1, 'unblocked lower stair flight');
+    }
+    const stair = [7.04, 4.61, 2.29, -.02, -2.04, -4.11, -6.931].map(z =>
+      first([x, z > 2.5 ? 2.2 : 4.7, z], [0, -1, 0])?.y);
+    assert.ok(stair.every((y, i) => y >= 0 && (!i || y > stair[i - 1])), stair.join(' / '));
+    near(stair.at(-1), 3.76, .06);
+  }
+  for (const x of [-18.975, -6.325, 6.325, 18.975]) {
+    for (const z of [3.3, -.65, -5.02]) near(roof(x, z), 3.76, .05);
+    near(roof(x, 1.53), .94, .08);
+    near(roof(x, -2.78), 1.88, .08);
+  }
+});
