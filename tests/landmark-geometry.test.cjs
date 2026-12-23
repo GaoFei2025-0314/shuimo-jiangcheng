@@ -241,3 +241,24 @@ test('Guiyuan separates the release pool, sutra pavilion and four open Arhat cou
     assert.ok(first([x, 1, 31], [0,0,-1])?.z < 26);
   }
 });
+
+test('Tiemen keeps the three street passages, battered front, recessed wings and two roof tiers', async () => {
+  const { first, front, roof, extent } = await study('tiemen');
+  near(extent().max.y, 26, .04);
+  near(extent().getSize(new THREE.Vector3()).x, 43.62, .12);
+  for (const [x, height] of [[0, 10.46], [-15.56, 7.02], [15.56, 7.02]]) {
+    near(first([x, 1, 0], [0, 1, 0])?.y, height, .035);
+    for (const side of [-1,1]) {
+      for (const level of [1.7, height-.4]) {
+        assert.equal(first([x, level, 21*side], [0,0,-side]), undefined, x + ' is open');
+      }
+    }
+  }
+  for (const s of [-1,1]) {
+    assert.ok(front(s * 9, 2) - front(s * 9, 12.2) > .61, 'sloping central wall');
+    assert.ok(front(s * 9, 2) - front(s * 11.47, 2) > .91, 'projecting central block');
+    near(roof(18.64*s, 0), 15, .05);
+    assert.ok(roof(9.49*s, 0) < 22 && roof(9.49*s, 0) > 18, 'side roofs');
+  }
+  assert.ok(roof(0,0) >= 25.18);
+});

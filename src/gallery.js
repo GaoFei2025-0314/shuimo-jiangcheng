@@ -48,6 +48,7 @@
     scene.add(new THREE.HemisphereLight(0xeaf3ff, 0xffe3c4, .84), keyLight, rim);
 
     const pigments = {
+      brownAshlar: 0x927057,
       blueTile: 0x3c5062,
       paleGranite: 0xc2bdb0,
       cobalt: 0x27447a,
@@ -168,18 +169,22 @@
       renderer.clippingPlanes = [];
       subject.position.setScalar(0);
       subject.scale.setScalar(1);
-      for (const part of models[key]) {
-        if (part.level === 'far') continue;
-        const geo = architectureGeometry(key, part), mat = finish(part.material);
-        const sky = geo.getAttribute('skyVisibility').array, color = new Uint8Array(sky.length * 3);
-        for (let i = 0; i < sky.length; i++) {
-          const ao = Math.round(48 + 207 * (sky[i] / 255) ** 1.5);
-          color[i * 3] = color[i * 3 + 1] = color[i * 3 + 2] = ao;
+      for (const name of key === 'qc' ? ['qc', 'tiemen'] : [key]) addParts(name);
+      function addParts(name) {
+        for (const part of models[name]) {
+          if (part.level === 'far') continue;
+          const geo = architectureGeometry(name, part), mat = finish(part.material);
+          const sky = geo.getAttribute('skyVisibility').array, color = new Uint8Array(sky.length * 3);
+          for (let i = 0; i < sky.length; i++) {
+            const ao = Math.round(48 + 207 * (sky[i] / 255) ** 1.5);
+            color[i * 3] = color[i * 3 + 1] = color[i * 3 + 2] = ao;
+          }
+          geo.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
+          const mesh = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
+          mesh.castShadow = mesh.receiveShadow = true;
+          if (name === 'tiemen') placeTiemen(mesh);
+          subject.add(mesh);
         }
-        geo.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
-        const mesh = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
-        mesh.castShadow = mesh.receiveShadow = true;
-        subject.add(mesh);
       }
       const box = new THREE.Box3().setFromObject(subject);
       box.min.y = ground;
@@ -195,7 +200,7 @@
 
     // 固定转轴和取景尺度，转到斜角时也给檐角留出余量。
     const directions = {
-      honglou: [.38, .35, 1],
+      qc: [.185, .41, 1], honglou: [.38, .35, 1],
       tower: [-1.55, .45, .6], bridge: [2.8, 1, 1.35], yingwuzhou: [2.9, 1, 1.03],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
     };

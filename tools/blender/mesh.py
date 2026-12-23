@@ -12,6 +12,8 @@ from mathutils import Matrix, Vector
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
 PALETTE = {
+    "brownAshlar": "93725c",
+    "weatheredAshlar": "795f4c",
     "blueTile": "3c5062",
     "paleGranite": "c2bdb0",
     "cobalt": "27447a",
@@ -258,6 +260,8 @@ def material(key):
         shader.inputs["Roughness"].default_value = .78
         if key == "firedBrick":
             brick_courses(mat)
+        if key in ("brownAshlar", "weatheredAshlar"):
+            pigment_grain(mat, (.52, .63, 1.61), .84)
         if key == "redPantile":
             pigment_grain(mat, (3.5, 2.2, 1.0), .62)
         if key in ("deepGlass", "patina"):

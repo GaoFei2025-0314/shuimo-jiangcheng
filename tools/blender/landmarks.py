@@ -11,10 +11,11 @@ import lake
 import museum
 import qintai
 import suspension
+import tiemen
 import tower
 import wuda
 
-STUDIES = {"honglou": honglou, "lake": lake, "hongshan": hongshan, "qintai": qintai, "wuda": wuda, "museum": museum, "guiyuan": guiyuan}
+STUDIES = {"honglou": honglou, "lake": lake, "hongshan": hongshan, "qintai": qintai, "wuda": wuda, "museum": museum, "guiyuan": guiyuan, "tiemen": tiemen}
 
 for module in (bridge, civic, gardens, suspension, tower, *STUDIES.values()):
     importlib.reload(module)

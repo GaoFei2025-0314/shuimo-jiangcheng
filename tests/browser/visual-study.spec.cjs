@@ -209,6 +209,14 @@ test('each atlas plate opens for its own model, with two architectural detail vi
     const el = document.activeElement;
     return !!el.closest('#atlas') && el.checkVisibility();
   })).toBe(true);
+  const craft = dialog.locator('#atlas-craft');
+  for (const name of ['铁门关', '三券城门', '关楼重檐', '全貌']) {
+    await expect(craft).toHaveText('看' + name);
+    await craft.click();
+    await expect(image).toHaveAttribute('alt', '晴川阁 · ' + (name === '全貌' ? '建筑全貌' : name));
+    await expect(image).toHaveAttribute('src', /^blob:/);
+    await image.evaluate(image => image.decode());
+  }
   await select.selectOption('tower');
   for (const key of keys) {
     await select.selectOption(key);

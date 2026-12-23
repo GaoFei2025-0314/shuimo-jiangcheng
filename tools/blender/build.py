@@ -403,6 +403,10 @@ def bake_model(name, create, render=True):
                 bpy.data.objects.remove(obj, do_unlink=True)
             create()
             bpy.context.view_layer.update()
+        # The pass is an independent web mesh but shares the pavilion's full atlas plate.
+        if name == "qc":
+            landmarks.tiemen.at_quay()
+            bpy.context.view_layer.update()
         plates = {}
         if name in landmarks.BUILDERS or study:
             studio(scene, name)

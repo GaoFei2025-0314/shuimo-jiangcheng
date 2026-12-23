@@ -163,6 +163,7 @@
   // Keep the exaggerated architectural footprints on the surveyed land side of the bank.
   const qc      = place(builtLandmark('qc'), qcSite, 1, qcSite.yaw, '晴川阁', 'qc', qcSite.y+.3);
   qc.scale.set(qcSite.scaleX,qcSite.scaleY,qcSite.scaleZ);
+  qc.add(placeTiemen(builtLandmark('tiemen'), qc.scale));
   {
     qc.updateMatrixWorld(true);
     const toWorld = (x,y,z) => qc.localToWorld(V(x,y,z));

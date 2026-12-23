@@ -436,7 +436,7 @@
   function applySeasonState(nextKey, { immediate = false, announce = false } = {}) {
     if (!seasonCtrl.apply(nextKey, { immediate })) return false;
     syncSeasonUI(seasonCtrl.current, { announce });
-    if (atlas.open) showPlate(plateMode, detailIndex);
+    if (atlas.open) showPlate(plateMode, plateMode === 'craft' ? craftIndex : detailIndex);
     return true;
   }
   function selectSeason(nextKey, { announce = true } = {}) {
@@ -700,7 +700,16 @@
     { plate: 'park_pavilion', label: '瞰川亭', caption: '南侧瞰川亭坐南朝北，八根朱柱围合出开敞的亭心。' },
     { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' }
   ];
-  const craftPlates = key => key === 'tower' ? westCourt : bridgeCraft[key] ? [bridgeCraft[key]] : [];
+  const passPlates = [
+    { plate: 'tiemen', label: '铁门关', caption: '铁门关横跨洗马长街，通高二十六米。关楼立在三座拱门上，中央关体向前突出。' },
+    { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
+    { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
+  ];
+  function craftPlates(key) {
+    if (key === 'tower') return westCourt;
+    if (key === 'qc') return passPlates;
+    return bridgeCraft[key] ? [bridgeCraft[key]] : [];
+  }
   let plateMode = 'whole', detailIndex = 0, craftIndex = 0;
   // The studio renders arrive on a grey cyclorama. Print each one onto the map's paper the
   // first time it opens: the backdrop becomes paper, paint settles to a light wash, value

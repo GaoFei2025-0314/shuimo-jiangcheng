@@ -3,6 +3,7 @@
 
   // Blender meshes are embedded in the HTML so file:// and offline model loading share one path.
   const architectureTints = {
+    brownAshlar: ['#946f55', '#d3b496'],
     blueTile: ['#425062', '#84919e'],
     paleGranite: ['#8f8473', '#dfdccb'],
     cobalt: ['#243549', '#536787'],
@@ -68,7 +69,7 @@
     bridgeFinishes[key] = finish;
   }
   const landmarkReflect = {
-    roofGold: .32, bronze: .36, glaze: .28, blueTile: .26, paleGranite: .09,
+    roofGold: .32, bronze: .36, glaze: .28, brownAshlar: .18, blueTile: .26, paleGranite: .09,
     firedBrick: .32, redPantile: .25, patina: .28, deepGlass: .08, pineNeedles: .21,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
@@ -78,8 +79,8 @@
     glaze: ['#476257', '#94a792'],
     shadow: ['#4a463d', '#7b7461']
   };
-  function litLandmark(key) {
-    const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
+  function litLandmark(key, tone = .04, tint = liftedTints[key] || architectureTints[key]) {
+    const material = inkMat(tone, true, tint);
     material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
     material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .10 };
     return material;
@@ -94,6 +95,14 @@
       return [key, material];
     })
   );
+  // In the river-facing view the pass is backlit by the sky over the quay.
+  const passFinishes = {
+    brownAshlar: litLandmark('brownAshlar', .30),
+    stone: litLandmark('stone', .39, ['#bbaf99', '#f1eed6']),
+    ink: litLandmark('ink', .21, ['#343944', '#6b777a']),
+    cobalt: litLandmark('cobalt', .22, ['#314a60', '#728aa6']),
+    vermilion: litLandmark('vermilion', .24, ['#7b4636', '#cc8451'])
+  };
   // Three south-facing gateways are viewed against the light from the cherry walk.
   const dormWalls = Object.fromEntries(['cityBrick', 'granite', 'stone'].map(key => [key, litLandmark(key)]));
   const apartmentWindow=architectureMaterials.cityShade.clone();
@@ -110,6 +119,7 @@
       if (kind === 'apartment' && key === 'cityShade') material = apartmentWindow;
       if ((name === 'bridge' || name === 'yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
       if (bounceLandmarks.has(name) && landmarkFinishes[key]) material = landmarkFinishes[key];
+      if (name === 'tiemen' && passFinishes[key]) material = passFinishes[key];
       return { geometry, material, key, level, transforms };
     });
   }

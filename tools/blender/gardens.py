@@ -211,11 +211,14 @@ def voussoirs(part, x, y, z, radius, depth=.16, width=.24):
 
 
 def qc():
-    """Qingchuan Pavilion and the Tiemen Pass gatehouse."""
+    """Qingchuan Pavilion alone. The three-arch pass has its own mesh key."""
     site = Assembly("晴川阁 · 铁门关")
     base = site.part("禹功矶石台 · retaining courses", "stone")
-    slab(base, 0, .35, 28, 17.2, -5.4, .45)
-    slab(base, 0, .35, 28.4, 17.6, .45, .76)
+    # Ease the corner back beside the first pier. Keep the side passage clear.
+    for edge, bottom, top in ((0, -5.4, .45), (.2, .45, .76)):
+        base.prism([(-14-edge, -8.25-edge), (12.92+edge, -8.25-edge),
+                    (12.92+edge, -4.05), (14+edge, -2.62),
+                    (14+edge, 8.95+edge), (-14-edge, 8.95+edge)], bottom, top)
     slab(base, 0, .25, 23.4, 13.4, .76, 1.75)
     slab(base, 0, .25, 23.72, 13.72, 1.75, 2.02)
     flight(site.part("晴川阁 · entry steps", "stone"), 0, -10.35, 6, 3.76, .06, 2.02, 8)
@@ -244,21 +247,6 @@ def qc():
         rails(site.part("绿瓦游廊 · handrails", "timber"),
               [(side * 8, -.8, 2.02), (side * 12.2, -.8, 1.5)], height=.79, pitch=1.62)
 
-    gate_x, gate_y = 20, -8.9
-    walls = site.part("铁门关 · brick rampart and barrel passage", "cityBrick")
-    arcade_body(walls, gate_x, 13.4, gate_y - 2.67, gate_y + 3.2, -.32, 2.28, 4.42, 6.03)
-    stone = site.part("铁门关 · arch ring and capstone", "stone")
-    voussoirs(stone, gate_x, gate_y - 2.67, 2.28, 2.21, .18, .36)
-    slab(stone, gate_x, gate_y + .2, 13.95, 6.41, 6.03, 6.43)
-    parapet = site.part("铁门关 · crenellated parapet", "cityBrick")
-    for side in (-1, 1):
-        pos_y = gate_y + 2.89 * side
-        slab(parapet, gate_x, pos_y, 13.18, .37, 6.43, 6.94)
-        for i in range(10):
-            parapet.box((gate_x - 5.98 + i * 1.33, pos_y, 7.09), (.65, .4, .31))
-    hall(site, "铁门关城楼", gate_x, gate_y + .68, 7.65, 3.51, 6.43, 2.26, 3, "ink",
-         wall="cityBrick", rise=1.75, kick=.64)
-    plaque(site, "铁门关", gate_x, gate_y - 2.76, 5.43, 2.66, .59)
     return site.finish()
 
 

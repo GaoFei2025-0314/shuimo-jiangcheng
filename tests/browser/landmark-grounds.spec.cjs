@@ -260,6 +260,24 @@ test('landmark paths reach their gates, streets and banks on the rendered terrai
     if(distance(qc[0].a,toe)>.015 || distance(qc.at(-1).b,spit[0].a)>.015)
       failures.push('Qingchuan gate path misses the stairs or confluence trail');
 
+    const pavilion=byKey('qc'), pass=pavilion.children.find(node=>node.userData.modelKey==='tiemen');
+    const scale=pass.getWorldScale(new THREE.Vector3());
+    if(Math.max(scale.x,scale.y,scale.z)-Math.min(scale.x,scale.y,scale.z)>.0001)
+      failures.push('The quay distorts the arches');
+    for(const x of [-21,-12,-9,9,12,21]) for(const z of [-6,0,6]) {
+      const pier=pass.localToWorld(new THREE.Vector3(x,0,z));
+      const base=hit('晴川阁 · 禹功矶石台驳岸',pier);
+      if(base===undefined || Math.abs(base-pier.y)>.01) failures.push({x,z,base,pier:pier.y});
+    }
+    const passage = new THREE.Raycaster();
+    const through = new THREE.Vector3(0,0,-1).transformDirection(pass.matrixWorld);
+    for(const x of [-15.56,0,15.56]) for(const offset of [-1.97,0,1.97]) {
+      const origin=pass.localToWorld(new THREE.Vector3(x+offset,1.8,9));
+      passage.set(origin,through);
+      passage.far=scale.z*18;
+      if(passage.intersectObject(pavilion,true).length) failures.push({x,offset,blocked:true});
+    }
+
     const alley=path('蛇山 · 台地折巷与坡阶');
     const summit=landmarkGrounds.tower.steps.find(s=>s.side===1).walk.at(-1);
     const foot=alley.at(-1).b;
