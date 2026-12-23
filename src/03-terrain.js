@@ -1004,7 +1004,8 @@
     // its stone terrace and both stair flights (tools/blender/tower.py: plinth 12.2, flights to
     // 15.4) and cut the eastern ridge back to that floor, so the plinth shows on every side.
     { at: AT.tower, yaw: .18, scale: .88, x: [-12.4, 12.4], z: [-15.6, 15.6] },
-    { at: AT.honglou, yaw: 0, scale: .8, x: [-22.85, 22.85], z: [-9.48, 11.77] },
+    // The side courts extend to the back wall and the twin carriage ramps reach the forecourt.
+    { at: AT.honglou, yaw: 0, scale: .44, x: [-38.9, 38.9], z: [-22.28, 30.94], level: LAND_Y + .32, apron: 2.2, bank: 11, fill: 5 },
     // Round the drop below the dormitory apron without raising the north edge of this DEM tile.
     { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27], fill: 4 },
     // Baotong's halls step down from the pagoda court to the plain. The court keeps the height

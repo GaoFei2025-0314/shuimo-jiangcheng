@@ -24,7 +24,7 @@
     hongshan:   orbit(AT.hongshan, terrainTop(AT.hongshan.x, AT.hongshan.z) + 11, 125, 18, 18),
     watertower: orbit(AT.watertower, 12, 95, 38, 15),
     museum:     orbit(AT.museum, 6, 150, 146, 20),
-    honglou:    orbit(AT.honglou, terrainTop(AT.honglou.x, AT.honglou.z) + 7, 120, 34, 19),
+    honglou:    orbit(AT.honglou, terrainTop(AT.honglou.x, AT.honglou.z) + 6, 120, 19, 14),
     yingwuzhou: orbit(AT.yingwuzhou, 16, 320, -22, 6),
     guiyuan:    orbit(AT.guiyuan, 5, 135, 18, 22),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
@@ -209,7 +209,7 @@
     const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds : viewBounds[key];
     let fill = .8;
     if (portraitLake) fill = .96;
-    if (key === 'honglou' && !layout.compact) fill = .68;
+    if (key === 'honglou') fill = layout.compact ? .90 : .97;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
     if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
@@ -221,10 +221,6 @@
       // 江面和大桥压在导览之上，天空留给远山和太阳。
       view.target.y += -12.0;
       view.pos.y += -12.0;
-    }
-    if (key === 'honglou' && !layout.compact) {
-      view.pos.y += 1.8;
-      view.target.y += 1.8;
     }
     if (landscapeBridge) {
       // Frame the truss against the river, with Yellow Crane Tower at the left bank.
@@ -675,6 +671,7 @@
   const atlasTrigger = document.getElementById('atlas-open');
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const details = {
+    honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
     bridge: [['bridge-detail','看桥头与桁架']]

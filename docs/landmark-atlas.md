@@ -14,13 +14,29 @@
 | 武汉大学老斋舍 | wuda | 坡地上的四栋宿舍、三处拱门阶道和可通行的屋顶平台。[武汉大学建筑史料](https://news.whu.edu.cn/info/1002/46686.htm)、[长江日报实景](https://news.cjn.cn/whpd/ttxw_19945/202408/t4968226.htm) |
 | 汉口水塔 | watertower | 八角砖体、雉堞、偏置的高出屋面的楼梯塔。[武汉市水务局史料](https://swj.wuhan.gov.cn/tzdt/gzdt/202609/t20260902_2842003.html)、[湖北日报实景](https://m.cnhubei.com/content/2021-12/03/content_14295613.html) |
 | 湖北省博物馆 | museum | 北区一主两翼的馆舍，分别处理高台、台阶、深檐和相接的院落。[武汉文明网航拍](https://hbwh.wenming.cn/zt2025/wcnrxwhdcs/sxdd/202509/t20250924_9034770.html)、[湖北省住建厅建筑档案](https://zjt.hubei.gov.cn/bmdt/ztzl/hbcjda/gzdt_7471/201910/t20191028_80086.shtml) |
-| 红楼 | honglou | 湖北谘议局旧址的红砖双层拱廊、三角山花和后方方形顶亭。[辛亥革命博物院](https://www.1911museum.cn/view_2910.html) |
+| 红楼 | honglou | 湖北谘议局旧址主楼面阔 73 米，进深 42 米。每层中廊两侧各有七开间，三角山花下悬「鄂軍都督府」，后方两院敞开。图录可切换门廊和背面俯视。[荆楚网建筑尺度](https://www.cnhubei.com/xwzt/2012/hbwh/whhbzs/jcls/201209/t2220417.shtml)、[辛亥革命博物院](https://www.1911museum.cn/view_2910.html) |
 | 东湖行吟阁 | lake | 听涛湖畔的三重攒尖顶楼阁、屈原像、荷风桥与临水码头。地图保留东湖全景，并可定位到行吟阁。[东湖风景区管委会](https://www.whdonghu.gov.cn/xwzx_6309/dhyw/202006/t20200629_1386587.shtml)、[OSM 建筑轮廓](https://www.openstreetmap.org/way/126869184) |
 | 晴川阁 | qc | 江岸石台、双重灰瓦飞檐和铁门关拱券、关楼。[汉阳区政府实景](https://www.hanyang.gov.cn/xwdt_38/hyyw/202309/t20230914_2263603.shtml) |
 | 磨山楚天台 | chutian | 层台、橙色山花和屋顶铜凤，另建山下双凤标。[湖北日报实拍](https://news.hubeidaily.net/pc/707930.html)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202308/t20230814_2246453.shtml) |
 | 洪山宝塔与宝通禅寺 | hongshan | 七级八角塔身、逐层收分的砖檐与塔刹；寺院用黄墙朱柱。[武汉市文旅局实景](https://m.thepaper.cn/newsDetail_forward_25571447)、[历史照片](https://www.hpcbristol.sjtu.edu.cn/visual/GJ01-056) |
 | 归元禅寺 | guiyuan | 翠微古池、藏经阁、大雄宝殿、钟鼓楼、田字平面的罗汉堂。[湖北省佛教协会](https://www.hbsfjxh.cn/article.html?id=6964742653959213056)、[武汉政协文史资料](https://www.whzx.gov.cn/zxzl/wsl/whwszl/202508/P020250801384624511936.pdf) |
 | 古琴台 | qintai | 汉白玉方台、带抱厦的歇山主殿、单孔院门与碑廊。碑刻按石面轮廓表现。[汉阳区政府建筑介绍](https://www.hanyang.gov.cn/mlhy/fjms/202509/t20250923_2651436.shtml)、[汉阳区政府实景](https://www.hanyang.gov.cn/xwdt_38/hyyw/202304/t20230423_2190289.shtml) |
+
+## 多视角校形
+
+对下列建筑，用不同方位的实拍生成 Tripo 体块，在 Blender 中按同一方向、基面和尺度叠合。对照照片重做可编辑的构件，优先保留开间、通透空间和檐线。公开尺寸用于定标，未标尺寸由照片估计。三维展厅和地图使用简化网格，建筑图录展示细部。题字采用[霞鹜文楷](wenkai-license.txt)重绘。
+
+`output/architecture/` 在本机保留参考照片裁片、`*-multiview.glb` 原模、`*-study.blend` 分层工程和 `*-refined.glb` 精修模型。原模在隐藏的参考集合里。发布文件仅使用自建几何和渲染。重建以红楼为例，在项目根目录执行以下命令。没有本地原模时仍能重建建筑。
+
+```sh
+blender -b --factory-startup --python-exit-code 1 --python tools/blender/build.py -- --only honglou
+blender -b --factory-startup --python-exit-code 1 --python tools/blender/study_export.py -- honglou
+npm run build
+```
+
+- **红楼**　[正面](https://commons.wikimedia.org/wiki/File:%E6%AD%A6%E6%98%8C%E8%B5%B7%E4%B9%89%E5%86%9B%E6%94%BF%E5%BA%9C%E6%97%A7%E5%9D%80%E6%AD%A3%E9%9D%A22019_%282%29.jpg)（ScareCriterion12，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[斜侧](https://commons.wikimedia.org/wiki/File:20240621_Site_of_the_Wuchang_Uprising_Military_Government_05.jpg)（Windmemories，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[另一翼](https://commons.wikimedia.org/wiki/File:20240621_Site_of_the_Wuchang_Uprising_Military_Government_10.jpg)（Windmemories，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[屋顶](https://www.iwenbo.fun/museum/3300.html)。门廊凸出量和顶亭高度由立面估计，方顶与背面翼楼取航拍的相对位置。
+
+## 桥梁细部
 
 选中任一座桥，在「建筑图录」点「看桥名」可看 Blender 细部渲染。「在地图中看桥名」会将镜头带到实际三维模型的题字前；再次点底栏的桥名可回到全桥视角。「看铸铁栏花」和「看主缆与吊杆」分别对准桥面栏板和索梁接头，点「在地图中看构件」可在实景模型上转动视角。两桥题字取霞鹜文楷简体字形转成立体网格。[字体与许可](wenkai-license.txt)
 

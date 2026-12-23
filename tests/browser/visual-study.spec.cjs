@@ -216,7 +216,7 @@ test('each atlas plate opens for its own model, with two architectural detail vi
     await expect(image).toHaveAttribute('src', /^blob:/);
     await image.evaluate(image => image.decode());
     expect(await image.evaluate(image => image.naturalWidth)).toBeGreaterThanOrEqual(1000);
-    if (key === 'tower' || key === 'bridge') {
+    if (['tower', 'bridge', 'honglou'].includes(key)) {
       const before = await image.getAttribute('alt');
       await dialog.locator('#atlas-detail').click();
       await expect(image).toHaveAttribute('src', /^blob:/);

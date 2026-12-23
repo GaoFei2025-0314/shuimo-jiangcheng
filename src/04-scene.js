@@ -417,8 +417,8 @@
   summitGround(hongshan, 13.2, 14, 25.4, 11.3, -.43);
   const watertower = place(builtLandmark('watertower'), AT.watertower, .82, 0, '汉口水塔', 'watertower');
   const museum     = place(builtLandmark('museum'), AT.museum, .78, Math.PI-.32, '湖北省博物馆', 'museum', terrainTop(AT.museum.x,AT.museum.z)+.14);
-  const honglou    = place(builtLandmark('honglou'), AT.honglou, .8, 0, '红楼', 'honglou');
-  summitGround(honglou, 23, 9.8, 12, 10.6, -.53);
+  const honglou    = place(builtLandmark('honglou'), AT.honglou, .44, 0, '红楼', 'honglou', terrainTop(AT.honglou.x, AT.honglou.z)+.36);
+  summitGround(honglou, 39.5, 22.8, 31.4, 19.1, -.94);
   // Raise the walled courts clear of the ground. Coplanar paving flickers against it from a distance.
   const guiyuan    = place(builtLandmark('guiyuan'), AT.guiyuan, .7, 0, '归元禅寺', 'guiyuan', terrainTop(AT.guiyuan.x,AT.guiyuan.z)+.36);
   const qintai     = place(builtLandmark('qintai'), AT.qintai, .53, .13, '古琴台', 'qintai', terrainTop(AT.qintai.x, AT.qintai.z)+.38);

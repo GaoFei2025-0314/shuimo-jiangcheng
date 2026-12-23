@@ -297,7 +297,8 @@ def studio(scene, name):
     directions = {"tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
                   "yingwuzhou": (2.9, -1.03, .89), "guiyuan": (.54, -1, .78),
                   "lake": (.65, -1, .50), "wuda": (.42, -1, .47)}
-    direction = Vector(directions.get(name, (.54, -1.28, .53))).normalized()
+    study = landmarks.STUDIES.get(name)
+    direction = Vector(study.DIRECTION if study else directions.get(name, (.54, -1.28, .53))).normalized()
     rotation = (-direction).to_track_quat("-Z", "Y")
     side, up = rotation @ Vector((1,0,0)), rotation @ Vector((0,1,0))
     points = [obj.matrix_world @ vert.co for obj in scene.objects if obj.type == "MESH"
@@ -321,6 +322,12 @@ def studio(scene, name):
     sun = bpy.data.objects.new(light.name, light)
     scene.collection.objects.link(sun)
     sun.rotation_euler = Vector((.72, .56, -1)).to_track_quat("-Z", "Y").to_euler()
+    if study:
+        bg.inputs["Color"].default_value = (.75, .82, .95, 1)
+        bg.inputs["Strength"].default_value = .7
+        light.color = (1, .902, .769)
+        light.energy = 4.1
+        sun.rotation_euler = Vector((.75, .89, -1)).to_track_quat("-Z", "Y").to_euler()
     floor = mesh.Part("Ground for studio photography", "stone")
     floor.box((0, 0, -.56), (3600, 3600, 1))
     obj = floor.finish()
@@ -366,14 +373,27 @@ def bake_model(name, create, render=True):
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        create()
+        study = landmarks.STUDIES.get(name)
+        if study:
+            create(web=True)
+        else:
+            create()
         bpy.context.view_layer.update()
         web = encode_scene(scene)
+        if study:
+            # Render the same footprint and silhouette with joinery and surface relief.
+            for obj in list(scene.objects):
+                bpy.data.objects.remove(obj, do_unlink=True)
+            create()
+            bpy.context.view_layer.update()
         plates = {}
         if name in landmarks.BUILDERS:
             studio(scene, name)
             details = []
-            if name == "tower":
+            if study:
+                for suffix, label, center, angle, width in study.DETAILS:
+                    details.append((name + "-" + suffix, viewpoint(scene, label, center, angle, width)))
+            elif name == "tower":
                 # Fifth-floor boards on all four faces; the west board keeps its original key.
                 for key, label, (x, y) in (("tower-plaque", "西", (-1, 0)),
                                            ("tower-plaque-east", "东", (1, 0)),

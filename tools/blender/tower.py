@@ -295,22 +295,25 @@ TOP_TEXT = dict(zip((3, 1, 0, 2), _GENERATED['INSCRIPTIONS']['top']))
 GROUND_TEXT = dict(zip((3, 1, 0, 2), _GENERATED['INSCRIPTIONS']['ground']))
 
 
-def raised_inscription(gold, text, side, face_y, z, pitch, scale, depth):
+def raised_inscription(gold, text, side, face_y, z, pitch, scale, depth, *,
+                       vertical=False, face_only=False, center_x=0):
     """Raised glyphs on the board face; local +x is the viewer's right on every side."""
     relief = bpy.data.curves.new("Inscription outlines", 'CURVE')
     relief.dimensions = '2D'
     relief.fill_mode = 'BOTH'
     relief.extrude = depth
     n = len(text)
-    # Traditional order: the first character stands at the viewer's right.
-    for i, char in enumerate(reversed(text)):
+    # Read right to left on horizontal plaques and top to bottom on vertical ones.
+    for i, char in enumerate(text if vertical else reversed(text)):
+        advance = (i - (n-1)/2)*pitch
+        dx, dy = (0, -advance) if vertical else (advance, 0)
         for contour in GLYPHS[char]:
             points = [tuple(map(int, point.split(','))) for point in contour.split()]
             loop = relief.splines.new('POLY')
             loop.points.add(len(points) - 1)
             for point, (x, y) in zip(loop.points, points):
-                point.co = ((i - (n-1)/2)*pitch + (x-500)*scale,
-                            (y-398)*scale*1.13, 0, 1)
+                point.co = (center_x + dx + (x-500)*scale,
+                            dy + (y-398)*scale*1.13, 0, 1)
             loop.use_cyclic_u = True
     cutter = bpy.data.objects.new("Inscription outlines", relief)
     bpy.context.collection.objects.link(cutter)
@@ -325,7 +328,7 @@ def raised_inscription(gold, text, side, face_y, z, pitch, scale, depth):
         welded.to_mesh(lettering)
         vertices = [(*turn(v.co.x, face_y-v.co.z, side), z+v.co.y)
                     for v in lettering.vertices]
-        gold.solid(vertices, [p.vertices for p in lettering.polygons])
+        gold.solid(vertices, [p.vertices for p in lettering.polygons if not face_only or p.normal.z > .99])
     finally:
         welded.free()
         evaluated.to_mesh_clear()

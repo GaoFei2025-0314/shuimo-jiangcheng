@@ -12,6 +12,10 @@ from mathutils import Matrix, Vector
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
 PALETTE = {
+    "firedBrick": "ba6548",
+    "redPantile": "a85242",
+    "deepGlass": "273440",
+    "patina": "427877",
     "stone": "c2b6a0", "plaster": "edddbd", "enamelWhite": "f1e9da", "timber": "8a4c38", "roofGold": "b78846",
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
@@ -199,6 +203,39 @@ def neighborhood_uv(mesh, key):
                 pane.uv[loop].vector = ((cell%2)*.5+.005+.49*u, (cell//2)*.5+.005+.49*v)
 
 
+def brick_courses(mat):
+    """World-space masonry stays aligned across projecting piers and recessed bays."""
+    tree = mat.node_tree
+    shader = tree.nodes.get("Principled BSDF")
+    point = tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    xyz = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(point, xyz.inputs[0])
+    along = tree.nodes.new("ShaderNodeMath")
+    along.operation = "ADD"
+    for i in (0, 1):
+        tree.links.new(xyz.outputs[i], along.inputs[i])
+    elevation = tree.nodes.new("ShaderNodeCombineXYZ")
+    tree.links.new(along.outputs[0], elevation.inputs["X"])
+    tree.links.new(xyz.outputs["Z"], elevation.inputs["Y"])
+    courses = tree.nodes.new("ShaderNodeTexBrick")
+    courses.label = "顺砖 · 错缝"
+    tree.links.new(elevation.outputs[0], courses.inputs["Vector"])
+    rgb = mat.diffuse_color[:3]
+    for name, gain in (("Color1", .86), ("Color2", 1.12), ("Mortar", 1.34)):
+        courses.inputs[name].default_value = (*[c * gain for c in rgb], 1)
+    for name, value in (("Scale", 1), ("Brick Width", .26), ("Row Height", .086),
+                        ("Mortar Size", .0035), ("Mortar Smooth", .57)):
+        courses.inputs[name].default_value = value
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = .003
+    bump.inputs["Strength"].default_value = .38
+    bump.invert = True
+    tree.links.new(courses.outputs["Fac"], bump.inputs["Height"])
+    tree.links.new(bump.outputs[0], shader.inputs["Normal"])
+    tree.links.new(courses.outputs["Color"], shader.inputs["Base Color"])
+    pigment_grain(mat, (1.1, 1.1, 1.5), .48)
+
+
 def material(key):
     name = "Wuhan / " + key
     mat = bpy.data.materials.get(name)
@@ -213,6 +250,13 @@ def material(key):
         shader = mat.node_tree.nodes.get("Principled BSDF")
         shader.inputs["Base Color"].default_value = mat.diffuse_color
         shader.inputs["Roughness"].default_value = .78
+        if key == "firedBrick":
+            brick_courses(mat)
+        if key == "redPantile":
+            pigment_grain(mat, (3.5, 2.2, 1.0), .62)
+        if key in ("deepGlass", "patina"):
+            shader.inputs["Roughness"].default_value = .25 if key == "deepGlass" else .46
+            shader.inputs["Metallic"].default_value = .12 if key == "deepGlass" else .36
         if key in ("cityWall", "cityRoof", "cityBrick", "cityShade"):
             pigment_grain(mat, (.75,1.25,3.5), .52)
             neighborhood_surface(mat, key)

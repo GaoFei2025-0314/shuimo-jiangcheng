@@ -48,6 +48,10 @@
     scene.add(new THREE.HemisphereLight(0xeaf3ff, 0xffe3c4, .84), keyLight, rim);
 
     const pigments = {
+      firedBrick: 0xba6548,
+      redPantile: 0xa85242,
+      deepGlass: 0x273440,
+      patina: 0x427877,
       stone: 0xc2b6a0, plaster: 0xedddbd, enamelWhite: 0xf1e9da, timber: 0x8a4c38, roofGold: 0xb78846,
       glaze: 0x57736c, ink: 0x363c37, bronze: 0xc19a56, shadow: 0x4b4840, vermilion: 0xa4513e,
       steel: 0x526e6c, deck: 0x88877e, bridgeSteel: 0x7a8180, granite: 0xa8a69e, plaqueInk: 0x141b22,
@@ -57,11 +61,11 @@
     const materials = {};
     function finish(key) {
       if (!materials[key]) {
-        const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold'].includes(key);
+        const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold', 'patina'].includes(key);
         materials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pigments[key]).convertSRGBToLinear(), vertexColors: true,
           side: THREE.DoubleSide, metalness: metal ? .22 : .01,
-          roughness: metal ? .53 : ['glaze', 'roofGold'].includes(key) ? .46 : .84
+          roughness: key === 'deepGlass' ? .27 : metal ? .53 : ['glaze', 'roofGold'].includes(key) ? .46 : .84
         });
       }
       return materials[key];
@@ -185,6 +189,7 @@
 
     // 固定转轴和取景尺度，转到斜角时也给檐角留出余量。
     const directions = {
+      honglou: [.38, .35, 1],
       tower: [-1.55, .45, .6], bridge: [2.8, 1, 1.35], yingwuzhou: [2.9, 1, 1.03],
       guiyuan: [.54, .78, 1], lake: [.65, .50, 1], wuda: [.42, .47, 1], qintai: [.6, .74, 1]
     };
