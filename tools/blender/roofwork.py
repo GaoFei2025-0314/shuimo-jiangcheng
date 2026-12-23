@@ -178,3 +178,124 @@ def dougong(part, x, y, z, height, web):
         block(0, 0.59 * sign, 0.81, 0.915, 0.207, 0.155)
         for other in (-1, 1):
             block(0.375 * other, 0.589 * sign, 0.941, 0.197, 0.305, 0.148)
+
+
+def gable_roof(
+    site,
+    label,
+    web,
+    x,
+    y,
+    base,
+    width,
+    depth,
+    rise,
+    *,
+    tile="patina",
+    ridge="bronze",
+    gable="enamelWhite",
+    thickness=0.16,
+    pitch=0.248,
+    turn=0.16,
+):
+    """A pitched roof with solid triangular end walls and a lifted ridge."""
+    skin = site.part(label + " · 坡瓦", tile)
+    caps = site.part(label + " · 正脊", ridge)
+    end = site.part(label + " · 山花", gable)
+
+    # Position the end walls just inside the verge board.
+    def point(u, v):
+        t = 1 - abs(v)
+        z = base + rise * (t * 0.72 + t * t * 0.28) + turn * abs(u) ** 5 * t
+        return Vector((x + u * width / 2, y + v * depth / 2, z))
+
+    us = [-1, -0.74, 0, 0.74, 1] if web else [i / 14 for i in range(-14, 15)]
+    steps = (0, 0.5, 1) if web else tuple(i / 8 for i in range(9))
+    for sign in (-1, 1):
+        rows = [[point(u, sign * (1 - t)) for u in us] for t in steps]
+        underside = [[v - Vector((0, 0, thickness)) for v in row] for row in rows]
+        strip(skin, rows, reverse=sign > 0)
+        strip(end, underside, reverse=sign < 0)
+        strip(skin, [underside[0], rows[0]], reverse=sign > 0)
+        for idx in (0, -1):
+            edge = [row[idx] for row in rows]
+            strip(skin, [edge, [row[idx] for row in underside]], reverse=(idx == 0) == (sign < 0))
+            moulding(caps, edge, thickness * 1.04, thickness * 0.91)
+        if not web:
+            n = max(2, round(width / pitch))
+            for j in range(1, n):
+                line = [point(j * 2 / n - 1, sign * (1 - t)) + Vector((0, 0, 0.012)) for t in steps]
+                moulding(skin, line, pitch * 0.48, pitch * 0.22)
+        # Fill the gable to the tile underside. Work in YZ and extrude along X.
+        edge = [point(sign * 0.965, v) for v in (-1, -0.5, 0, 0.5, 1)]
+        shape = [(p.y, p.z - thickness * 0.72) for p in edge[::-1]]
+        shape.extend([(y - depth / 2, base - thickness), (y + depth / 2, base - thickness)])
+        n = len(shape)
+        end.solid(
+            [(x + sign * width * 0.4825 + dx, py, z) for dx in (-0.067, 0.067) for py, z in shape],
+            [
+                tuple(reversed(range(n))),
+                tuple(range(n, n * 2)),
+                *((i, (i + 1) % n, (i + 1) % n + n, i + n) for i in range(n)),
+            ],
+        )
+        lip = point(sign, 0)
+        if turn:
+            caps.beam(lip, lip + Vector((sign * 0.106, 0, turn * 1.5)), thickness * 1.26)
+    moulding(caps, [point(u, 0) for u in us], thickness * 1.68, thickness * 1.4)
+
+
+def xieshan(
+    site,
+    label,
+    web,
+    x,
+    y,
+    eave,
+    span,
+    throat,
+    rise,
+    kick,
+    *,
+    tile="patina",
+    ridge="bronze",
+    fascia="ink",
+    soffit="plaster",
+    thickness=0.17,
+    pitch=0.251,
+):
+    """Single hip-and-gable roof. Both slopes share the same shoulder, including the soffit."""
+    hip = rise * 0.431
+    swept(
+        site,
+        label,
+        web,
+        x,
+        y,
+        eave,
+        span,
+        throat,
+        hip,
+        kick,
+        tile=tile,
+        ridge=ridge,
+        fascia=fascia,
+        soffit=soffit,
+        thickness=thickness,
+        pitch=pitch,
+    )
+    gable_roof(
+        site,
+        label,
+        web,
+        x,
+        y,
+        eave + hip,
+        *throat,
+        rise - hip,
+        tile=tile,
+        ridge=ridge,
+        thickness=thickness,
+        pitch=pitch,
+        turn=0.125 * kick,
+    )

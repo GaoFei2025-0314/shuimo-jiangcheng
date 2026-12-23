@@ -164,3 +164,19 @@ test('Hongshan has seven stepped octagons, alternating recessed gates and a cent
     last = apothem;
   }
 });
+
+test('Qintai has a straight lintel, a compact square terrace and a taller roof over the forward portico', async () => {
+  const { roof, first, extent } = await study('qintai');
+  // The gate has a rectangular opening with clipped corners and a higher central bay.
+  for (const x of [-.59, .59]) {
+    assert.ok(first([x, 2.48, 19], [0, 0, -1])?.z < 15, 'clear upper jambs');
+  }
+  assert.ok(roof(0, 17.14) > roof(3.15, 17.14) + 1.1);
+  const deck = extent((p, m) => m === 'plaster' && Math.abs(p.x) < 3 && p.z > .4 && p.z < 7);
+  const size = deck.getSize(new THREE.Vector3());
+  near(size.x, 4.5, .07);
+  near(size.z, 4.5, .07);
+  assert.ok(roof(0, -4.25) > roof(4.2, -5.15) + 1.35, 'raised porch');
+  assert.ok(roof(7.35, -10.55) > 8 && roof(10.22, -10.55) < 7.75, 'sloped hip below the gable');
+  assert.ok(roof(0, -10.55) > 8, 'closed ridge');
+});

@@ -35,8 +35,9 @@ INSCRIPTIONS = {
     'parkGate': ('三楚一樓', '江山入畫',),
     'parkPavilions': ('瞰川', '攬虹',),
     'baotong': ('寶通禪寺', '大雄寶殿',),
+    'qintai': ('古琴臺', '高山流水', '琴臺', '印心石屋', '高山流水詩千首', '明月清風酒一船',),
 }
-TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0}
+TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0}
 
 
 class Flatten(BasePen):

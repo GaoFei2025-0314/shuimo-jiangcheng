@@ -375,6 +375,15 @@ def plate(scene, name):
         return base64.b64encode(jpeg.read_bytes()).decode("ascii")
 
 
+def detail_visibility(scene, study, suffix):
+    """Separate a building from the rest of a walled compound for its elevation plate."""
+    include = getattr(study, "DETAIL_GROUPS", {}).get(suffix)
+    if include:
+        for obj in scene.objects:
+            if "ink_material" in obj and not obj.name.startswith("Ground for studio"):
+                obj.hide_render = not obj.name.split(" / ")[-1].startswith(include)
+
+
 def bake_model(name, create, render=True):
     window = bpy.context.window
     previous_scene = window.scene
@@ -430,6 +439,7 @@ def bake_model(name, create, render=True):
             for key, camera in details:
                 scene.camera = camera
                 scene.render.resolution_x, scene.render.resolution_y = 1120, 680
+                detail_visibility(scene, study, key[len(name) + 1:])
                 plates[key] = plate(scene, key)
         return web, plates
     finally:
