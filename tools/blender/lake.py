@@ -138,6 +138,8 @@ def pavilion(site, web):
                 floor + 0.03,
             )
         facade(i, floor, eave, size, web)
+        cap = site.part(f"{i + 1}层 · 承檐枋与天花", "bronze")
+        slab(cap, 0, 0, size + 0.22, size + 0.22, eave - 0.24, eave - 0.09)
         swept(
             site,
             f"{i + 1}层绿瓦",
@@ -152,6 +154,7 @@ def pavilion(site, web):
             thickness=0.21,
             ridge="patina",
             pitch=0.247,
+            wall_plate=(cap, (span - size) / (span - neck), eave - 0.14),
         )
     # Two dark wooden couplet boards frame the entrance.
     for sign, inscription in [(1, "集芙蓉以為裳又樹蕙之百畝"), (-1, "帥雲霓而來御將往觀乎四荒")]:

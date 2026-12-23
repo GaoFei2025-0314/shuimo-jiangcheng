@@ -52,6 +52,7 @@ def swept(
     pitch=0.245,
     wing=0,
     compact=False,
+    wall_plate=None,
 ):
     """Outer and inner dimensions are across flats. The inner throat receives the next storey."""
     skin = site.part(label + " · 筒瓦", tile)
@@ -86,6 +87,14 @@ def swept(
         strip(ceiling, low, True)
         strip(edge, [low[0], high[0]])
         strip(ceiling, [high[-1], low[-1]])
+        if wall_plate:
+            # Tie the head beam to the *sampled* underside, even at a turned-up hip.
+            # Adjacent skirts meet on the hips, at the same fraction of the run.
+            part, fraction, bottom = wall_plate
+            j = next(i for i, end in enumerate(steps[1:]) if fraction <= end)
+            mix = (fraction - steps[j]) / (steps[j + 1] - steps[j])
+            rim = [p.lerp(q, mix) + Vector((0, 0, thickness * 0.4)) for p, q in zip(low[j], low[j + 1])]
+            strip(part, [[Vector((p.x, p.y, bottom)) for p in rim], rim])
         tip = [row[0] for row in high]
         moulding(ribs, tip, 0.94 * thickness, 0.97 * thickness)
         if kick > 0.36 and wing * (out.x - across.x) >= 0:

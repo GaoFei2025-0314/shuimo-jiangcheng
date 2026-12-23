@@ -77,6 +77,15 @@ test('Xingyin Pavilion has a through passage, three diminishing square roofs and
   near(roof(0, 0) - .98, 22.5, .05);
   near(roof(0, 13.95) - .98, 6.8, .05);
   assert.equal(first([0, 3.4, 9], [0, 0, -1]), undefined, 'one can see through both doors');
+  // Shoot from the inside. The first hit should be the beam, before the upturned eave.
+  for (const [height, radius] of [[7.56, 6], [12.79, 4.89], [17.98, 3.64]]) {
+    for (const x of [-.85 * radius, 0, .85 * radius]) {
+      for (const dz of [-1, 1]) {
+        const p = first([x, height + .15, 0], [0, 0, dz]);
+        near(p?.z * dz, radius, .45);
+      }
+    }
+  }
   for (const [low, high, width] of [[6.6, 9.9, 16.4], [12.3, 15.5, 14.3], [17.6, 22.6, 11.9]]) {
     // Measure the pale fascia, excluding the ends of the green ridge ornaments.
     const size = extent((p, k) => k === 'plaster' && p.y > low && p.y < high).getSize(new THREE.Vector3());
