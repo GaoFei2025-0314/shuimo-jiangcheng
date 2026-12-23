@@ -284,8 +284,29 @@ def split_blocks(packed):
 def join_blocks(models):
     """Pack {model: (layout records, raw bytes)} back into the generated layout and data."""
     layout = [[model, records] for model, (records, _) in models.items()]
-    data = base64.b64encode(zlib.compress(b"".join(raw for _, raw in models.values()), 9)).decode("ascii")
-    return {"layout": layout, "data": data}
+    # Byte planes of positions, indices and light have different distributions.
+    # End the DEFLATE block at their boundaries, retaining the 32 KiB dictionary
+    # and a single zlib stream for the existing browser decoder. Pool tiny fields.
+    stream = zlib.compressobj(9)
+    pending, compressed = bytearray(), bytearray()
+    for records, raw in models.values():
+        offset = 0
+        for record in records:
+            _, vertices, indices, *_ = record
+            n = vertices * 3
+            tail = block_size(record) - 2 * (n + indices)
+            for size in (n, n, indices, indices, tail):
+                pending.extend(raw[offset:offset + size])
+                offset += size
+                if len(pending) >= 256:
+                    compressed.extend(stream.compress(pending))
+                    compressed.extend(stream.flush(zlib.Z_BLOCK))
+                    pending.clear()
+        if offset != len(raw):
+            raise ValueError("Architecture layout does not match its data")
+    compressed.extend(stream.compress(pending))
+    compressed.extend(stream.flush())
+    return {"layout": layout, "data": base64.b64encode(compressed).decode("ascii")}
 
 
 def read_source(text):
