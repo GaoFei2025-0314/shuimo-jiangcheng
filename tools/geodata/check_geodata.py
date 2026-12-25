@@ -86,8 +86,8 @@ def main():
     G = load(path)
     size = len(path.read_bytes()) / 1024
     print('%s：%.1f KB' % (path, size))
-    # 洪山、珞珈山、磨山与补收的小山按 30 米取点，数据约 40 KB。
-    check(size <= 60, '体积不超过 60 KB（实际 %.1f）' % size)
+    # 龟山、蛇山、洪山、珞珈山、磨山与补收小山均按 30 米取点，并新增三镇低频微地形场。
+    check(size <= 75, '体积不超过 75 KB（实际 %.1f）' % size)
 
     print('河道')
     for nm, key, lo, hi in [('长江', 'yangtze', 300, 1300), ('汉水', 'hanshui', 80, 400)]:
@@ -110,12 +110,16 @@ def main():
         lakes = [{'name': '', 'pts': []}]
     check(lakes[0]['name'] == '东湖', '第一个湖是东湖（实际 %r）' % lakes[0]['name'])
     names = [L['name'] for L in lakes]
-    check('月湖' in names, '月湖在列（古琴台临月湖）：%s' % names)
+    required_lakes = ['东湖', '沙湖', '月湖', '墨水湖', '南湖', '紫阳湖', '晒湖', '西北湖', '菱角湖', '莲花湖']
+    missing_lakes = [nm for nm in required_lakes if nm not in names]
+    check(not missing_lakes, '关键城中湖齐全（缺 %s）：%s' % (missing_lakes, names))
     for L in lakes:
         nm = L['name'] or '无名'
         ar = ring_area_km2(L['pts'])
         check(len(L['pts']) >= 6, '%s 轮廓点数 ≥6（实际 %d）' % (nm, len(L['pts'])))
-        check(ar >= .15, '%s 面积 ≥0.15 km²（实际 %.2f）' % (nm, ar))
+        if nm == '月湖':
+            check(len(L['pts']) >= 24, '月湖 轮廓已加密 ≥24（实际 %d）' % len(L['pts']))
+        check(ar >= .028, '%s 面积 ≥0.028 km²（实际 %.3f）' % (nm, ar))
         check(not self_intersects(L['pts']), '%s 轮廓不自交' % nm)
     check(24 <= ring_area_km2(lakes[0]['pts']) <= 34, '东湖面积 24–34 km²（实际 %.1f）' % ring_area_km2(lakes[0]['pts']))
 
@@ -158,6 +162,20 @@ def main():
         if nm in named:
             d = math.hypot(*[b - a for a, b in zip(to_m(*ref), to_m(*named[nm]['peak']))])
             check(d <= lim, '%s 峰顶距参考点 ≤%d 米（实际 %.0f）' % (nm, lim, d))
+
+    print('微地形')
+    check('micro' in G, 'GEO.micro 在列')
+    if 'micro' in G:
+        mc = G['micro']
+        mq = base64.b64decode(mc['q'])
+        check(len(mq) == mc['nx'] * mc['nz'], '微地形格子长度对得上 nx×nz（%d vs %d）' % (len(mq), mc['nx'] * mc['nz']))
+        check(mc['nx'] >= 90 and mc['nz'] >= 60, '微地形维度充足（%d×%d）' % (mc['nx'], mc['nz']))
+        check(0 < mc['scale'] <= .1, '微地形量化比例合理（%.3f 米/级）' % mc['scale'])
+        peak_m = max(mq, default=0) * mc['scale']
+        check(2.5 <= peak_m <= 10.0, '微地形最大起伏在 2.5–10.0 米（实际 %.2f）' % peak_m)
+        mrim = [mq[j * mc['nx'] + i] for j in range(mc['nz']) for i in range(mc['nx'])
+                if j in (0, mc['nz'] - 1) or i in (0, mc['nx'] - 1)] if len(mq) == mc['nx'] * mc['nz'] else []
+        check(bool(mrim) and max(mrim) * mc['scale'] <= .25, '微地形外圈起伏 ≤0.25 米（实际 %.2f）' % (max(mrim, default=0) * mc['scale']))
 
     print()
     if FAILED:

@@ -55,9 +55,10 @@
       return out;
     });
   };
-  const LAKES = GEO.lakes.map(L => {
+  const LAKES = GEO.lakes.map((L, li) => {
     const c = new THREE.CatmullRomCurve3(chaikin(L.pts).map(p => gv(p[0], p[1], 0)), true, 'catmullrom', .5);
-    return c.getPoints(L.pts.length * 6).map(p => [p.x, p.z]);
+    const nPts = li === 0 ? L.pts.length * 6 : Math.min(240, Math.max(48, L.pts.length * 3));
+    return c.getPoints(nPts).map(p => [p.x, p.z]);
   });
   const LAKE = LAKES[0];
   const lakeC = geo(GEO.lakeBoat.c[0], GEO.lakeBoat.c[1]);           // 东湖主湖面中心
@@ -636,15 +637,21 @@
             ink += dryInk*away*drift.a*(1.-lake);
 
             vec3 shoalSand = mix(uPaper * vec3(.94, .91, .83), vec3(.73, .72, .62), .52);
-            float shoal = (1. - smoothstep(.02, .27, band)) * smoothstep(-.05, .04, shore) * (1. - lake);
+            float thalwegShift = .26 * sin(station * .0085 - .75) + .14 * cos(station * .019);
+            float asymBand = clamp(band - thalwegShift * sign(aw) * (1. - band) * 1.15, 0., 1.);
+            // 南岸嘴交汇尖咀浅滩 & 白沙洲—鹦鹉洲心滩水下浅沙
+            float nananzuiBar = exp(-pow(length((p - vec2(-116., -146.)) * vec2(.026, .018)), 2.)) * smoothstep(-.02, .38, band);
+            float baishaBar = exp(-pow((station - 2350.) / 520., 2.)) * exp(-pow((aw + 14.) / 26., 2.)) * smoothstep(.10, .45, band);
+            float barMask = max(nananzuiBar, baishaBar);
+            float shoal = clamp((1. - smoothstep(.02, .27, band)) * smoothstep(-.05, .04, shore) + .62 * nananzuiBar + .55 * baishaBar, 0., 1.) * (1. - lake);
             base = mix(base, shoalSand, .45 * shoal);
             vec3 tint = mix(vec3(.63,.66,.56),vec3(.44,.63,.59),drift.b);
             float pigment = (.30+.28*away+.075*fbm(stream*vec2(.013,.043)))*wet*(1.-lake);
             base = kmGlaze(base,tint,pigment*.82);
-            // The main channel runs deeper along its thalweg than its shoal margins, sinking the middle of the river.
-            float channel = smoothstep(.16,.84,band)*(.64+.36*vnoise(stream*vec2(.006,.03)));
-            float thalwegCore = smoothstep(.42,.92,band)*(1.-lake);
-            base = kmGlaze(base,vec3(.30,.43,.42),(.52*channel+.13*thalwegCore)*(1.-lake));
+            // 偏心主深泓（外弯深、内弯浅），沙洲处相应减薄深水墨层。
+            float channel = smoothstep(.16,.84,asymBand)*(.64+.36*vnoise(stream*vec2(.006,.03)))*(1.-.55*barMask);
+            float thalwegCore = smoothstep(.42,.92,asymBand)*(1.-lake)*(1.-.55*barMask);
+            base = kmGlaze(base,vec3(.28,.42,.42),(.52*channel+.13*thalwegCore)*(1.-lake));
             // 江心流光留白与马远勾水纹：中泓让出断续纸光，水势以细劲成组波线顺流勾出。
             float shimmer = smoothstep(.36,.84,band)*smoothstep(.45,.78,fbm(current*vec2(.007,.029)));
             paperLight = max(paperLight,.31*shimmer*(1.-lake));
@@ -692,6 +699,10 @@
             }
             float lakeWash = lake*wet*(.145+.032*vnoise(p*.009))+.27*littoral*(.75+.5*vnoise(p*.02));
             base = kmGlaze(base,vec3(.44,.58,.58),lakeWash*.88);
+            float lakeDepth = smoothstep(.30,.86,band)*lake*wet;
+            base = kmGlaze(base,vec3(.36,.51,.52),lakeDepth*.12);
+            float lakeEdgeShoal = (1.-smoothstep(.0,.24,band))*lake*wet;
+            base = mix(base,uPaper*vec3(.92,.89,.82),lakeEdgeShoal*.16);
             paperLight = max(paperLight,.28*smoothstep(.24,.66,band)*smoothstep(.44,.76,vnoise(wind*vec2(.011,.016)))*lake);
             ink += lakeInk*lake;
           }
@@ -948,12 +959,153 @@
   const LAND_HOLES = [inHankou, inHanyang, inWuchang].map(holesIn);
   scene.add(landMesh(HANKOU, LAND_HOLES[0]), landMesh(HANYANG, LAND_HOLES[1]), landMesh(WUCHANG, LAND_HOLES[2]));
 
+  /* 诸湖 3.5–6m 缓坡湿地浅滩环带：替代 ExtrudeGeometry 90° 垂直挖洞硬边。 */
+  function buildLakeShores() {
+    const grassVerts = [], grassIdx = [];
+    const toeVerts = [], toeIdx = [];
+    const pushQuad = (verts, idx, a, b, c, d) => {
+      const s = verts.length / 3;
+      verts.push(...a, ...b, ...c, ...d);
+      const abx = b[0] - a[0], abz = b[2] - a[2], acx = c[0] - a[0], acz = c[2] - a[2];
+      if (abz * acx - abx * acz >= 0) idx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2);
+      else idx.push(s, s + 2, s + 1, s + 1, s + 2, s + 3);
+    };
+    const smooth = THREE.MathUtils.smoothstep;
+    LAKES.forEach((raw, li) => {
+      const ring = raw.length > 1 && raw[0][0] === raw.at(-1)[0] && raw[0][1] === raw.at(-1)[1] ? raw.slice(0, -1) : raw;
+      const n = ring.length;
+      if (n < 6) return;
+      const lakeName = GEO.lakes[li]?.name ?? '';
+      // 按有向面积确定指向湖水内侧的法向
+      let area2 = 0;
+      for (let i = 0; i < n; i++) {
+        const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % n];
+        area2 += x0 * z1 - x1 * z0;
+      }
+      const sign = area2 > 0 ? 1 : -1;
+      // 按约 3.8 单位弧长抽稀，控制全城 19 湖总面数 < 8,000
+      let perim = 0;
+      for (let i = 0; i < n; i++) {
+        const [x0, z0] = ring[i], [x1, z1] = ring[(i + 1) % n];
+        perim += Math.hypot(x1 - x0, z1 - z0);
+      }
+      const spacing = li === 0 ? 4.2 : Math.max(3.2, Math.min(4.6, perim / 56));
+      const sampled = [];
+      let acc = spacing;
+      for (let i = 0; i < n; i++) {
+        const p = ring[i], q = ring[(i + 1) % n];
+        const segLen = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (acc >= spacing) {
+          sampled.push(p);
+          acc = 0;
+        }
+        acc += segLen;
+      }
+      const m = sampled.length;
+      if (m < 6) return;
+      const rows = sampled.map(([x, z], i) => {
+        const prev = sampled[(i - 1 + m) % m], next = sampled[(i + 1) % m];
+        const tx = next[0] - prev[0], tz = next[1] - prev[1], len = Math.hypot(tx, tz) || 1;
+        // 湖水内侧法向（左手/右手由 area2 决定）
+        let nx = -sign * tz / len, nz = sign * tx / len;
+        if (onLand(x + nx * .45, z + nz * .45) && !onLand(x - nx * .45, z - nz * .45)) { nx = -nx; nz = -nz; }
+        // 听涛保护豁免：东湖距 AT.xingyin < 52 单位内平滑收至 0
+        const wTingtao = li === 0 ? smooth(Math.hypot(x - AT.xingyin.x, z - AT.xingyin.z), 42, 54) : 1;
+        const nearQintai = lakeName === '月湖' && Math.hypot(x - AT.qintai.x, z - AT.qintai.z) < 28;
+        const lipY = nearQintai ? LAND_Y + .004 : LAND_Y + .010;
+        const landBack = onLand(x - nx * .38, z - nz * .38) ? .38 : .08;
+        const w = wTingtao;
+        if (w < .02) return null;
+        return [
+          [x - nx * landBack * w, lipY, z - nz * landBack * w],
+          [x + nx * .08 * w, LAND_Y - .055 * w, z + nz * .08 * w],
+          [x + nx * .34 * w, THREE.MathUtils.lerp(LAND_Y, .20, w), z + nz * .34 * w],
+          [x + nx * .68 * w, THREE.MathUtils.lerp(LAND_Y, -.07, w), z + nz * .68 * w]
+        ];
+      });
+      for (let i = 0; i < m; i++) {
+        const a = rows[i], b = rows[(i + 1) % m];
+        if (!a || !b) continue;
+        pushQuad(grassVerts, grassIdx, a[0], b[0], a[1], b[1]);
+        pushQuad(grassVerts, grassIdx, a[1], b[1], a[2], b[2]);
+        pushQuad(toeVerts, toeIdx, a[2], b[2], a[3], b[3]);
+      }
+    });
+    if (grassIdx.length) {
+      const gGeo = new THREE.BufferGeometry();
+      gGeo.setAttribute('position', new THREE.Float32BufferAttribute(grassVerts, 3));
+      gGeo.setIndex(grassIdx); gGeo.computeVertexNormals();
+      const gMat = shoreMaterial(M.bankGrass.clone(), M.bankGrass.uniforms);
+      const gMesh = new THREE.Mesh(gGeo, gMat);
+      gMesh.name = '诸湖草坡缓岸';
+      gMesh.userData.landscapeSurface = { group: '三镇湖岸', name: gMesh.name, material: 'BankGrass' };
+      gMesh.raycast = function () {};
+      scene.add(gMesh);
+      app.cleanups.push(() => { gGeo.dispose(); gMat.dispose(); });
+    }
+    if (toeIdx.length) {
+      const tGeo = new THREE.BufferGeometry();
+      tGeo.setAttribute('position', new THREE.Float32BufferAttribute(toeVerts, 3));
+      tGeo.setIndex(toeIdx); tGeo.computeVertexNormals();
+      const tMat = inkMat(.18, false, ['#6f7366', '#b0ad98']);
+      tMat.defines.TIDAL_STONE = 1;
+      const tMesh = new THREE.Mesh(tGeo, tMat);
+      tMesh.name = '诸湖近水浅滩';
+      tMesh.userData.landscapeSurface = { group: '三镇湖岸', name: tMesh.name, material: 'ShoreStone' };
+      tMesh.raycast = function () {};
+      scene.add(tMesh);
+      app.cleanups.push(() => { tGeo.dispose(); tMat.dispose(); });
+    }
+  }
+  buildLakeShores();
+
   /* ═════════ 六、山：DEM 决定形状和高度 ═════════
      Catmull-Rom 加密格点。山脚在低起伏处缓缓归入平原，网格与地表采样共用三角面。 */
   const VEX = 5 / MPU;                                  // 米 → 场景单位，竖向五倍
+  const MICRO_VEX = 1.45 / MPU;                         // 低地微地形竖向缩放：温和显出三镇岗垄，与一层街屋比例协调
+  const microGround = new Map();
+  function segDistToRings(x, z, rings, cutoff) {
+    let bestSq = cutoff * cutoff;
+    for (const ring of rings) {
+      for (let i = 1; i < ring.length; i++) {
+        const [ax, az] = ring[i - 1], [bx, bz] = ring[i];
+        if (x < Math.min(ax, bx) - cutoff || x > Math.max(ax, bx) + cutoff ||
+            z < Math.min(az, bz) - cutoff || z > Math.max(az, bz) + cutoff) continue;
+        const dx = bx - ax, dz = bz - az, lenSq = dx * dx + dz * dz || 1;
+        const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / lenSq));
+        const dSq = (x - ax - dx * t) ** 2 + (z - az - dz * t) ** 2;
+        if (dSq < bestSq) bestSq = dSq;
+      }
+    }
+    return Math.sqrt(bestSq);
+  }
+  const MICRO_RIVER_RINGS = [hanNorthBank, hanSouthBank, yangtzeUpperWest, yangtzeLowerWest, yzE];
+  const MICRO_SITE_GUARDS = [
+    [AT.guiyuan, 36, 58], [AT.qintai, 36, 58], [AT.museum, 44, 68], [AT.xingyin, 46, 72],
+    [AT.chutian, 98, 128], [AT.wuda, 46, 72], [AT.hongshan, 36, 58], [AT.honglou, 34, 56],
+    [AT.tower, 48, 74], [AT.qc, 34, 56], [AT.tv, 36, 58], [AT.customs, 28, 48], [AT.watertower, 26, 46]
+  ];
+  // 核心街区边框与 src/04-streets.js CORE_AREAS 一致，用于把街区内部微地形压在 LAND_Y + 0.24 以内。
+  const MICRO_CORE_BOXES = [
+    [114.278, 30.571, 114.300, 30.590],
+    [114.290, 30.538, 114.312, 30.562],
+    [114.247, 30.540, 114.272, 30.562]
+  ].map(([w, s, e, n]) => {
+    const a = geo(w, s), b = geo(e, n);
+    return [Math.min(a.x, b.x), Math.min(a.z, b.z), Math.max(a.x, b.x), Math.max(a.z, b.z)];
+  });
+  function microField(t) {
+    if (!t) return null;
+    const bytes = decodeBase64(t.q), a = new Float32Array(bytes.length), sc = (t.scale ?? .04) * MICRO_VEX;
+    for (let i = 0; i < bytes.length; i++) a[i] = bytes[i] * sc;
+    const o = geo(t.lon0, t.lat0), e = geo(t.lon0 + t.dlon, t.lat0 + t.dlat);
+    return { a, nx: t.nx, nz: t.nz, x0: o.x, z0: o.z, dx: e.x - o.x, dz: e.z - o.z };
+  }
   const landHeight = (x, z) => {
     const shore = groundSampler(coastGround, x, z);
-    return Number.isFinite(shore) ? shore : LAND_Y;
+    if (Number.isFinite(shore)) return shore;
+    const micro = groundSampler(microGround, x, z);
+    return Number.isFinite(micro) ? Math.max(LAND_Y, micro) : LAND_Y;
   };
   function triangleOnLand(a, b, c) {
     return [a, b, c].every(p => onLand(p[0], p[2]))
@@ -975,6 +1127,83 @@
     const at = (ii, jj) => f.a[Math.min(f.nz - 1, Math.max(0, jj)) * f.nx + Math.min(f.nx - 1, Math.max(0, ii))];
     const row = jj => crSpline(at(i - 1, jj), at(i, jj), at(i + 1, jj), at(i + 2, jj), fx);
     return Math.max(0, crSpline(row(j - 1), row(j), row(j + 1), row(j + 2), fz));
+  }
+  // 三镇低地微地形网格：五重安全退让确保江岸、湖岸、引桥、15 处地标及街具高度门槛零冲突。
+  const MICRO_FIELD = microField(GEO.micro);
+  if (MICRO_FIELD) {
+    const smooth = THREE.MathUtils.smoothstep;
+    const microRise = (x, z) => {
+      let h = sampleField(MICRO_FIELD, x, z);
+      if (h <= .005) return 0;
+      // 1. 地标平院与山脚保护圈
+      let w = 1;
+      for (const [site, r0, r1] of MICRO_SITE_GUARDS) {
+        const d = Math.hypot(x - site.x, z - site.z);
+        if (d <= r0) return 0;
+        if (d < r1) w = Math.min(w, smooth(d, r0, r1));
+      }
+      // 2. 漫步镜头保护圈（覆盖全部 8 个漫步机位与 FITTED 民居）
+      for (const [cx, cz, r0, r1] of [[-226, 24, 46, 66], [-52, 82, 52, 72]]) {
+        const d = Math.hypot(x - cx, z - cz);
+        if (d <= r0) return 0;
+        if (d < r1) w = Math.min(w, smooth(d, r0, r1));
+      }
+      // 3. 引桥退让
+      const road = roadAt(x, z);
+      if (road) {
+        if (road.distance <= 14) return 0;
+        if (road.distance < 26) w = Math.min(w, smooth(road.distance, 14, 26));
+      }
+      // 4. 江岸与湖岸退让
+      const rd = segDistToRings(x, z, MICRO_RIVER_RINGS, 64);
+      if (rd <= 30) return 0;
+      if (rd < 64) w = Math.min(w, smooth(rd, 30, 64));
+      const ld = segDistToRings(x, z, LAKES, 52);
+      if (ld <= 24) return 0;
+      if (ld < 52) w = Math.min(w, smooth(ld, 24, 52));
+      // 5. 内陆主干道轻度压低
+      for (const { ax, az, dx, dz, squared } of inlandRoadSegments) {
+        const t = THREE.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / squared, 0, 1);
+        const id = Math.hypot(x - ax - dx * t, z - az - dz * t);
+        if (id < 14) w = Math.min(w, THREE.MathUtils.lerp(.30, 1, smooth(id, 4, 14)));
+      }
+      h *= w;
+      if (MICRO_CORE_BOXES.some(([x0, z0, x1, z1]) => x >= x0 && x <= x1 && z >= z0 && z <= z1)) {
+        h = Math.min(h, .18);
+      }
+      return h;
+    };
+    const SUB = 1, cols = (MICRO_FIELD.nx - 1) * SUB + 1, rows = (MICRO_FIELD.nz - 1) * SUB + 1;
+    const pos = new Float32Array(cols * rows * 3), points = [], idx = [];
+    for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
+      const x = MICRO_FIELD.x0 + i / SUB * MICRO_FIELD.dx;
+      const z = MICRO_FIELD.z0 + j / SUB * MICRO_FIELD.dz;
+      const k = (j * cols + i) * 3;
+      const land = onLand(x, z);
+      const lift = land ? microRise(x, z) : 0;
+      const y = lift > .006 ? LAND_Y + lift : LAND_Y - .018;
+      pos[k] = x; pos[k + 1] = y; pos[k + 2] = z;
+      points.push([x, y, z]);
+    }
+    for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
+      const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
+      for (const tri of [[a, c, b], [b, c, d]]) {
+        const [p, q, r] = tri.map(k => points[k]);
+        if (Math.max(p[1], q[1], r[1]) <= LAND_Y + .016 || !triangleOnLand(p, q, r)) continue;
+        idx.push(...tri);
+        groundTriangle(microGround, p, q, r);
+      }
+    }
+    if (idx.length) {
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      g.setIndex(idx); g.computeVertexNormals();
+      const microMesh = new THREE.Mesh(g, M.land);
+      microMesh.name = '三镇微地形台地';
+      microMesh.userData.landscapeSurface = { group: '三镇陆地', name: '三镇微地形台地', material: 'Land' };
+      microMesh.raycast = function () {};
+      scene.add(microMesh);
+    }
   }
   // Align the long terrace face to the shore at the foot of Guishan.
   const qcSite = {
@@ -1055,17 +1284,28 @@
   }
   const hillGround = new Map();
   const HILLS = GEO.hills.map(t => {
-    const f = hillField(t), pk = geo(t.peak[0], t.peak[1]), guishan = t.name === '龟山';
+    const f = hillField(t), pk = geo(t.peak[0], t.peak[1]), guishan = t.name === '龟山', sheshan = t.name === '蛇山';
     const dormTerrace = t.name === '珞珈山' ? hillRise(sampleField(f, AT.wuda.x, AT.wuda.z)) : null;
-    // Coarse fields (90 m samples) are subdivided; fine fields already sample every 30 m.
-    const SUB = Math.abs(f.dx) > 4 ? 3 : 1, cols = (f.nx - 1) * SUB + 1, rows = (f.nz - 1) * SUB + 1;
+    // 龟蛇双山细化至 ~15m 格距以雕刻岩矶折面；珞珈山与磨山保持 SUB=1 以维持外圈顶点边界契约。
+    const SUB = (guishan || sheshan) ? 2 : (Math.abs(f.dx) > 4 ? 3 : 1);
+    const cols = (f.nx - 1) * SUB + 1, rows = (f.nz - 1) * SUB + 1;
     const pos = new Float32Array(cols * rows * 3), idx = [], points = [];
     for (let j = 0; j < rows; j++) for (let i = 0; i < cols; i++) {
       const x = f.x0 + i / SUB * f.dx, z = f.z0 + j / SUB * f.dz, h = sampleField(f, x, z), k = (j * cols + i) * 3;
       const coast = groundSampler(coastGround, x, z);
       const y = dormTerrace == null ? hillRise(h) : luojiaRise(hillRise(h), dormTerrace);
       pos[k] = x - pk.x;
-      const grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
+      let grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
+      // 龟蛇双山临江陡坡带叠加微幅岩层阶坎折面（< 0.35），避开所有台地、晴川阁台基与引桥。
+      if ((guishan || sheshan) && grade > LAND_Y + 1.4 && grade < LAND_Y + 14.5) {
+        const slopeDist = guishan ? Math.hypot(x - AT.qc.x, z - AT.qc.z) : Math.hypot(x - AT.tower.x, z - AT.tower.z);
+        const noseNear = guishan
+          ? (1 - THREE.MathUtils.smoothstep(slopeDist, 26, 62)) * THREE.MathUtils.smoothstep(x - pk.x, 8, 28)
+          : (1 - THREE.MathUtils.smoothstep(Math.hypot(x - AT.bridge.x, z - AT.bridge.z), 48, 86)) * THREE.MathUtils.smoothstep(slopeDist, 22, 38);
+        const roadClear = (roadAt(x, z)?.distance ?? Infinity) > 12 ? 1 : 0;
+        const strata = (Math.sin(grade * 2.1 + x * .13 - z * .11) * .55 + Math.cos(x * .27 + z * .21) * .45) * .28;
+        grade += strata * noseNear * roadClear * THREE.MathUtils.smoothstep(grade, LAND_Y + 1.4, LAND_Y + 4.2);
+      }
       // A seat that fills its footing keeps the hill there even where the shore bank would take over;
       // likewise let Guishan's steep bridgehead bluff (away from Qingchuan's low quay) rise cleanly behind the revetment.
       const filled = grade > y+.05;
@@ -1119,6 +1359,11 @@
   });
   const HILL = {}; HILLS.forEach(h => { if (h.name) HILL[h.name] = h; });
   const landSurface = (x, z) => Math.max(landHeight(x, z), groundSampler(hillGround, x, z));
+  const coastOrPlain = (x, z) => {
+    const shore = groundSampler(coastGround, x, z);
+    return Number.isFinite(shore) ? shore : LAND_Y;
+  };
+  const hillOnlyTop = (x, z) => onLand(x, z) ? Math.max(coastOrPlain(x, z), groundSampler(hillGround, x, z)) : 0;
   const terrainTop = (x, z) => onLand(x, z) ? landSurface(x, z) : 0;
   const reliefAt = (x, z) => Math.max(0, terrainTop(x, z)-LAND_Y);
   const plantingSurface = (x, z) => onLand(x, z) ? Math.max(landSurface(x, z), groundSampler(shoulderGround, x, z)) : null;
@@ -1173,6 +1418,48 @@
       registerPlantingSurface(geo);
       scene.add(mesh);
       app.cleanups.push(() => geo.dispose());
+    }
+    // 蛇山武昌矶临江岩壁：沿西鼻陡坎补青灰层理岩崖，与汉阳禹功矶隔江对峙。
+    const cliffRows = 12, cliffCols = 16, cliffPts = [], cliffIdx = [];
+    for (let r = 0; r <= cliffRows; r++) for (let c = 0; c <= cliffCols; c++) {
+      const s = -86 - (r / cliffRows) * 34;
+      const u = -21 + (c / cliffCols) * 18;
+      const p = bridgeLocal(u, 0, s);
+      const wx = p.x, wz = p.z;
+      const land = onLand(wx, wz);
+      const groundY = land ? (plantingSurface(wx, wz) ?? LAND_Y) : .05;
+      const alongMask = THREE.MathUtils.smoothstep(-s, 87, 94) * (1 - THREE.MathUtils.smoothstep(-s, 112, 120));
+      const sideMask = THREE.MathUtils.smoothstep(u, -21, -17) * (1 - THREE.MathUtils.smoothstep(u, -8.5, -3));
+      const mask = alongMask * sideMask * (land ? 1 : 0);
+      const ledge = Math.sin(s * .68 + u * .45) * .28 + Math.cos(s * 1.45 - u * .82) * .16;
+      const faceY = mask > .02
+        ? Math.max(groundY - .12, Math.min(3.55, LAND_Y + .15 + (1.65 + ledge) * mask))
+        : groundY - .18;
+      cliffPts.push([wx, faceY, wz]);
+    }
+    const cliffVerts = cliffPts.flat();
+    for (let r = 0; r < cliffRows; r++) for (let c = 0; c < cliffCols; c++) {
+      const a = r * (cliffCols + 1) + c, b = a + 1, d0 = a + cliffCols + 1, d1 = d0 + 1;
+      for (const [i0, i1, i2] of [[a, d0, b], [b, d0, d1]]) {
+        const pa = cliffPts[i0], pb = cliffPts[i1], pc = cliffPts[i2];
+        if (Math.max(pa[1], pb[1], pc[1]) <= LAND_Y + .18 || !triangleOnLand(pa, pb, pc)) continue;
+        const area = (pb[2] - pa[2]) * (pc[0] - pa[0]) - (pb[0] - pa[0]) * (pc[2] - pa[2]);
+        if (Math.abs(area) < 1e-6) continue;
+        if (area < 0) cliffIdx.push(i0, i1, i2); else cliffIdx.push(i0, i2, i1);
+      }
+    }
+    if (cliffIdx.length) {
+      const cGeo = new THREE.BufferGeometry();
+      cGeo.setAttribute('position', new THREE.Float32BufferAttribute(cliffVerts, 3));
+      cGeo.setIndex(cliffIdx); cGeo.computeVertexNormals();
+      const cMat = inkMat(.16, false, ['#636b64', '#a8ab9e']);
+      cMat.defines.TIDAL_STONE = 1;
+      const cMesh = new THREE.Mesh(cGeo, cMat);
+      cMesh.name = '蛇山武昌矶临江岩壁';
+      cMesh.userData.landscapeSurface = { group: '山林', name: cMesh.name, material: 'ShoreStone' };
+      cMesh.raycast = function () {};
+      scene.add(cMesh);
+      app.cleanups.push(() => { cGeo.dispose(); cMat.dispose(); });
     }
   })();
 

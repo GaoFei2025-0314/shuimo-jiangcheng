@@ -352,6 +352,58 @@
     stair.userData.landscapeSurface = { group: '晴川阁', name: stair.name, material: 'BankStone' };
     stair.applyMatrix4(qc.matrixWorld);
     scene.add(stair);
+
+    // 晴川阁 · 禹功矶北翼与东鼻峭壁：包裹石台东西直角侧壁，使人工驳岸自然嵌入龟山东端天然石骨。
+    const flankRock = [];
+    for (const [sign, xStart, xEnd] of [[-1, -19.2, -23.4], [1, 27.1, 31.6]]) {
+      const fRows = [];
+      for (let i = 0; i <= 5; i++) {
+        const u = i / 5, x = THREE.MathUtils.lerp(xStart, xEnd, u);
+        const reach = (1 - u) * 3.1 + Math.sin(u * Math.PI * 1.4) * .65;
+        fRows.push([
+          toWorld(x, -.12 - u * .85, -5.8),
+          toWorld(x, -.42 - u * .92, 1.5 + reach * .25),
+          toWorld(x, -1.08 - u * .85, 8.2 + reach * .62),
+          toWorld(x, -2.05 - u * .65, 11.4 + reach * .88),
+          toWorld(x, -3.55, 12.6 + reach * 1.05)
+        ]);
+      }
+      for (let i = 1; i < fRows.length; i++) {
+        const a = fRows[i - 1], b = fRows[i];
+        for (let j = 1; j < a.length; j++) {
+          if (sign > 0) {
+            triangle(flankRock, a[j - 1], b[j - 1], a[j]);
+            triangle(flankRock, a[j], b[j - 1], b[j]);
+          } else {
+            triangle(flankRock, a[j - 1], a[j], b[j - 1]);
+            triangle(flankRock, a[j], b[j], b[j - 1]);
+          }
+        }
+      }
+    }
+    const flankMesh = rockMesh(flankRock, wetStone, true);
+    flankMesh.raycast = function () {};
+    addQuaySurface(flankMesh, '晴川阁 · 禹功矶北翼与东鼻峭壁', 'ShoreStone');
+
+    // 条石压顶腰线、转角隅石与排水石螭首：强调人工石台与自然岩壁的明快分界。
+    const qcTrim = new Acc();
+    qcTrim.box(47.2, .16, .52, 4.0, -.04, 11.96);
+    qcTrim.box(.52, .16, 19.6, -19.35, -.04, 2.38);
+    qcTrim.box(.52, .16, 19.6, 27.35, -.04, 2.38);
+    // 两侧转角隅石
+    for (const cx of [-19.25, 27.25]) {
+      for (let k = 0; k < 5; k++) {
+        qcTrim.box(.88, .44, .88, cx, -.36 - k * .62, 11.42 + (k % 2) * .12);
+      }
+    }
+    // 排水石螭首（避开铁门关台阶 x ∈ [18, 22]）
+    for (const sx of [-14.0, -6.5, 1.5, 9.5, 15.2, 24.5]) {
+      qcTrim.box(.32, .22, .68, sx, -.36, 12.15);
+    }
+    const trimMesh = qcTrim.mesh(M.bankStone, false);
+    trimMesh.applyMatrix4(qc.matrixWorld);
+    trimMesh.raycast = function () {};
+    addQuaySurface(trimMesh, '晴川阁 · 条石压顶腰线与勒脚暗影', 'BankStone');
   }
   // 侧廊平行于沿江大道，台阶和基座退至岸坡以内。米制模型等比缩放至原地图高度。
   const customs = place(builtLandmark('customs'), {x:AT.customs.x-13,z:AT.customs.z},
@@ -3264,7 +3316,7 @@
           const px = x + sideX * offset, pz = z + sideZ * offset;
           const approach = roadAt(px,pz);
           if ((approach && approach.distance<approachHalfWidth+.85) ||
-              !onLand(px, pz) || !offBridge(px, pz, false) || terrainTop(px, pz) > LAND_Y + .3 || landmarkAt(px, pz)) return;
+              !onLand(px, pz) || !offBridge(px, pz, false) || hillOnlyTop(px, pz) > LAND_Y + .3 || landmarkAt(px, pz)) return;
         }
       }
       // These two exposed ends would otherwise read as square plugs in the shore-level views.
@@ -3278,14 +3330,20 @@
         oldStreetBed(a,b,width,'武昌',null,'主段');
       else if (Math.hypot(a.x+52.05,a.z-127.85)<.08 && Math.hypot(b.x+40.77,b.z-131.95)<.08)
         oldStreetBed(a,b,width,'武昌',false,'东段');
-      else streetsMesh.place(streetSurface, (a.x + b.x) / 2, LAND_Y + .045, (a.z + b.z) / 2, length, 1, width, Math.atan2(-dz, dx));
+      else {
+        const sub = Math.max(1, Math.ceil(length / 10));
+        for (let s = 0; s < sub; s++) {
+          const tm = (s + .5) / sub, mx = a.x + dx * tm, mz = a.z + dz * tm;
+          streetsMesh.place(streetSurface, mx, terrainTop(mx, mz) + .046, mz, length / sub + .04, 1, width, Math.atan2(-dz, dx));
+        }
+      }
       cityGround.streets.push({ a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, width });
     }
     function fits(x, z, yaw, scale, reserveApproach = true) {
       const c = Math.cos(yaw), s = Math.sin(yaw);
       for (const [u, v] of [[0, 0], [-halfWidth, -halfDepth], [-halfWidth, halfDepth], [halfWidth, -halfDepth], [halfWidth, halfDepth]]) {
         const px = x + scale * (c * u + s * v), pz = z + scale * (-s * u + c * v);
-        if (!onLand(px, pz) || !offBridge(px, pz, reserveApproach) || terrainTop(px, pz) > LAND_Y + .48 || landmarkAt(px, pz)) return false;
+        if (!onLand(px, pz) || !offBridge(px, pz, reserveApproach) || hillOnlyTop(px, pz) > LAND_Y + .48 || landmarkAt(px, pz)) return false;
       }
       return true;
     }
@@ -3363,7 +3421,7 @@
       if (tight) {
         if (!tightClear(x, z, yaw, scale) || !fits(x, z, yaw, scale)) return false;
       } else if (!lotClear(x, z, yaw, scale)) return false;
-      dummy.position.set(x, LAND_Y - .10, z);
+      dummy.position.set(x, terrainTop(x, z) - .10, z);
       dummy.rotation.set(0, yaw, 0);
       dummy.scale.set(scale, height, scale);
       dummy.updateMatrix();
@@ -3565,7 +3623,7 @@
           for (const tri of [[a,c,b],[b,c,d]]) {
             const v = tri.map(k => worldPoints[Math.floor(k/3)][k%3]);
             if (!triangleOnLand(...v)) continue;
-            if (plain && v.some(p => p[1] > LAND_Y+.57 || landmarkAt(p[0],p[2]))) continue;
+            if (plain && v.some(p => hillOnlyTop(p[0], p[2]) > LAND_Y+.57 || landmarkAt(p[0],p[2]))) continue;
             indices.push(...tri); active = true;
           }
         }
@@ -3711,7 +3769,7 @@
         const px = x + scale * (c * u + s * v), pz = z + scale * (-s * u + c * v);
         if (!onLand(px, pz)) return 'land';
         if (!offBridge(px, pz, true)) return 'approach';
-        if (terrainTop(px, pz) > LAND_Y + .48) return 'slope';
+        if (hillOnlyTop(px, pz) > LAND_Y + .48) return 'slope';
         if (landmarkAt(px, pz)) return 'landmark';
       }
       const rect = { x, z, c, s, hw: halfWidth*scale, hd: halfDepth*scale };
@@ -3799,7 +3857,7 @@
           run = [];
         };
         for (const p of dense) {
-          if (onLand(p.x, p.z) && offBridge(p.x, p.z, true) && terrainTop(p.x, p.z) <= LAND_Y + .45 && clearOfSites(p.x, p.z, -8)) {
+          if (onLand(p.x, p.z) && offBridge(p.x, p.z, true) && hillOnlyTop(p.x, p.z) <= LAND_Y + .45 && clearOfSites(p.x, p.z, -8)) {
             run.push(p);
           } else flush();
         }
@@ -3807,12 +3865,12 @@
       }
 
       const nearLandmark = (x, z) =>
-        [AT.museum, AT.wuda, AT.hongshan].some(at => at && Math.hypot(x - at.x, z - at.z) < 95);
+        [AT.museum, AT.wuda, AT.hongshan].some(at => at && Math.hypot(x - at.x, z - at.z) < 125);
 
       const massingMatrices = [];
       function placeMassing(x, z, yaw, scale, hScale) {
         if (!clearOfSites(x, z) || !lotClear(x, z, yaw, scale)) return false;
-        dummy.position.set(x, LAND_Y - .10, z);
+        dummy.position.set(x, terrainTop(x, z) - .14, z);
         dummy.rotation.set(0, yaw, 0);
         dummy.scale.set(scale, hScale, scale);
         dummy.updateMatrix();
@@ -3912,11 +3970,11 @@
         { x: 120, z: 345, rx: 110, rz: 75,  deg: -10, step: 28, fine: .08 },
         { x: 275, z: 355, rx: 110, rz: 70,  deg: -4,  step: 29, fine: .06 },
         // 沙湖周边、水果湖与省博西侧衬景
-        { x: 185, z: -155, rx: 95, rz: 75,  deg: 18,  step: 25, fine: .26 },
-        { x: 315, z: -165, rx: 95, rz: 80,  deg: 14,  step: 25, fine: .28 },
-        { x: 412, z: -135, rx: 72, rz: 78,  deg: 6,   step: 24, fine: .34 },
-        { x: 385, z: -35,  rx: 82, rz: 72,  deg: -10, step: 26, fine: .22 },
-        { x: 265, z: -45,  rx: 85, rz: 68,  deg: -14, step: 26, fine: .20 },
+        { x: 185, z: -155, rx: 95, rz: 75,  deg: 18,  step: 25, fine: .32 },
+        { x: 315, z: -165, rx: 95, rz: 80,  deg: 14,  step: 25, fine: .34 },
+        { x: 412, z: -135, rx: 72, rz: 78,  deg: 6,   step: 24, fine: .40 },
+        { x: 385, z: -35,  rx: 82, rz: 72,  deg: -10, step: 26, fine: .30 },
+        { x: 265, z: -45,  rx: 85, rz: 68,  deg: -14, step: 26, fine: .28 },
         // 武昌北岸（徐家棚—青山过渡带）
         { x: 155, z: -265, rx: 95, rz: 85,  deg: 32,  step: 26, fine: .20 },
         { x: 245, z: -355, rx: 95, rz: 80,  deg: 28,  step: 28, fine: .12 },

@@ -200,7 +200,7 @@
       const pad = .54 * spread;
       for (const [nx, nz] of roots) {
         const sample = plantingSurface(x + nx * pad, z + nz * pad);
-        if (!Number.isFinite(sample) || Math.abs(sample - elevation) > .24 + .50 * height) return false;
+        if (!Number.isFinite(sample) || Math.abs(sample - elevation) > .36 + .62 * height) return false;
       }
       transform.position.set(x, elevation - .06, z);
       transform.rotation.set(0, bed ? bed.yaw : rng() * Math.PI * 2, 0);
@@ -358,7 +358,7 @@
     // 龟蛇二山锁江：林冠更密、松更多、冠更大，从两江远景看是两片连绵的深色山林。
     for (const [index, name] of priorityHills.entries()) {
       const lock = lockHills.includes(name);
-      dressHill(HILL[name], 0x34862303 + index * 13201, lock ? 2.85 : name === '珞珈山' ? 5.6 : 5.25, lock ? 1.92 : 1,
+      dressHill(HILL[name], 0x34862303 + index * 13201, lock ? 2.60 : name === '珞珈山' ? 5.6 : 5.25, lock ? 1.95 : 1,
         lock ? .66 : name === '磨山' || name === '珞珈山' ? .32 : .54, lock ? 1.48 : 1);
     }
     HILLS.filter(h => !priorityHills.includes(h.name)).forEach((h, i) =>

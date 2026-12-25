@@ -672,6 +672,297 @@
       faces('南岸嘴 · 低岸草坡 '+(i+1),'汉阳滨江',M.bankGrass,'BankGrass',vertices,indices);
     }
 
+    // 其余精修地标「台基—挡墙—散水—接触墨晕」一体化接地构造（均设 raycast=noop，避免干扰既有精确射线测试）。
+    function buildLandmarkPlinths() {
+      for (const site of [tower, tv, wuda, chutian, hongshan, honglou, museum, guiyuan, qintai, customs, watertower, xingyin]) {
+        if (site) site.updateMatrixWorld(true);
+      }
+      const plinthStone = inkMat(.28, false, ['#7c786a', '#cdc5b0']);
+      const plinthWall = inkMat(.21, false, ['#6a665a', '#b3a893']);
+      const plinthCap = inkMat(.36, false, ['#867f6e', '#dad2be']);
+      const wetBaseStone = inkMat(.15, false, ['#616a61', '#a4a696']);
+      wetBaseStone.defines.TIDAL_STONE = 1;
+
+      const plinthShadowMat = new THREE.ShaderMaterial({
+        uniforms: { ...fogU, uInk: sharedInk.uInk },
+        vertexShader: `attribute float aoAlpha; varying float vAoAlpha; varying float vD;
+          void main(){ vAoAlpha = aoAlpha; vec4 mv = modelViewMatrix * vec4(position, 1.); vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
+        fragmentShader: `uniform vec3 uInk, uFog; uniform float uNear, uFar; varying float vAoAlpha; varying float vD;
+          void main(){
+            float haze = smoothstep(uNear, uFar, vD);
+            float a = vAoAlpha * (1. - haze) * .28;
+            if (a < .002) discard;
+            gl_FragColor = vec4(uInk, a);
+          }`,
+        transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -2
+      });
+      app.cleanups.push(() => { plinthStone.dispose(); plinthWall.dispose(); plinthCap.dispose(); wetBaseStone.dispose(); plinthShadowMat.dispose(); });
+
+      const addNoop = (name, group, mat, key, geo) => {
+        const m = new THREE.Mesh(geo, mat);
+        m.name = name;
+        m.userData.landscapeSurface = { group, name, material: key };
+        m.raycast = function () {};
+        scene.add(m);
+        return m;
+      };
+      const addBatch = (acc, name, group, mat, key) => {
+        if (!acc.l.length) return null;
+        return addNoop(name, group, mat, key, acc.mesh(mat, false).geometry);
+      };
+      const addAoLoop = (name, group, ringPts, outerWidth, yLift = .028, maxTop = Infinity) => {
+        const verts = [], alphas = [], idx = [];
+        for (let i = 0; i < ringPts.length; i++) {
+          const p = ringPts[i], prev = ringPts[(i + ringPts.length - 1) % ringPts.length], next = ringPts[(i + 1) % ringPts.length];
+          const tx = next.x - prev.x, tz = next.z - prev.z, len = Math.hypot(tx, tz) || 1;
+          // 假设外环顺/逆时针均可，用质心方向校正朝外法向
+          let nx = tz / len, nz = -tx / len;
+          const out = p.outDir;
+          if (out && nx * out.x + nz * out.z < 0) { nx = -nx; nz = -nz; }
+          const q = V(p.x + nx * outerWidth, 0, p.z + nz * outerWidth);
+          const py = Math.min(maxTop, (onLand(p.x, p.z) ? landHeightAt(p) : LAND_Y) + yLift);
+          const qy = Math.min(maxTop, (onLand(q.x, q.z) ? landHeightAt(q) : LAND_Y) + yLift * .5);
+          verts.push(p.x, py, p.z, q.x, qy, q.z);
+          alphas.push(1, 0);
+        }
+        for (let i = 0; i < ringPts.length; i++) {
+          const a = i * 2, b = ((i + 1) % ringPts.length) * 2;
+          idx.push(a, a + 1, b, b, a + 1, b + 1);
+        }
+        const g = new THREE.BufferGeometry();
+        g.setAttribute('position', new THREE.Float32BufferAttribute(verts, 3));
+        g.setAttribute('aoAlpha', new THREE.Float32BufferAttribute(alphas, 1));
+        g.setIndex(idx); g.computeVertexNormals();
+        return addNoop(name, group, plinthShadowMat, 'BankStone', g);
+      };
+      const rectPerimeter = (site, x0, x1, z0, z1, gapFn, stepLocal = 3.2) => {
+        const segs = [];
+        const addEdge = (ax, az, bx, bz, nx, nz) => {
+          const dist = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.round(dist / stepLocal));
+          for (let i = 0; i < n; i++) {
+            const t0 = i / n, t1 = (i + 1) / n, tm = (t0 + t1) * .5;
+            const mx = ax + (bx - ax) * tm, mz = az + (bz - az) * tm;
+            if (gapFn && gapFn(mx, mz)) continue;
+            segs.push([
+              [ax + (bx - ax) * t0, az + (bz - az) * t0],
+              [ax + (bx - ax) * t1, az + (bz - az) * t1],
+              [nx, nz]
+            ]);
+          }
+        };
+        addEdge(x0, z1, x1, z1, 0, 1);
+        addEdge(x1, z1, x1, z0, 1, 0);
+        addEdge(x1, z0, x0, z0, 0, -1);
+        addEdge(x0, z0, x0, z1, -1, 0);
+        return segs;
+      };
+      const buildRetainingRect = ({ site, group, nameWall, nameCap, nameAo, x0, x1, z0, z1, topLocal, gapFn, buttressStep = 0, apronW = .55, dropMax = 2.6, aoW = 1.0, maxTop = Infinity }) => {
+        const wallAcc = new Acc(), capAcc = new Acc(), aoPts = [];
+        const segs = rectPerimeter(site, x0, x1, z0, z1, gapFn, 4.5);
+        let segIdx = 0;
+        for (const [[ax, az], [bx, bz], [nx, nz]] of segs) {
+          const pa = plan(site, ax, az), pb = plan(site, bx, bz);
+          const mid = pa.clone().lerp(pb, .5);
+          const dirOut = site.localToWorld(V(nx, 0, nz)).sub(site.localToWorld(V(0, 0, 0))).setY(0).normalize();
+          const len = pa.distanceTo(pb) + .04;
+          const yaw = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+          const gMid = landHeightAt(mid);
+          const topY = topLocal == null ? gMid + .10 : local(site, 0, topLocal, 0).y;
+          const botY = Math.min(topY - .24, Math.max(topY - dropMax, gMid - .22));
+          wallAcc.box(.42, Math.max(.26, topY - botY), len, mid.x, (topY + botY) * .5, mid.z, yaw);
+          capAcc.box(.56, .085, len + .04, mid.x, topY + .035, mid.z, yaw);
+          // 散水石带顺坡外挑，但封顶在 topY - .03 以下避免山麓后缘跳上切坡陡坎。
+          const apMid = mid.clone().addScaledVector(dirOut, apronW * .5);
+          const apY = Math.min(topY - .03, landHeightAt(apMid));
+          capAcc.box(apronW, .09, len + .02, apMid.x, apY + .018, apMid.z, yaw);
+          if (buttressStep && segIdx % buttressStep === 0 && topY - botY > .65) {
+            const bMid = mid.clone().addScaledVector(dirOut, .32);
+            wallAcc.box(.52, Math.max(.32, (topY - botY) * .88), .46, bMid.x, botY + (topY - botY) * .44, bMid.z, yaw);
+          }
+          aoPts.push(Object.assign(mid.clone().addScaledVector(dirOut, apronW * .85), { outDir: dirOut }));
+          segIdx++;
+        }
+        addBatch(wallAcc, nameWall, group, plinthWall, 'Masonry');
+        addBatch(capAcc, nameCap, group, plinthCap, 'BankStone');
+        if (nameAo && aoPts.length >= 3 && !gapFn) addAoLoop(nameAo, group, aoPts, aoW, .028, maxTop);
+      };
+      const addRectAo = (name, group, site, x0, x1, z0, z1, width, maxTop = Infinity) => {
+        const raw = [];
+        for (const [[ax, az], [bx, bz], [nx, nz]] of rectPerimeter(site, x0, x1, z0, z1, null, 4.0)) {
+          const p = plan(site, ax, az);
+          const outDir = site.localToWorld(V(nx, 0, nz)).sub(site.localToWorld(V(0, 0, 0))).setY(0).normalize();
+          raw.push(Object.assign(p, { outDir }));
+        }
+        if (raw.length >= 3) addAoLoop(name, group, raw, width, .028, maxTop);
+      };
+
+      // 1. 黄鹤楼 · 主台条石挡墙、扶壁与压顶散水（避开南北石阶口与西侧上院接口）
+      buildRetainingRect({
+        site: tower, group: '蛇山',
+        nameWall: '黄鹤楼 · 主台条石挡墙与扶壁', nameCap: '黄鹤楼 · 台缘条石压顶与散水', nameAo: null,
+        x0: -12.6, x1: 12.6, z0: -15.7, z1: 15.7, topLocal: -.48,
+        gapFn: (x, z) => (Math.abs(z) > 15 && Math.abs(x) < 4.1) || (x < -12 && z > -10.8 && z < 10.6),
+        buttressStep: 2, apronW: .62, dropMax: 3.1
+      });
+      addRectAo('黄鹤楼 · 主台接触墨晕', '蛇山', tower, -12.9, 12.9, -16.0, 16.0, 1.35);
+
+      // 2. 龟山电视塔 · 峰顶圆台条石护坡与压顶（避开入口阶口，顶高贴合 footing=0 以下）
+      {
+        const wallAcc = new Acc(), capAcc = new Acc(), aoPts = [];
+        const segs = 36, rWall = 16.25;
+        for (let i = 0; i < segs; i++) {
+          const a0 = i / segs * Math.PI * 2, a1 = (i + 1) / segs * Math.PI * 2, am = (a0 + a1) * .5;
+          const x = Math.sin(am) * rWall, z = Math.cos(am) * rWall;
+          if (z > 14.5 && Math.abs(x) < 2.8) continue;
+          const p0 = plan(tv, Math.sin(a0) * rWall, Math.cos(a0) * rWall);
+          const p1 = plan(tv, Math.sin(a1) * rWall, Math.cos(a1) * rWall);
+          const mid = p0.clone().lerp(p1, .5);
+          const outDir = V(Math.sin(am), 0, Math.cos(am));
+          const len = p0.distanceTo(p1) + .05;
+          const yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+          const topY = local(tv, 0, -.04, 0).y;
+          const gY = landHeightAt(mid);
+          const botY = Math.min(topY - .26, gY - .25);
+          wallAcc.box(.48, Math.max(.28, topY - botY), len, mid.x, (topY + botY) * .5, mid.z, yaw);
+          capAcc.box(.66, .09, len + .04, mid.x, topY + .03, mid.z, yaw);
+          aoPts.push(Object.assign(mid.clone().addScaledVector(outDir, .45), { outDir }));
+        }
+        addBatch(wallAcc, '龟山电视塔 · 峰顶圆台条石护坡与压顶', '龟山', plinthWall, 'Masonry');
+        addBatch(capAcc, '龟山电视塔 · 圆台石压边', '龟山', plinthCap, 'BankStone');
+        if (aoPts.length >= 3) addAoLoop('龟山电视塔 · 台脚接触墨晕', '龟山', aoPts, 1.15);
+      }
+
+      // 3. 武大老斋舍 · 依山花岗岩勒脚与挡墙（留出中央三孔券门与樱道石阶起点）
+      buildRetainingRect({
+        site: wuda, group: '珞珈山',
+        nameWall: '武大老斋舍 · 依山花岗岩勒脚与挡墙', nameCap: '武大老斋舍 · 台沿石压顶', nameAo: null,
+        x0: -25.0, x1: 25.0, z0: -8.0, z1: 7.5, topLocal: -.36,
+        gapFn: (x, z) => z > 6.8 && Math.abs(x) < 3.4,
+        buttressStep: 3, apronW: .52, dropMax: 2.4
+      });
+      addRectAo('武大老斋舍 · 勒脚接触墨晕', '珞珈山', wuda, -25.3, 25.3, -8.3, 7.8, 1.05, local(wuda, 0, -.25, 0).y);
+
+      // 4. 楚天台 · 峰顶须弥石台压边与护坡（避开南侧 z>=12.2 登台石阶轴线，不注册 plantingSurface）
+      buildRetainingRect({
+        site: chutian, group: '磨山',
+        nameWall: '楚天台 · 峰顶须弥石台护坡', nameCap: '楚天台 · 峰顶须弥石台压边与护坡', nameAo: null,
+        x0: -14.5, x1: 14.5, z0: -14.3, z1: 12.4, topLocal: -.32,
+        gapFn: (x, z) => z >= 12.0 && Math.abs(x) < 5.0,
+        buttressStep: 2, apronW: .58, dropMax: 2.8
+      });
+      if (typeof moshanGate !== 'undefined' && moshanGate) {
+        const gAcc = new Acc();
+        for (const sx of [-4.25, 4.25]) {
+          const p = plan(chutian, sx, 108);
+          const gy = landHeightAt(p);
+          gAcc.box(2.1 * chutian.scale.x, .32, 2.3 * chutian.scale.z, p.x, gy + .02, p.z, chutian.rotation.y);
+          gAcc.box(2.45 * chutian.scale.x, .10, 2.65 * chutian.scale.z, p.x, gy - .02, p.z, chutian.rotation.y);
+        }
+        addBatch(gAcc, '楚天台 · 双凤标石砌底座散水', '磨山', plinthStone, 'BankStone');
+      }
+
+      // 5. 洪山宝塔 · 宝通禅寺层台条石挡墙与散水（避开 z=19.875, 13.81 采样区与中轴石阶）
+      buildRetainingRect({
+        site: hongshan, group: '洪山',
+        nameWall: '宝通禅寺 · 层台条石挡墙与散水', nameCap: '宝通禅寺 · 上院石压边', nameAo: null,
+        x0: -13.7, x1: 13.7, z0: -9.7, z1: 7.6, topLocal: -.35,
+        gapFn: (x, z) => z > 7.0 && Math.abs(x) < 3.8,
+        buttressStep: 2, apronW: .48, dropMax: 2.8
+      });
+
+      // 6. 红楼 · 花岗岩台明、前院散水与界石（收束椭球草包为庄重民国议会广场台明）
+      buildRetainingRect({
+        site: honglou, group: '红楼',
+        nameWall: '红楼 · 花岗岩台明、前院散水与界石', nameCap: '红楼 · 台明石压边与界石', nameAo: '红楼 · 台明接触墨晕',
+        x0: -39.2, x1: 39.2, z0: -22.4, z1: 31.1, topLocal: -.66,
+        gapFn: null, buttressStep: 4, apronW: .70, dropMax: 1.9, aoW: 1.35, maxTop: local(honglou, 0, -.60, 0).y
+      });
+
+      // 7. 湖北省博物馆 · 楚风高台条石勒脚与散水（严格停在 z<=12.5 以避开北前庭射线区）
+      buildRetainingRect({
+        site: museum, group: '湖北省博物馆',
+        nameWall: '省博 · 楚风高台条石勒脚与散水', nameCap: '省博 · 高台条石压顶', nameAo: null,
+        x0: -25.5, x1: 25.5, z0: -23.5, z1: 12.5, topLocal: -.12,
+        gapFn: (x, z) => z > 11.8 && Math.abs(x) < 5.6,
+        buttressStep: 4, apronW: .68, dropMax: 1.2
+      });
+      addRectAo('省博 · 高台接触墨晕', '湖北省博物馆', museum, -25.9, 25.9, -23.9, 12.3, 1.2);
+
+      // 8. 归元禅寺 · 外垣青石勒脚与散水（斜收落地，消除 +0.06 防闪烁抬升微缝）
+      {
+        const acc = new Acc(), topY = LAND_Y + .08, botY = LAND_Y - .04;
+        for (const [[ax, az], [bx, bz], [nx, nz]] of rectPerimeter(guiyuan, -29.5, 29.5, -24.5, 29.6, (x, z) => z > 28.8 && Math.abs(x) < 3.6, 3.5)) {
+          const pa = plan(guiyuan, ax, az), pb = plan(guiyuan, bx, bz), mid = pa.clone().lerp(pb, .5);
+          const len = pa.distanceTo(pb) + .05, yaw = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+          acc.box(.52, topY - botY + .06, len, mid.x, (topY + botY) * .5, mid.z, yaw);
+        }
+        addBatch(acc, '归元禅寺 · 外垣青石勒脚与散水', '归元禅寺', plinthStone, 'BankStone');
+        addRectAo('归元禅寺 · 外垣接触墨晕', '归元禅寺', guiyuan, -29.8, 29.8, -24.8, 29.8, 1.05);
+      }
+
+      // 9. 古琴台 · 外垣条石台明与临湖石驳岸
+      {
+        const acc = new Acc(), bankAcc = new Acc(), topY = LAND_Y + .09, botY = LAND_Y - .05;
+        for (const [[ax, az], [bx, bz]] of rectPerimeter(qintai, -20.5, 20.5, -16.5, 18.0, (x, z) => z > 17.2 && Math.abs(x) < 3.2, 3.0)) {
+          const pa = plan(qintai, ax, az), pb = plan(qintai, bx, bz), mid = pa.clone().lerp(pb, .5);
+          const len = pa.distanceTo(pb) + .05, yaw = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+          acc.box(.48, topY - botY + .06, len, mid.x, (topY + botY) * .5, mid.z, yaw);
+          if (az < -15.5 && bz < -15.5) {
+            bankAcc.box(.64, .34, len, mid.x, LAND_Y - .08, mid.z, yaw);
+          }
+        }
+        addBatch(acc, '古琴台 · 外垣条石台明与临湖石驳岸', '古琴台', plinthStone, 'BankStone');
+        addBatch(bankAcc, '古琴台 · 临月湖亲水石阶条石', '古琴台', wetBaseStone, 'ShoreStone');
+        addRectAo('古琴台 · 外垣接触墨晕', '古琴台', qintai, -20.8, 20.8, -16.8, 18.2, .95);
+      }
+
+      // 10. 江汉关 · 花岗岩基座散水与沿江石槛
+      {
+        const box = new THREE.Box3().setFromObject(customs);
+        const cx = (box.min.x + box.max.x) * .5, cz = (box.min.z + box.max.z) * .5;
+        const hw = (box.max.x - box.min.x) * .5, hd = (box.max.z - box.min.z) * .5;
+        const lx = Math.max(8, hw / customs.scale.x * .62), lz = Math.max(8, hd / customs.scale.z * .62);
+        const acc = new Acc();
+        for (const [[ax, az], [bx, bz]] of rectPerimeter(customs, -lx, lx, -lz, lz, null, 4.0)) {
+          const pa = plan(customs, ax, az), pb = plan(customs, bx, bz), mid = pa.clone().lerp(pb, .5);
+          const gY = landHeightAt(mid), len = pa.distanceTo(pb) + .08, yaw = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+          acc.box(.66, .20, len, mid.x, gY + .03, mid.z, yaw);
+        }
+        addBatch(acc, '江汉关 · 花岗岩基座散水与沿江石槛', '江汉关', plinthCap, 'BankStone');
+        addRectAo('江汉关 · 基座接触墨晕', '江汉关', customs, -lx - .35, lx + .35, -lz - .35, lz + .35, 1.1);
+      }
+
+      // 11. 汉口水塔 · 八角石基散水与街角护石
+      {
+        const acc = new Acc(), aoPts = [];
+        const r = 4.6, g0 = landHeightAt(watertower.position);
+        for (let i = 0; i < 8; i++) {
+          const a0 = i / 8 * Math.PI * 2 + Math.PI / 8, a1 = (i + 1) / 8 * Math.PI * 2 + Math.PI / 8, am = (a0 + a1) * .5;
+          const p0 = V(watertower.position.x + Math.sin(a0) * r, g0, watertower.position.z + Math.cos(a0) * r);
+          const p1 = V(watertower.position.x + Math.sin(a1) * r, g0, watertower.position.z + Math.cos(a1) * r);
+          const mid = p0.clone().lerp(p1, .5), len = p0.distanceTo(p1) + .08, yaw = Math.atan2(p1.x - p0.x, p1.z - p0.z);
+          acc.box(.62, .22, len, mid.x, landHeightAt(mid) + .04, mid.z, yaw);
+          // 街角护石
+          acc.box(.32, .38, .32, p0.x, landHeightAt(p0) + .12, p0.z, yaw);
+          aoPts.push(Object.assign(mid.clone(), { outDir: V(Math.sin(am), 0, Math.cos(am)) }));
+        }
+        addBatch(acc, '汉口水塔 · 八角石基散水与街角护石', '汉口水塔', plinthStone, 'BankStone');
+        addAoLoop('汉口水塔 · 基座接触墨晕', '汉口水塔', aoPts, .90);
+      }
+
+      // 12. 东湖行吟阁 · 湖心洲青石驳岸与浸水石脚（远离两座步桥桥头 z=31.45 / -21.55）
+      {
+        const acc = new Acc();
+        for (const [[ax, az], [bx, bz]] of rectPerimeter(xingyin, -7.2, 7.2, -11.5, 13.5, null, 2.8)) {
+          const pa = plan(xingyin, ax, az), pb = plan(xingyin, bx, bz), mid = pa.clone().lerp(pb, .5);
+          const len = pa.distanceTo(pb) + .05, yaw = Math.atan2(pb.x - pa.x, pb.z - pa.z);
+          acc.box(.54, .78, len, mid.x, .10, mid.z, yaw);
+        }
+        addBatch(acc, '行吟阁 · 湖心洲青石驳岸与浸水石脚', '东湖听涛', wetBaseStone, 'ShoreStone');
+      }
+    }
+    buildLandmarkPlinths();
+
     // 四处外围名胜轻量步径：贴合实测地面，配 walkEdge 供暮雪护边并登记 scenicWalk 放开近地镜头下限。
     function buildScenicWalks() {
       for (const site of [wuda, chutian, hongshan, qintai]) site.updateMatrixWorld(true);

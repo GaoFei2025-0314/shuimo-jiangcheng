@@ -42,10 +42,15 @@ MAIN_CHANNEL = (114.2830, 30.5520)   # 武汉长江大桥旁的江心（离岸�
 HILL_SIGMA_M = 100.0     # 山体最后一道圆滑。150 米会把 250 米宽的龟山抹成 430 米宽的土包
 # 蛇山、龟山上有大量手工贴合的台地、石阶与桥头，仍用上面的粗参数，数据逐字节不变。
 # 其余山体改用细参数：35 米去楼房、40 米圆滑、30 米取点，留下山脊、山沟与山肩。
-COARSE_HILLS = ('蛇山', '龟山')
+COARSE_HILLS = ()
 FINE_DETAIL_M = 35.0
 FINE_SIGMA_M = 40.0
 FINE_STEP_PX = 1
+GUISHAN_SIGMA_M = 52.0   # 30m 细网格下保留山脊棱线，同时稳住峰顶与电视塔高程
+SHESHAN_SIGMA_M = 44.0
+MICRO_BOX = (114.22, 30.49, 114.45, 30.62)
+MICRO_STEP_PX = 6
+MICRO_SCALE_M = 0.04
 EXTRA_RELIEF_M = 12.0    # 补收的小山：高出局部基面 12 米、面积 0.08 平方公里以上
 EXTRA_KM2 = .08
 PLAIN_TRUE_M = 23.0      # 武汉平原实际地面：去建筑后陆地中位 23.1 米（设计文档「可行性结论」）
@@ -58,7 +63,23 @@ NAMED = {
     '洪山':   {'ref': (114.3354, 30.5326), 'peak_m': None},   # 无权威数据：用实测起伏
 }
 SHESHAN_AXIS = ((114.2930, 30.5476), (114.3170, 30.5444))
-LAKE_NAMES = {'东湖': (114.3920, 30.5500), '沙湖': (114.3301, 30.5683), '月湖': (114.2542, 30.5599)}
+LAKE_BBOX = (114.210, 30.485, 114.440, 30.615)   # 湖泊取景范围：补全沙湖/南湖/墨水湖/紫阳湖/西北湖等城中湖
+LAKE_NAMES = {
+    '东湖': (114.3920, 30.5500), '南湖': (114.3588, 30.4897), '墨水湖': (114.2221, 30.5428),
+    '沙湖': (114.3301, 30.5683), '月湖': (114.2542, 30.5599), '紫阳湖': (114.2993, 30.5330),
+    '西北湖': (114.2692, 30.5977), '菱角湖': (114.2788, 30.6003), '北湖': (114.2616, 30.6022),
+    '晒湖': (114.3181, 30.5286), '莲花湖': (114.2733, 30.5528), '四美塘': (114.3099, 30.5655),
+}
+# 旱地走廊保护带：防止城中湖（莲花湖、月湖）扩水侵占汉阳大桥引道挡墙或古琴台月湖步道。
+HANYANG_APPROACH_GUARD = (
+    (114.27809, 30.55506), (114.27600, 30.55544), (114.27378, 30.55471),
+    (114.27155, 30.55398), (114.26933, 30.55325), (114.26703, 30.55249),
+    (114.26527, 30.55148), (114.26197, 30.54945),
+)
+QINTAI_WALK_GUARD = (
+    (114.25833, 30.55667), (114.25638, 30.55758), (114.25676, 30.55793),
+    (114.25715, 30.55823), (114.25738, 30.55863), (114.25745, 30.55880),
+)
 
 
 def to_m(lon, lat):
@@ -195,20 +216,64 @@ def trace_river(m, dt_m, g, start, end, step_m=500.0):
 
 # ─────────────────────────── 湖泊 ───────────────────────────
 
+def _ring_self_intersects(pts):
+    if len(pts) > 1 and pts[0] == pts[-1]:
+        pts = pts[:-1]
+    n = len(pts)
+    def cross(a, b, c):
+        return (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0])
+    for i in range(n):
+        p, q = pts[i], pts[(i + 1) % n]
+        for j in range(i + 2, n):
+            if i == 0 and j == n - 1:
+                continue
+            r, s = pts[j], pts[(j + 1) % n]
+            if cross(r, s, p) * cross(r, s, q) < 0 and cross(p, q, r) * cross(p, q, s) < 0:
+                return True
+    return False
+
+
+def lake_dry_guard(g):
+    """旱地走廊保护掩膜：确保汉阳大桥引道挡墙与古琴台月湖步道始终落在陆地上。"""
+    rr, cc = np.mgrid[0:g.h, 0:g.w]
+    lon_g, lat_g = g.tr * (cc + .5, rr + .5)
+    e_g, n_g = to_m(lon_g, lat_g)
+    m = np.zeros((g.h, g.w), dtype=bool)
+    for pts_ll, half_m in ((HANYANG_APPROACH_GUARD, 84.0), (QINTAI_WALK_GUARD, 42.0)):
+        for a, b in zip(pts_ll[:-1], pts_ll[1:]):
+            ae, an = to_m(*a)
+            be, bn = to_m(*b)
+            dx, dy = be - ae, bn - an
+            L2 = dx * dx + dy * dy or 1.0
+            t = np.clip(((e_g - ae) * dx + (n_g - an) * dy) / L2, 0, 1)
+            m |= np.hypot(e_g - ae - t * dx, n_g - an - t * dy) <= half_m
+    return m
+
+
 def lake_outlines(wbm, river_s, g):
-    """东湖 σ=300 米取势；其余小湖 σ=90 米——300 米会把月湖这样的小湖整个抹掉。"""
+    """东湖 σ=300 米取势不变；其余城中湖 σ=45 米并应用旱地走廊保护，按面积加密月湖等轮廓。"""
     big = _lakes(wbm, river_s, g, 300.0, .3, only='东湖')
     assert big, '没找到东湖'
-    small = _lakes(wbm, river_s, g, 90.0, .15, skip=big[0]['_comp'])
+    dry_guard = lake_dry_guard(g)
+    small = _lakes(wbm, river_s, g, 45.0, .032, skip=big[0]['_comp'],
+                   dry_guard=dry_guard, bbox=LAKE_BBOX, level=.45, unnamed_min=.070, refine=True)
+    # 莲花湖紧邻龟山南麓与汉阳引道，若 σ=45 被压弱则以 σ=32 局部补收。
+    if not any(L['name'] == '莲花湖' for L in small):
+        extra = _lakes(wbm, river_s, g, 32.0, .028, only='莲花湖', skip=big[0]['_comp'],
+                       dry_guard=dry_guard, bbox=LAKE_BBOX, level=.38, refine=True)
+        small.extend(extra)
     lakes = big + small
     lakes.sort(key=lambda L: (L['name'] != '东湖', -L['area_km2']))
     assert lakes and lakes[0]['name'] == '东湖', '没找到东湖'
     return lakes
 
 
-def _lakes(wbm, river_s, g, sigma_m, min_km2, only=None, skip=None):
-    field = gauss(wbm == 2, g, sigma_m)
-    sm = field > .5
+def _lakes(wbm, river_s, g, sigma_m, min_km2, only=None, skip=None, dry_guard=None, bbox=BBOX, level=.5, unnamed_min=None, refine=False):
+    src = (wbm == 2) & ~dry_guard if dry_guard is not None else (wbm == 2)
+    field = gauss(src, g, sigma_m)
+    if dry_guard is not None:
+        field[dry_guard] = 0.0
+    sm = field > level
     if skip is not None:
         sm &= ~ndimage.binary_dilation(skip, iterations=max(1, int(round(g.px(500)))))   # 东湖边上被小 σ 另切出的碎片
     lab, n = ndimage.label(sm)
@@ -222,25 +287,39 @@ def _lakes(wbm, river_s, g, sigma_m, min_km2, only=None, skip=None):
             continue
         rr, cc = np.nonzero(comp)
         lon, lat = g.ll(rr.mean(), cc.mean())
-        if not (BBOX[0] <= lon <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]):
+        if not (bbox[0] <= lon <= bbox[2] and bbox[1] <= lat <= bbox[3]):
             continue
         if (comp & near_river).any():
             print('  湖 %.4f,%.4f %.2f km² 贴着江岸，略去' % (lon, lat, area))
             continue
+        name = ''
+        match_r = 480 if refine else 800
+        for nm, ref in LAKE_NAMES.items():           # 参考点落在湖里，或离湖心 match_r 米内
+            r, c = g.rc(*ref)
+            inside = 0 <= r < g.h and 0 <= c < g.w and lab[int(r), int(c)] == k
+            if inside or math.hypot(*np.subtract(to_m(lon, lat), to_m(*ref))) < match_r:
+                name = nm
+                break
+        if only and name != only:
+            continue
+        if unnamed_min is not None and not name and area < unnamed_min:
+            continue
         fk = field.copy()
         fk[(lab > 0) & ~comp] = 0
         fk[~ndimage.binary_dilation(comp, iterations=3)] = 0
-        cs = measure.find_contours(fk, .5)
-        ring = max(cs, key=len)
-        ring = measure.approximate_polygon(ring, tolerance=1.2)[:-1]
-        pts = [[round(float(v), 5) for v in g.ll(r, c)] for r, c in ring]
-        name = ''
-        for nm, ref in LAKE_NAMES.items():           # 参考点落在湖里，或离湖心 800 米内
-            r, c = g.rc(*ref)
-            inside = 0 <= r < g.h and 0 <= c < g.w and lab[int(r), int(c)] == k
-            if inside or math.hypot(*np.subtract(to_m(lon, lat), to_m(*ref))) < 800:
-                name = nm
-        if only and name != only:
+        if dry_guard is not None:
+            fk[dry_guard] = 0
+        cs = measure.find_contours(fk, level)
+        raw_ring = max(cs, key=len)
+        tol = (0.20 if area < .5 else 0.78) if refine else 1.2
+        pts = None
+        for attempt in range(8):
+            ring = measure.approximate_polygon(raw_ring, tolerance=tol + attempt * 0.25)[:-1]
+            cand = [[round(float(v), 5) for v in g.ll(r, c)] for r, c in ring]
+            if len(cand) >= 6 and not _ring_self_intersects(cand):
+                pts = cand
+                break
+        if pts is None:
             continue
         lakes.append({'name': name, 'area_km2': round(float(area), 2), 'pts': pts, '_comp': comp})
     return lakes
@@ -355,7 +434,44 @@ def hills(dem, wbm, g, step_px=3):
         assert best is not None, '没找到' + nm
         best['name'] = nm
     cap = capsule(g, *SHESHAN_AXIS, 130) & land
-    patches.append({'mask': cap, 'name': '蛇山', 'synth': ridge_profile(rel, cap, g, *SHESHAN_AXIS)})
+    # 蛇山升级 30m 细网格：保留主脊走向，按西鼻挺拔、中段饱满、东鞍收束的变宽包络叠加细尺度坡肩，并稳住黄鹤楼基面高程。
+    rr, cc = np.mgrid[0:g.h, 0:g.w]
+    lon_g, lat_g = g.tr * (cc + .5, rr + .5)
+    e_g, n_g = to_m(lon_g, lat_g)
+    ae, an = to_m(*SHESHAN_AXIS[0])
+    be, bn = to_m(*SHESHAN_AXIS[1])
+    sdx, sdy = be - ae, bn - an
+    st = np.clip(((e_g - ae) * sdx + (n_g - an) * sdy) / (sdx * sdx + sdy * sdy), 0, 1)
+    perp_d = np.hypot(e_g - ae - st * sdx, n_g - an - st * sdy)
+    var_hw = 100.0 + 40.0 * np.sin(np.pi * st) ** 0.85
+    she_cap = (perp_d <= var_hw) & land
+    she_prof = ridge_profile(rel, she_cap, g, *SHESHAN_AXIS)
+    s_fine_pre = gauss(dem, g, FINE_DETAIL_M)
+    rel_fine_pre = s_fine_pre - gauss(s_fine_pre, g, 510)
+    rf_pos = np.clip(rel_fine_pre, 0, None)
+    rf_scale = max(1.0, float(np.percentile(rf_pos[she_cap], 98)))
+    rf_norm = np.clip(rf_pos / rf_scale, 0, 1.15)
+    she_src = np.where(she_cap, she_prof * (0.76 + 0.24 * rf_norm), 0.0).astype(np.float32)
+    # 依据实测旧版 90m 蛇山在黄鹤楼原点处高程 (37.539 m) 做局部平滑脊肩补偿，保护西区三院硬编码石阶高程。
+    # 采样点使用 pixel 中心 (lon, lat) 对齐 Catmull-Rom 网格（g.rc 以左上角为原点，像素中心须减 0.5）。
+    tower_bump = np.exp(-((e_g / 115.0) ** 2 + (n_g / 82.0) ** 2)) * she_cap
+    she_test = gauss(she_src, g, SHESHAN_SIGMA_M)
+    tr_t, tc_t = g.rc(*O)
+    tr_c, tc_c = tr_t - 0.5, tc_t - 0.5
+    she_peak = float(she_test.max())
+    cur_tower_m = float(ndimage.map_coordinates(she_test * (62.0 / she_peak), [[tr_c], [tc_c]], order=3)[0])
+    target_tower_m = 37.539
+    if cur_tower_m < target_tower_m - 0.05:
+        b_test = gauss(tower_bump, g, SHESHAN_SIGMA_M)
+        b_at_tower = max(1e-4, float(ndimage.map_coordinates(b_test, [[tr_c], [tc_c]], order=3)[0]))
+        w_bump = 0.0
+        for _ in range(6):
+            cand = she_test + w_bump * b_test
+            c_norm = cand * (62.0 / float(cand.max()))
+            c_tower = float(ndimage.map_coordinates(c_norm, [[tr_c], [tc_c]], order=3)[0])
+            w_bump += (target_tower_m - c_tower) * float(cand.max()) / (62.0 * b_at_tower)
+        she_src = (she_src + max(0.0, w_bump) * tower_bump).astype(np.float32)
+    patches.append({'mask': cap | she_cap, 'name': '蛇山', 'synth': she_src})
     # 补收低矮小山：只取与已有山体不相交的地块，原有山体的范围与数据不受影响。
     taken = np.zeros_like(land)
     for p in patches:
@@ -369,8 +485,8 @@ def hills(dem, wbm, g, step_px=3):
         lon, lat = g.ll(r, c)
         if BBOX[0] <= lon <= BBOX[2] and BBOX[1] <= lat <= BBOX[3]:
             patches.append({'mask': comp, 'name': ''})
-    s_fine = gauss(dem, g, FINE_DETAIL_M)
-    rel_fine = s_fine - gauss(s_fine, g, 510)
+    s_fine = s_fine_pre
+    rel_fine = rel_fine_pre
 
     grow = max(1, int(round(g.px(90))))
     out = []
@@ -383,7 +499,9 @@ def hills(dem, wbm, g, step_px=3):
             src = np.maximum(rel, 0) * (ndimage.binary_dilation(p['mask'], iterations=grow) & land)
         else:
             src = np.maximum(rel_fine, 0) * (ndimage.binary_dilation(p['mask'], iterations=grow) & land)
-        f = gauss(src, g, HILL_SIGMA_M if coarse else FINE_SIGMA_M)
+        sigma_m = HILL_SIGMA_M if coarse else (
+            GUISHAN_SIGMA_M if p['name'] == '龟山' else (SHESHAN_SIGMA_M if p['name'] == '蛇山' else FINE_SIGMA_M))
+        f = gauss(src, g, sigma_m)
         r, c = np.unravel_index(np.argmax(f), f.shape)
         plon, plat = g.ll(r, c)
         measured = float(f.max())
@@ -414,7 +532,53 @@ def hills(dem, wbm, g, step_px=3):
             'nx': int(q.shape[1]), 'nz': int(q.shape[0]),
             'q': base64.b64encode(q.tobytes()).decode('ascii')})
     out.sort(key=lambda h: (h['name'] == '', h['name'], -h['relief']))
-    return out
+    hills_taken = np.zeros_like(land)
+    for p in patches:
+        hills_taken |= p['mask']
+    return out, hills_taken
+
+
+def micro_relief(dem, wbm, hills_taken, g):
+    """三镇去建筑低频微地形场：保留一二级阶地与岗垄起伏，扣除已提取山体与水面，量化为 uint8。"""
+    land = wbm == 0
+    fill_val = float(np.nanmedian(dem[land]))
+    dem_land = np.where(land, dem, fill_val).astype(np.float32)
+    # 22% 分位滤波剥离高层建筑群伪高程，保留自然地面基线与台地坡面。
+    ground_est = ndimage.percentile_filter(dem_land, percentile=22, size=(11, 11))
+    l_den = np.maximum(gauss(land.astype(np.float32), g, 1500.0), 1e-4)
+    g_base = gauss(np.where(land, ground_est, 0.0), g, 1500.0) / l_den
+    raw = np.clip(ground_est - g_base + 0.35 * np.clip(ground_est - PLAIN_TRUE_M, -2.0, 8.0), 0.0, 8.5)
+    # 扣除山体底座（外扩 150m 并羽化）和水体（外扩 90m 并羽化）
+    hill_excl = ndimage.binary_dilation(hills_taken, iterations=max(1, int(round(g.px(150.0)))))
+    water_excl = ndimage.binary_dilation(~land, iterations=max(1, int(round(g.px(90.0)))))
+    keep = (~hill_excl & ~water_excl).astype(np.float32)
+    keep_soft = gauss(keep, g, 90.0)
+    field = gauss(raw * keep_soft, g, 130.0)
+    # 裁剪到 MICRO_BOX 并按 MICRO_STEP_PX 重采样
+    r_a, c_a = g.rc(MICRO_BOX[0], MICRO_BOX[3])
+    r_b, c_b = g.rc(MICRO_BOX[2], MICRO_BOX[1])
+    r0 = max(0, int(math.floor(min(r_a, r_b))))
+    r1 = min(g.h - 1, int(math.ceil(max(r_a, r_b))))
+    c0 = max(0, int(math.floor(min(c_a, c_b))))
+    c1 = min(g.w - 1, int(math.ceil(max(c_a, c_b))))
+    sub = field[r0:r1 + 1:MICRO_STEP_PX, c0:c1 + 1:MICRO_STEP_PX].copy()
+    # 最外 2 圈平滑收至 0，确保贴合平原边界无断口
+    ny, nx = sub.shape
+    wy = np.minimum(np.arange(ny), ny - 1 - np.arange(ny)).astype(np.float32)
+    wx = np.minimum(np.arange(nx), nx - 1 - np.arange(nx)).astype(np.float32)
+    rim_w = np.clip(np.minimum(wy[:, None], wx[None, :]) / 2.0, 0.0, 1.0)
+    sub *= rim_w
+    sub[[0, -1], :] = 0.0
+    sub[:, [0, -1]] = 0.0
+    q = np.clip(np.round(sub / MICRO_SCALE_M), 0, 255).astype(np.uint8)
+    lon0, lat0 = g.ll(r0, c0)
+    return {
+        'lon0': round(float(lon0), 6), 'lat0': round(float(lat0), 6),
+        'dlon': round(g.res * MICRO_STEP_PX, 8), 'dlat': round(-g.res * MICRO_STEP_PX, 8),
+        'nx': int(q.shape[1]), 'nz': int(q.shape[0]),
+        'scale': MICRO_SCALE_M,
+        'q': base64.b64encode(q.tobytes()).decode('ascii')
+    }
 
 
 def main():
@@ -441,15 +605,21 @@ def main():
         print('  湖 %-4s %5.2f km²  %3d 点' % (L['name'] or '—', L['area_km2'], len(L['pts'])))
     print('  东湖舟行椭圆', orbit)
 
-    hs = hills(dem, wbm, g)
+    hs, hills_taken = hills(dem, wbm, g)
     for h in hs:
         print('  山 %-4s 峰 %.4f,%.4f  起伏 %5.1f 米（实测 %5.1f）  %d×%d' % (
             h['name'] or '—', h['peak'][0], h['peak'][1], h['relief'], h['measured'], h['nx'], h['nz']))
 
+    micro = micro_relief(dem, wbm, hills_taken, g)
+    mq = np.frombuffer(base64.b64decode(micro['q']), dtype=np.uint8)
+    print('  微地形 %d×%d  最大 %.2f 米  P90 %.2f 米' % (
+        micro['nx'], micro['nz'], float(mq.max()) * micro['scale'], float(np.percentile(mq, 90)) * micro['scale']))
+
     geo = {'yangtze': yz, 'hanshui': han,
            'lakes': [{'name': L['name'], 'pts': L['pts']} for L in lakes],
            'lakeBoat': orbit,
-           'hills': [{k: v for k, v in h.items() if k != 'measured'} for h in hs]}
+           'hills': [{k: v for k, v in h.items() if k != 'measured'} for h in hs],
+           'micro': micro}
     head = ('  /* 由 tools/geodata/extract.py 生成，勿手改。\n'
             '     Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018\n'
             '     provided under COPERNICUS by the European Union and ESA; all rights reserved. */\n')
