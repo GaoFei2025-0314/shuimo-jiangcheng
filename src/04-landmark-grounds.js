@@ -796,13 +796,51 @@
         t => THREE.MathUtils.lerp(2.15, 1.85, t)
       );
 
-      layScenicWalk(
-        '楚天台 · 登台石阶',
-        '楚天台',
-        [[0, 14.6], [0, 19.5], [0, 24.8], [0, 30.2], [.35, 34.2], [.85, 38.2]]
-          .map(([x, z]) => plan(chutian, x, z)),
-        t => THREE.MathUtils.lerp(2.25, 1.85, t)
-      );
+      // The Moshan stair follows the landings of its own graded shoulder.
+      // Keep separate vertices along each edge so the treads and risers do not share normals.
+      function layMoshanStair({ rows }) {
+        const name = '楚天台 · 登台石阶', group = '楚天台';
+        const width = 7.28 * chutian.scale.x;
+        const positions = [], indices = [], edges = [];
+        const pave = (a, b, left = -1, right = 1) => {
+          const v = positions.length / 3;
+          for (const p of [a, b]) {
+            for (const side of [left, right]) {
+              positions.push(p.x + side * width / 2, p.y + .05, p.z);
+              edges.push(side);
+            }
+          }
+          indices.push(v, v + 2, v + 1, v + 1, v + 2, v + 3);
+        };
+        // Sample the centreline at both path joins. On the straight flights the shader
+        // interpolates the same wear gradient between the two edges of each step.
+        function landing(a, b) {
+          pave(a, b, -1, 0);
+          pave(a, b, 0, 1);
+        }
+        // Each landing and the tread that follows it form one continuous flat slab.
+        let back = rows[0].p;
+        for (let i = 1; i < rows.length; i++) {
+          const a = rows[i - 1].p, { p: b, steps } = rows[i];
+          for (let step = 1; step <= steps; step++) {
+            const foot = a.clone().lerp(b, step / steps);
+            const lip = foot.clone().setY(back.y);
+            if (back === rows[0].p) landing(back, lip);
+            else pave(back, lip);
+            pave(lip, foot);
+            back = foot;
+          }
+          cityGround.streets.push({ a, b, width, group, name, scenicWalk: true, planted: true });
+        }
+        landing(back, rows.at(-1).p);
+        const geometry = new THREE.BufferGeometry();
+        geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+        geometry.setAttribute('walkEdge', new THREE.Float32BufferAttribute(edges, 1));
+        geometry.setIndex(indices);
+        geometry.computeVertexNormals();
+        surface(name, group, scenicStone, 'Path', geometry);
+      }
+      layMoshanStair(moshanStair);
 
       layScenicWalk(
         '宝通禅寺 · 山门石阶',
@@ -845,5 +883,13 @@
       }
     }
     buildScenicWalks();
+
+    // Cap the stepped edges and return their outer sides into the sloping soil.
+    for (const sign of [-1, 1]) {
+      const edge = sign * 3.64 * chutian.scale.x;
+      const rows = moshanStair.rows.slice(0, -2).map(({ p }) => [0, .24].map(dx =>
+        V(p.x + edge + sign * dx, p.y + .25, p.z)).sort((a, b) => a.x - b.x));
+      ribbon('磨山 · 石阶压边', '楚天台', curb, 'BankStone', rows, p => p.y - .33);
+    }
   }
   buildLandmarkGrounds();

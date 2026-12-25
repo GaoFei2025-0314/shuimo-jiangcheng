@@ -264,11 +264,13 @@ test('scenic walks build under 3,000 triangles, stay strictly on land, and regis
     'const plan = (site, x, z) => site.localToWorld(V(x, 0, z));',
     'function section(a, b, center, width) { const dx = b.x - a.x, dz = b.z - a.z, h = width / (2 * Math.hypot(dx, dz)); return [V(center.x - dz * h, center.y, center.z + dx * h), V(center.x + dz * h, center.y, center.z - dx * h)]; }',
     'function surface(name, group, material, key, geometry) { const m = new THREE.Mesh(geometry, material); m.name = name; builtMeshes.push(m); return m; }',
+    readSrc('01-core.js').match(/function attachHillFlow\(geometry\) \{[\s\S]*?\n  \}/)[0],
+    readSrc('04-scene.js').match(/function moshanApproach\(site\) \{[\s\S]*?const moshanStair = moshanApproach\(chutian\);/)[0],
     scenicMatch[0],
-    'return { builtMeshes, streets: cityGround.streets, onLand };'
+    'return { builtMeshes, streets: cityGround.streets, onLand, chutian, landHeightAt };'
   ].join('\n');
 
-  const { builtMeshes, streets, onLand } = compileFunction(source, ['THREE', 'decodeBase64'])(THREE, decodeBase64);
+  const { builtMeshes, streets, onLand, chutian, landHeightAt } = compileFunction(source, ['THREE', 'decodeBase64'])(THREE, decodeBase64);
   assert.equal(builtMeshes.length, 4, 'all 4 outer scenic walks are built');
   let totalTriangles = 0;
   for (const mesh of builtMeshes) {
@@ -276,6 +278,8 @@ test('scenic walks build under 3,000 triangles, stay strictly on land, and regis
     const edge = mesh.geometry.getAttribute('walkEdge');
     const idx = mesh.geometry.getIndex();
     assert.ok(edge && edge.count === pos.count, `${mesh.name} defines walkEdge attribute`);
+    const samples = new Set(edge.array);
+    assert.ok([-1, 0, 1].every(value => samples.has(value)), `${mesh.name} has both margins and a centreline`);
     assert.equal(mesh.material.defines.WALK_WEAR, 1, `${mesh.name} enables WALK_WEAR`);
     const tris = idx.count / 3;
     assert.ok(tris > 0, `${mesh.name} has triangles`);
@@ -290,6 +294,36 @@ test('scenic walks build under 3,000 triangles, stay strictly on land, and regis
   }
   assert.ok(totalTriangles < 3000, `total scenic walk triangles (${totalTriangles}) < 3000`);
   assert.ok(streets.length >= 60 && streets.every(s => s.scenicWalk === true && s.planted === true));
+
+  const moshan = streets.filter(s => s.name === '楚天台 · 登台石阶');
+  const end = chutian.worldToLocal(moshan.at(-1).b.clone());
+  assert.ok(Math.abs(end.z - 111) < .01, 'Moshan paving reaches the flat beyond the phoenixes');
+  for (const { a, b } of moshan) {
+    assert.ok(Math.abs(b.x - chutian.position.x) < .001, 'Moshan ascent stays on the building axis');
+    assert.ok((a.y - b.y) / (b.z - a.z) <= .72, 'the stair flights stay below 36 degrees');
+    assert.ok(b.z > a.z && b.y <= a.y + .001, 'Moshan descent is continuous and never climbs back up');
+  }
+  const { position, normal, walkEdge } = builtMeshes.find(m => m.name === '楚天台 · 登台石阶').geometry.attributes;
+  const upper = new Set(), lower = new Set();
+  for (let i = 0; i < position.count; i++) {
+    const p = new THREE.Vector3().fromBufferAttribute(position, i);
+    const gap = p.y - landHeightAt(p);
+    assert.ok(gap >= .02 && gap <= .18, `Moshan stair clearance ${gap}`);
+    chutian.worldToLocal(p);
+    if (Math.abs(walkEdge.getX(i)) !== 1) continue;
+    if (p.z >= 24.52 && p.z <= 26.45) {
+      assert.ok(Math.abs(Math.abs(p.x) - 7.28 / 2) < .001, 'paving matches the summit stair width');
+      upper.add(Math.sign(p.x));
+    }
+    if (Math.abs(p.z - 111) < .01) {
+      assert.ok(Math.abs(p.x) >= 4.25 - 1.64 / 2, 'paving spans the opening between the phoenixes');
+      lower.add(Math.sign(p.x));
+    }
+  }
+  assert.equal(upper.size, 2, 'paving meets both edges of the summit stair');
+  assert.equal(lower.size, 2, 'paving meets both phoenix pedestals at the foot of the hill');
+  const risers = normal.array.filter((n, i) => i % 3 === 2 && n > .99).length / 4;
+  assert.equal(risers, 345 - 22, 'all lower stair risers face downhill');
 });
 
 test('printPlate on plain scroll produces pixel-identical RGBA output to the master baseline', async () => {

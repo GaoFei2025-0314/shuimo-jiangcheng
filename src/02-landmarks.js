@@ -16,19 +16,32 @@
     patina: ['#304847', '#6c9d92'],
     stone: ['#766e63', '#ded5c4'], plaster: ['#9a8466', '#f1e4c8'],
     enamelWhite: ['#e4d9c6', '#fff7e6'],
+    tvWhite: ['#c3c6be', '#fffcf0'], tvGlass: ['#425966', '#8ca8aa'],
+    tvRed: ['#c84b3e', '#ff9163'], tvSteel: ['#697b7f', '#b3c4bd'],
+    tvScreen: ['#243238', '#495958'],
     timber: ['#473831', '#a16f55'], vermilion: ['#623d34', '#b0785e'],
+    chuTile: ['#8b3c28', '#dd8050'], chuLacquer: ['#6b3028', '#c05c43'],
     roofGold: ['#78502e', '#dbb878'], bronze: ['#685336', '#d0ae6e'],
     ink: ['#28312c', '#50564b'], shadow: ['#373b34', '#666452'],
     steel: ['#263e3e', '#7b9389'], deck: ['#646961', '#ada99b'],
     bridgeSteel: ['#3f4544', '#a3a9a5'], granite: ['#6d6b64', '#d3d0c6'],
+    jhGranite: ['#c2ad90', '#f4debc'], jhTrim: ['#d4c1a2', '#fff0d8'],
+    jhDial: ['#589690', '#86bcb3'], jhWindow: ['#52666b', '#84938f'], jhRed: ['#da5040', '#f66945'],
+    wtBrick: ['#bc7054', '#ffbb83'], wtTrim: ['#9c513c', '#e69666'],
+    wtGlass: ['#4c6672', '#a0b8c0'], wtStone: ['#a2927b', '#dfd3bc'], wtSash: ['#7a8485', '#c4c8c5'],
+    towerTile: ['#64381a', '#e6b46e'], towerRed: ['#5c352b', '#d48b61'],
+    lantern: ['#ac3625', '#f5874f'],
     plaqueInk: ['#0c1318', '#2c3842'],
     plaqueGold: ['#c09650', '#f3d88d'],
     suspensionOrange: ['#864432', '#dc895d'],
     glaze: ['#42574e', '#8c9a87'],
+    qcSlate: ['#445255', '#879393'], qcRed: ['#e68059', '#ffb37f'],
+    qcPaint: ['#7cb2a6', '#a9cdba'], qcScreen: ['#786963', '#967e70'],
+    qcGilt: ['#ffe3a3', '#fff3c0'], qcWood: ['#9f7054', '#d79b74'],
     cityWall: ['#a19788', '#ddd6c6'], cityRoof: ['#65736c', '#aaafa0'],
     cityBrick: ['#888578', '#c6b9a6'], cityShade: ['#7f8075', '#b0ac9c']
   };
-  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, shadow:.18, steel:.33, bridgeSteel:.33, glaze:.21 };
+  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, towerTile:.34, towerRed:.28, chuTile:.29, chuLacquer:.24, shadow:.18, steel:.33, bridgeSteel:.33, glaze:.21 };
   const distantCityWash = { cityWall:.27, cityRoof:.68, cityBrick:.43, cityShade:.80 };
   const cityDetail = {cityWall:'CITY_WALL',cityRoof:'CITY_TILE',cityBrick:'CITY_BRICK',cityShade:'CITY_JOINERY'};
   const cityCloseFade = {value:new THREE.Vector2(6,14)};
@@ -69,7 +82,13 @@
     bridgeFinishes[key] = finish;
   }
   const landmarkReflect = {
-    roofGold: .32, bronze: .36, glaze: .28, brownAshlar: .18, blueTile: .26, paleGranite: .09,
+    tvWhite: .17, tvGlass: .46, tvRed: .20, tvSteel: .33, tvScreen: .10,
+    jhGranite: .14, jhTrim: .17, jhWindow: .11, jhDial: .26, jhRed: .15,
+    wtBrick: .10, wtTrim: .07, wtGlass: .32, wtStone: .10, wtSash: .18,
+    roofGold: .32, chuTile: .27, chuLacquer: .22, bronze: .36, glaze: .28,
+    towerTile: .30, towerRed: .18, lantern: .15,
+    qcSlate: .19, qcRed: .23, qcPaint: .24, qcScreen: .10, qcGilt: .33, qcWood: .14,
+    brownAshlar: .18, blueTile: .26, paleGranite: .09,
     firedBrick: .32, redPantile: .25, patina: .28, deepGlass: .08, pineNeedles: .21,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
@@ -90,7 +109,7 @@
       const material = litLandmark(key);
       if (shelteredInk[key]) {
         material.defines.ARCHITECTURE_SHADOW = 1;
-        material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' ? .68 : .60) };
+        material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' || key === 'chuTile' || key === 'towerTile' ? .68 : .60) };
       }
       return [key, material];
     })

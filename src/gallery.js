@@ -32,7 +32,6 @@
     controls.minPolarAngle = .08;
     controls.maxPolarAngle = Math.PI / 2 - .035;
     controls.minZoom = .68;
-    controls.maxZoom = 6;
     controls.rotateSpeed = .65;
     controls.screenSpacePanning = true;
     const keyLight = new THREE.DirectionalLight(0xffedcf, 1.35);
@@ -48,6 +47,8 @@
     scene.add(new THREE.HemisphereLight(0xeaf3ff, 0xffe3c4, .84), keyLight, rim);
 
     const pigments = {
+      jhGranite: 0xd6c5ac, jhTrim: 0xead9bd, jhWindow: 0x455363, jhDial: 0x326a6b, jhRed: 0xbd3026,
+      wtBrick: 0xc47551, wtTrim: 0xa65738, wtGlass: 0x456076, wtStone: 0xa69e8d, wtSash: 0x777c75,
       brownAshlar: 0xa5846b,
       blueTile: 0x3c5062,
       paleGranite: 0xc2bdb0,
@@ -99,15 +100,43 @@
       }
       geo.setAttribute('uv', uv);
     }
+    // 和图录采用相同的 2.5 × 1.64 米砖面，远处由 mipmap 滤去灰缝。
+    function brickTexture() {
+      const tile = document.createElement('canvas');
+      tile.width = tile.height = 512;
+      const ctx = tile.getContext('2d');
+      ctx.fillStyle = '#bcc8d5';
+      ctx.fillRect(0, 0, 512, 512);
+      for (let row = 0; row < 20; row++) {
+        for (let col = 0; col <= 10; col++) {
+          const tone = 218 + ((col % 10 * 17 + row * 23 + row * (col % 10)) % 38);
+          ctx.fillStyle = 'rgb(' + [tone, tone, tone].join(',') + ')';
+          ctx.fillRect((col - row % 2 * .5) * 51.2 + 1, row * 25.6 + 1, 49.2, 23.6);
+        }
+      }
+      const map = new THREE.CanvasTexture(tile);
+      map.wrapS = map.wrapT = THREE.RepeatWrapping;
+      return map;
+    }
+    function brickUV(geo) {
+      const { position: p, normal: n } = geo.attributes;
+      const uv = new THREE.BufferAttribute(new Float32Array(p.count * 2), 2);
+      for (let i = 0; i < p.count; i++) {
+        const top = Math.abs(n.getY(i)) > .7;
+        const u = top ? p.getX(i) : p.getX(i) * n.getZ(i) - p.getZ(i) * n.getX(i);
+        uv.setXY(i, u / 2.5, (top ? p.getZ(i) : p.getY(i)) / 1.64);
+      }
+      geo.setAttribute('uv', uv);
+    }
     const materials = {};
     function finish(key) {
       if (!materials[key]) {
         const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold', 'patina'].includes(key);
         materials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pigments[key]).convertSRGBToLinear(), vertexColors: true,
-          map: key === 'brownAshlar' ? ashlarTexture() : null,
+          map: key === 'brownAshlar' ? ashlarTexture() : key === 'wtBrick' ? brickTexture() : null,
           side: THREE.DoubleSide, metalness: metal ? .22 : .01,
-          roughness: key === 'deepGlass' ? .27 : metal ? .53 : ['glaze', 'roofGold'].includes(key) ? .46 : .84
+          roughness: key === 'deepGlass' ? .27 : metal ? .53 : ['glaze', 'roofGold', 'jhDial', 'jhWindow', 'wtGlass'].includes(key) ? .46 : .84
         });
       }
       return materials[key];
@@ -204,12 +233,14 @@
       renderer.clippingPlanes = [];
       subject.position.setScalar(0);
       subject.scale.setScalar(1);
-      for (const name of key === 'qc' ? ['qc', 'tiemen'] : [key]) addParts(name);
+      // The map has a tight hairpin around Guishan. Use the metre-scale bridge in the gallery.
+      for (const name of key === 'qc' ? ['qc', 'tiemen'] : [key === 'bridge' ? 'bridge_metric' : key]) addParts(name);
       function addParts(name) {
         for (const part of models[name]) {
           if (part.level === 'far') continue;
-          const geo = architectureGeometry(name, part), mat = finish(part.material);
+          const geo = architectureGeometry(key, part), mat = finish(part.material);
           if (part.material === 'brownAshlar') ashlarUV(geo);
+          if (part.material === 'wtBrick') brickUV(geo);
           const sky = geo.getAttribute('skyVisibility').array, color = new Uint8Array(sky.length * 3);
           for (let i = 0; i < sky.length; i++) {
             // Spreading the springer's shadow across a whole spandrel produces dark radial streaks.
@@ -222,6 +253,7 @@
           const mesh = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
           mesh.castShadow = mesh.receiveShadow = true;
           if (name === 'tiemen') placeTiemen(mesh);
+          else if (name === 'qc') mesh.scale.set(.85, .92, .60);
           subject.add(mesh);
         }
       }
@@ -239,8 +271,9 @@
 
     // 固定转轴和取景尺度，转到斜角时也给檐角留出余量。
     const directions = {
+      customs: [.5, .28, 1], watertower: [-.44, .17, 1],
       qc: [-.175, .345, 1], honglou: [.38, .35, 1],
-      tower: [-1.55, .45, .6], bridge: [2.8, 1, 1.35], yingwuzhou: [2.9, 1, 1.03],
+      tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84], yingwuzhou: [2.9, 1, 1.03],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
     };
     let current, dirty = true, resumeAt = 0, previous = 0, frameId = 0;
@@ -285,8 +318,17 @@
       controls.target.clamp(min.copy(limit).negate(), limit);
       camera.position.add(controls.target);
     }
+    const bridgeViews = byId('bridge-views');
+    function selectBridgeShot(shot) {
+      for (const button of bridgeViews.children) {
+        button.setAttribute('aria-pressed', String(button.dataset.shot === shot));
+      }
+    }
     function reset() {
+      bridgeViews.hidden = current !== 'bridge';
+      selectBridgeShot('span');
       camera.position.fromArray(directions[current] || [.54, .53, 1.28]).setLength(4);
+      controls.maxZoom = current === 'bridge' ? 54 : 6;
       camera.zoom = 1;
       controls.target.setScalar(0);
       constrainView();
@@ -308,6 +350,39 @@
       dirty = true;
       rest();
     }
+    // Orthographic close-ups in the metre-scale model's Y-up coordinates.
+    const bridgeShots = {
+      pier: { at: [0, 23, 0], eye: [1, .094, .094], width: 165, height: 78 },
+      gate: { at: [6, 24.5, -581], eye: [1, .23, -.55], width: 114, height: 81 }
+    };
+    bridgeViews.onclick = event => {
+      const shot = event.target.dataset.shot;
+      if (!shot || current !== 'bridge') return;
+      if (shot === 'span') {
+        reset();
+      } else {
+        const {at, eye, width, height} = bridgeShots[shot];
+        controls.target.copy(subject.localToWorld(new THREE.Vector3(...at)));
+        camera.position.fromArray(eye).setLength(4).add(controls.target);
+        camera.zoom = controls.maxZoom;
+        controls.update();
+        fit();
+        const aspect = stage.clientWidth / stage.clientHeight;
+        const widthInMetres = Math.max(width * (aspect < 1 ? .55 : 1), height * aspect);
+        if (shot === 'pier' && aspect < 1) {
+          // A portrait crop needs a supporting pier to give the truss scale.
+          const dz = -64 * subject.scale.x;
+          camera.position.z += dz;
+          controls.target.z += dz;
+        }
+        camera.zoom = Math.min(controls.maxZoom, (camera.right-camera.left) / (widthInMetres * subject.scale.x));
+        constrainView();
+        camera.updateProjectionMatrix();
+        selectBridgeShot(shot);
+        dirty = true;
+      }
+      rest();
+    };
     function orbitBy(yaw, pitch) {
       const pos = new THREE.Spherical().setFromVector3(camera.position.sub(controls.target));
       pos.theta += yaw;

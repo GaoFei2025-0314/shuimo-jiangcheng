@@ -24,11 +24,21 @@ PALETTE = {
     "redPantile": "a85242",
     "deepGlass": "273440",
     "patina": "427877",
+    "jhGranite": "d6c5ac", "jhTrim": "ead9bd", "jhWindow": "455363",
+    "jhDial": "326a6b", "jhRed": "bd3026",
+    "wtBrick": "bc6a47", "wtTrim": "a65738", "wtGlass": "456076", "wtStone": "948d7e",
+    "wtSash": "777c75",
     "stone": "c2b6a0", "plaster": "edddbd", "enamelWhite": "f1e9da", "timber": "8a4c38", "roofGold": "b78846",
+    "chuTile": "b75d35", "chuLacquer": "923529",
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
     "bridgeSteel": "7a8180", "granite": "a8a69e",
+    "towerTile": "c68234", "towerRed": "ac5140", "lantern": "de412c",
+    "qcSlate": "686862", "qcRed": "ba432f", "qcPaint": "297677",
+    "qcScreen": "463633", "qcGilt": "efc570", "qcWood": "905042",
     "plaqueInk": "141b22", "plaqueGold": "e8c774", "suspensionOrange": "c86542",
+    "tvWhite": "e1e2dc", "tvGlass": "4b616d", "tvScreen": "202930",
+    "tvSteel": "657479", "tvRed": "b84234",
     "cityWall": "c3b9a2", "cityRoof": "687168", "cityBrick": "8f8c80", "cityShade": "81847b",
 }
 
@@ -257,7 +267,23 @@ def material(key):
         mat.use_nodes = True
         shader = mat.node_tree.nodes.get("Principled BSDF")
         shader.inputs["Base Color"].default_value = mat.diffuse_color
-        shader.inputs["Roughness"].default_value = .78
+        shader.inputs["Roughness"].default_value = .28 if key in ("jhDial", "jhWindow") else .26 if key == "wtGlass" else .78
+        if key in ("jhGranite", "jhTrim"):
+            pigment_grain(mat, (1.75, 1.75, 6), .54)
+        if key in ("wtStone", "wtTrim", "wtSash"):
+            pigment_grain(mat, (2.8, 2.8, 7), .77)
+        if key in ("towerTile", "towerRed"):
+            shader.inputs["Roughness"].default_value = .43 if key == "towerTile" else .63
+            pigment_grain(mat, (1.6, 1.6, 4), .42)
+        if key in ("qcSlate", "qcRed"):
+            shader.inputs["Roughness"].default_value = .61
+            pigment_grain(mat, (2, 2, 4), .31)
+        if key == "tvWhite":
+            shader.inputs["Roughness"].default_value = .50
+            pigment_grain(mat, (1.4, 1.4, 2), .17)
+        elif key in ("tvSteel", "tvGlass"):
+            shader.inputs["Metallic"].default_value = .5 if key == "tvSteel" else .28
+            shader.inputs["Roughness"].default_value = .42 if key == "tvSteel" else .22
         if key == "firedBrick":
             brick_courses(mat)
         if key in ("brownAshlar", "weatheredAshlar"):

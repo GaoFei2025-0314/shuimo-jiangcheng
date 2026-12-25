@@ -20,14 +20,16 @@ OUTPUT = Path(os.environ.get("WUHAN_STUDIO_OUTPUT", ROOT / "output" / "architect
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
 import mesh
+import bridge_profile
 import landmarks
+import bridge_metric
 import neighborhood
 import tower_park
 import trees
 import architecture_codec
 
 # Rebuilding in the same Blender MCP session should pick up edited model sources.
-for module in (mesh, landmarks, neighborhood, tower_park, trees, architecture_codec):
+for module in (mesh, bridge_profile, landmarks, bridge_metric, neighborhood, tower_park, trees, architecture_codec):
     importlib.reload(module)
 
 STUDIES = {**landmarks.STUDIES, **tower_park.STUDIES}
@@ -225,6 +227,8 @@ def encode_scene(scene):
     for material_key, lod, matrices, frame, verts, indices, oct_normals, _ in encoded_blocks:
         pts = dequantize_points(frame, verts)
         block_points.append(pts)
+        if lod == "far":
+            continue  # An alternate silhouette must not shade the detailed model.
         if matrices is None:
             add_bvh(pts, indices)
         else:
@@ -296,7 +300,8 @@ def studio(scene, name):
     """Soft daylight and a paper-coloured ground, kept editable with the subject."""
     wide = name in ("bridge", "yingwuzhou")
     scene.render.resolution_x, scene.render.resolution_y = (1680, 700) if wide else (1120, 960)
-    directions = {"tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
+    directions = {"tv": (.35, -1, .15), "customs": (.49, -1, .21),
+                  "tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
                   "yingwuzhou": (2.9, -1.03, .89), "guiyuan": (.54, -1, .78),
                   "wuda": (.42, -1, .47)}
     study = STUDIES.get(name)
@@ -330,6 +335,25 @@ def studio(scene, name):
         light.color = (1, .902, .769)
         light.energy = 4.1
         sun.rotation_euler = Vector(getattr(study, "SUN", (.75, .89, -1))).to_track_quat("-Z", "Y").to_euler()
+    elif name == "tv":
+        # Keep the pale shaft legible against the paper in the full-height plate.
+        bg.inputs["Color"].default_value = (.70, .80, .93, 1)
+        bg.inputs["Strength"].default_value = .55
+        light.energy = 4.5
+        light.color = (1, .91, .79)
+        sun.rotation_euler = Vector((.94, .51, -.72)).to_track_quat("-Z", "Y").to_euler()
+    elif name == "customs":
+        bg.inputs["Color"].default_value = (.70, .80, .93, 1)
+        bg.inputs["Strength"].default_value = .55
+        light.energy = 4.5
+        light.color = (1, .92, .81)
+        sun.rotation_euler = Vector((.94, .62, -.72)).to_track_quat("-Z", "Y").to_euler()
+    elif name == "watertower":
+        bg.inputs["Color"].default_value = (.75, .81, .97, 1)
+        bg.inputs["Strength"].default_value = .65
+        light.energy = 4.3
+        light.color = (1, .887, .74)
+        sun.rotation_euler = Vector((.89, .71, -.81)).to_track_quat("-Z", "Y").to_euler()
     floor = mesh.Part("Ground for studio photography", "stone")
     floor.box((0, 0, -.56), (3600, 3600, 1))
     obj = floor.finish()
@@ -351,13 +375,13 @@ def studio(scene, name):
     scene.render.filepath = str(OUTPUT / (name + ".png"))
 
 
-def viewpoint(scene, name, target, direction, width):
+def viewpoint(scene, name, target, direction, width, distance=None):
     lens = bpy.data.cameras.new(name)
     lens.type, lens.ortho_scale, lens.clip_end = "ORTHO", width, 3600
     camera = bpy.data.objects.new(name, lens)
     scene.collection.objects.link(camera)
     direction = Vector(direction).normalized()
-    camera.location = Vector(target) + direction * max(75, width * 1.8)
+    camera.location = Vector(target) + direction * (distance or max(75, width * 1.8))
     camera.rotation_euler = (-direction).to_track_quat("-Z", "Y").to_euler()
     return camera
 
@@ -391,23 +415,35 @@ def bake_model(name, create, render=True):
     window.scene = scene
     try:
         study = STUDIES.get(name)
-        if study:
+        split_web = bool(study) or name in ("tower", "qc", "tv", "customs", "watertower", "yingwuzhou")
+        if split_web:
             create(web=True)
         else:
             create()
         bpy.context.view_layer.update()
         web = encode_scene(scene)
-        if study:
+        if split_web:
             # Render the same footprint and silhouette with joinery and surface relief.
             for obj in list(scene.objects):
                 bpy.data.objects.remove(obj, do_unlink=True)
-            create()
+            if name == "qc":
+                # The atlas has full tilework and no anisotropic map placement.
+                create(on_site=False)
+            else:
+                create()
             bpy.context.view_layer.update()
         # The pass is an independent web mesh but shares the pavilion's full atlas plate.
         if name == "qc":
             landmarks.tiemen.at_quay()
             bpy.context.view_layer.update()
         plates = {}
+        if name == "bridge_metric" and render:
+            studio(scene, "bridge")
+            scene.camera.data.clip_end = 6200
+            plates["bridge"] = plate(scene, "bridge")
+            scene.camera = viewpoint(scene, "武昌引桥与钢桁架", (6, 581, 24.5), (1, .56, .23), 107)
+            scene.render.resolution_x, scene.render.resolution_y = 1120, 680
+            plates["bridge-detail"] = plate(scene, "bridge-detail")
         if name in landmarks.BUILDERS or study:
             studio(scene, name)
             details = []
@@ -422,15 +458,30 @@ def bake_model(name, create, render=True):
                                            ("tower-plaque-north", "北", (0, 1))):
                     skew = (-y * .07, x * .07)
                     details.append((key, viewpoint(scene, label + "面五层匾额",
-                                    (x * 5.15, y * 5.15, 26.56),
-                                    (x + skew[0], y + skew[1], .015), 7.3)))
+                                    (x * landmarks.tower.PLAQUE_RADIUS, y * landmarks.tower.PLAQUE_RADIUS,
+                                     landmarks.tower.PLAQUE_HEIGHT),
+                                    (x + skew[0], y + skew[1], .015), 5.45)))
+            elif name == "tv":
+                details.append(("tv-head", viewpoint(scene, "塔楼环窗",
+                                (0, 0, 114.4), (.44, -1, .17), 48)))
+                details.append(("tv-base", viewpoint(scene, "塔座环屏",
+                                (0, 0, 10.8), (.35, -1, .36), 57)))
+            elif name == "customs":
+                details.append(("customs-clock", viewpoint(scene, "钟楼与表盘",
+                                (0, landmarks.customs.CY, 30.5), (.43, -1, .14), 37)))
+                details.append(("customs-door", viewpoint(scene, "正门与柱廊",
+                                (0, -12, 11), (.12, -1, .05), 38)))
+            elif name == "watertower":
+                details.append(("watertower-crown", viewpoint(scene, "瞭望室与砖檐",
+                                (0, -5.5, 32.75), (-.59, -1, .16), 33)))
+                details.append(("watertower-base", viewpoint(scene, "石基与双门",
+                                (-2.55, -8, 5.92), (-.39, -1, .055), 21.5)))
             elif name == "bridge":
-                details.append(("bridge-detail", viewpoint(scene, "桥头堡与钢梁",
-                                (0, -57, 11), (1.65, -1.2, .56), 75)))
+                viewpoint(scene, "桥头堡与钢梁", (0, -57, 11), (1.65, -1.2, .56), 75)
                 details.append(("bridge-craft", viewpoint(scene, "铸铁栏花 · 鱼戏莲荷",
                                 (5.90, -49.80435, 14.77), (1, -.14, .11), 3.6)))
                 details.append(("bridge-name", viewpoint(scene, "武昌桥头「長江大橋」石刻",
-                                (8.6, 84.7, 9.85), (.12, 1, .06), 4.6)))
+                                (5.67, 86.24, 12.652), (-1, -.075, .075), 2.61, distance=2.4)))
             elif name == "yingwuzhou":
                 details.append(("yingwuzhou-craft", viewpoint(scene, "主缆、吊杆与边梁",
                                 (7.40, -34, 10.6), (.66, .70, .28), 11.8)))
@@ -439,7 +490,8 @@ def bake_model(name, create, render=True):
             mesh.save_project(scene, OUTPUT / (name + ".blend"))
             if not render:
                 return web, plates
-            plates[name] = plate(scene, name)
+            if name != "bridge":  # The metre-scale model supplies the main and detail plates.
+                plates[name] = plate(scene, name)
             for key, camera in details:
                 scene.camera = camera
                 scene.render.resolution_x, scene.render.resolution_y = 1120, 680
@@ -539,9 +591,19 @@ def bake_vegetation():
 def build(only=None, render=True):
     """Rebuild every model, or only the named ones and keep the others' encoded blocks."""
     OUTPUT.mkdir(parents=True, exist_ok=True)
-    models = dict(landmarks.BUILDERS)
+    models = {}
+    for key, create in landmarks.BUILDERS.items():
+        models[key] = create
+        if key == "bridge":
+            models["bridge_metric"] = bridge_metric.build
     models.update(neighborhood.BUILDERS)
     models.update(tower_park.BUILDERS)
+    # The phoenix gate is placed independently at the foot of Moshan.
+    models["moshan_gate"] = landmarks.chutian.foothill
+    if only and "chutian" in only:
+        only = [*only, "moshan_gate"]
+    if only and "bridge" in only:
+        only = [*only, "bridge_metric"]
     target = ROOT / "src" / "architecture.gen.js"
     plate_file = ROOT / "src" / "architecture-plates.gen.js"
     plate_prefix = "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "

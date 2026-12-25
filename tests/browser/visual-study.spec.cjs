@@ -232,6 +232,36 @@ test('each atlas plate opens for its own model, with two architectural detail vi
       await expect(image).not.toHaveAttribute('alt', before);
       await expect(dialog.locator('#atlas-detail')).toHaveAttribute('aria-pressed', 'true');
     }
+    if (key === 'tv') {
+      const detail = dialog.locator('#atlas-detail');
+      for (const [button, title] of [['看塔楼环窗', '塔楼环窗'], ['看塔座环屏', '塔座环屏'], ['看全貌', '建筑全貌']]) {
+        await expect(detail).toHaveText(button);
+        await detail.click();
+        await expect(image).toHaveAttribute('alt', '龟山电视塔 · ' + title);
+        await expect(image).toHaveAttribute('src', /^blob:/);
+        await image.evaluate(image => image.decode());
+      }
+    }
+    if (key === 'customs') {
+      const detail = dialog.locator('#atlas-detail');
+      for (const [button, title] of [['看钟楼', '钟楼'], ['看正门', '正门'], ['看全貌', '建筑全貌']]) {
+        await expect(detail).toHaveText(button);
+        await detail.click();
+        await expect(image).toHaveAttribute('alt', '江汉关 · ' + title);
+        await expect(image).toHaveAttribute('src', /^blob:/);
+        await image.evaluate(image => image.decode());
+      }
+    }
+    if (key === 'watertower') {
+      const detail = dialog.locator('#atlas-detail');
+      for (const [button, title] of [['看塔顶', '塔顶'], ['看石基', '石基'], ['看全貌', '建筑全貌']]) {
+        await expect(detail).toHaveText(button);
+        await detail.click();
+        await expect(image).toHaveAttribute('alt', '汉口水塔 · ' + title);
+        await expect(image).toHaveAttribute('src', /^blob:/);
+        await image.evaluate(image => image.decode());
+      }
+    }
   }
   await select.selectOption('lake');
   await dialog.getByRole('button', { name: '在地图中查看' }).click();
@@ -358,16 +388,17 @@ test('both inscribed bridge names are legible in the atlas and on the physical m
         await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
         const scene = window.__testScene, camera = window.__testCamera, renderer = window.__testRenderer;
         const model = scene.children.find(o => o.userData.modelKey === key);
-        // Both names face along the model's z axis: the bridge's carved tablet and the tower beam's lettering.
-        const carved = key === 'bridge', center = carved ? new THREE.Vector3(8.6,9.85,-84.72) : new THREE.Vector3(0,33.24,1.51);
+        // Wuchang's railing tablet faces the footway (-X). The suspension bridge name faces +Z.
+        const carved = key === 'bridge', center = carved ? new THREE.Vector3(5.67,12.652,-86.24) : new THREE.Vector3(0,33.24,1.51);
         // Find the raised lettering by its actual face plane, independently of material batches.
         const facePoints = mesh => {
           const vertices = mesh.geometry.attributes.position, letters = new THREE.Box3();
           const p = new THREE.Vector3(); let hits = 0;
           for (let i=0; i<vertices.count; i++) {
             p.fromBufferAttribute(vertices,i);
-            const normalOffset = p.z-center.z, lateral = p.x-center.x;
-            if (Math.abs(normalOffset)>.045 || Math.abs(lateral)>(carved ? .8 : 5.4) || Math.abs(p.y-center.y)>(carved ? 1.4 : .61)) continue;
+            const normalOffset = carved ? p.x-center.x : p.z-center.z;
+            const lateral = carved ? p.z-center.z : p.x-center.x;
+            if (Math.abs(normalOffset)>.045 || Math.abs(lateral)>(carved ? .294 : 5.4) || Math.abs(p.y-center.y)>(carved ? .49 : .61)) continue;
             letters.expandByPoint(p); hits++;
           }
           return { mesh, letters, hits };

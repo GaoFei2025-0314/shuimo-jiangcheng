@@ -729,6 +729,31 @@
   #gallery-label .stamp { font-size: 18px; padding: 5px 3px; }
   #gallery-tools { position: absolute; right: var(--gx); top: 50%; transform: translateY(-50%); display: grid; gap: 2px; justify-items: center; }
   #gallery-tools::after { content: ""; width: 21px; border-top: 1px solid var(--hair); margin: 6px 0; }
+  #bridge-views {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    bottom: max(11%, calc(var(--gy) + 46px)); white-space: nowrap; background: var(--wash);
+  }
+  #bridge-views button { position: relative; padding: 0 13px; letter-spacing: .14em; }
+  #bridge-views button + button::before {
+    content: ""; position: absolute; left: 0; height: 12px; border-left: 1px solid var(--hair);
+  }
+  #bridge-views button[aria-pressed="true"] { color: var(--cinnabar); }
+  @media (max-width: 699px) and (min-height: 521px) {
+    #bridge-views { bottom: max(calc(11% + 48px), calc(env(safe-area-inset-bottom) + 104px)); }
+  }
+  @media (max-height: 520px) {
+    #bridge-views { bottom: var(--gy); }
+    #gallery:has(#bridge-views:not([hidden])) #gallery-hint { display: none; }
+  }
+  @media (max-height: 520px) and (max-width: 650px) {
+    #bridge-views { left: 56%; }
+    #bridge-views button { padding: 0 8px; letter-spacing: .04em; }
+    #gallery:has(#bridge-views:not([hidden])) #gallery-spin { font-size: 0; gap: 0; }
+    #gallery-pages { gap: 5px; }
+  }
+  @media (max-height: 520px) and (max-width: 510px) {
+    #bridge-views { left: 50%; bottom: 50px; }
+  }
   #gallery-reset { order: 1; }
   #gallery #gallery-reset svg { width: 21px; }
   #gallery-pages { gap: clamp(6px, 1.2vw, 26px); font: 17px Georgia, serif; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
@@ -874,7 +899,8 @@
       <p class="more-keys">M 音乐 · N 正北 · S 四时 · P 观画 · Esc 收起 / 退出</p>
       <details id="credit">
         <summary tabindex="0">地形 Copernicus DEM GLO-30 · 地名 © OpenStreetMap 贡献者</summary>
-        <p>Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. Place coordinates © OpenStreetMap contributors (ODbL).</p>
+        <p>Terrain produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The organisations in charge of the Copernicus programme by law or by delegation do not incur any liability for any use of the Copernicus WorldDEM-30. Place coordinates © OpenStreetMap contributors (ODbL). Yellow Crane Tower, Qingchuan Pavilion, and Chu Tiantai/phoenix reference meshes by Tripo Studio, rebuilt in Blender.</p>
+        <p>龟山电视塔建模参考汮汐《龟山电视塔》（CC BY-SA 4.0）与长江日报实拍，使用 Tripo 多视图重建及 Blender 精修。江汉关实拍参考来自维基共享资源：ScareCriterion12（CC0），Tigerlihao、Howchou（CC BY-SA 3.0），DragonSamYU、红渡厨（CC BY-SA 4.0）；钟面参考长江日报任勇摄。鹦鹉洲长江大桥实拍参考：Meraj Chhaya（CC BY 2.0）、Howchou（CC BY 4.0）、Glabb（CC BY-SA 3.0）、Liuxingy（CC BY-SA 4.0）及武汉市生态环境局、汉阳文旅、长江日报刘斌；黄鹤归来铜雕参考 User:Vmenkov（CC BY-SA 3.0）及《黄鹤楼设计纪事》。</p>
       </details>
     </div>
   </div>
@@ -962,6 +988,9 @@
     <button id="gallery-grid" aria-label="全部建筑" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部建筑</button>
   </header>
   <div id="gallery-label"><h1 id="gallery-title" aria-live="polite"></h1><span class="stamp" aria-hidden="true">江城</span></div>
+  <div id="bridge-views" role="group" aria-label="长江大桥取景" hidden>
+    <button data-shot="span">全桥</button><button data-shot="pier">钢桁梁</button><button data-shot="gate">桥头堡</button>
+  </div>
   <div id="gallery-tools">
     <button id="gallery-in" aria-label="放大" title="放大"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18M12 3v18"/></svg></button>
     <button id="gallery-out" aria-label="缩小" title="缩小"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h18"/></svg></button>

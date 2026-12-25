@@ -7,6 +7,7 @@ photographs, and the secondary buildings are brought closer to their landmarks.
 from math import ceil, cos, hypot, pi, sin
 
 from mesh import Part
+import qingchuan
 
 
 class Assembly:
@@ -19,8 +20,8 @@ class Assembly:
             self.parts[name, key] = Part(f"{self.name} / {name}", key)
         return self.parts[name, key]
 
-    def finish(self):
-        return [obj for part in self.parts.values() if (obj := part.finish()) is not None]
+    def finish(self, lod=None):
+        return [obj for part in self.parts.values() if (obj := part.finish(lod)) is not None]
 
 
 def slab(part, x, y, w, d, bottom, top):
@@ -210,170 +211,33 @@ def voussoirs(part, x, y, z, radius, depth=.16, width=.24):
         elevation_prism(part, corners, y - depth, y)
 
 
-def qc():
+def qc(*, web=False, on_site=True):
     """Qingchuan Pavilion alone. The three-arch pass has its own mesh key."""
-    site = Assembly("晴川阁 · 铁门关")
+    site = Assembly("晴川阁")
     base = site.part("禹功矶石台 · retaining courses", "stone")
-    # Ease the corner back beside the first pier. Keep the side passage clear.
-    for edge, bottom, top in ((0, -5.4, .45), (.2, .45, .76)):
-        base.prism([(-14-edge, -8.25-edge), (12.92+edge, -8.25-edge),
-                    (12.92+edge, -4.05), (14+edge, -2.62),
-                    (14+edge, 8.95+edge), (-14-edge, 8.95+edge)], bottom, top)
-    slab(base, 0, .25, 23.4, 13.4, .76, 1.75)
-    slab(base, 0, .25, 23.72, 13.72, 1.75, 2.02)
-    flight(site.part("晴川阁 · entry steps", "stone"), 0, -10.35, 6, 3.76, .06, 2.02, 8)
-    floor = site.part("晴川阁 · observation deck", "timber")
-    slab(floor, 0, 0, 15.1, 9.15, 6.57, 6.9)
-    timber_frame(site, "晴川阁 lower bays", 0, 0, 12.4, 7.25, 2.02, 3.77, 5)
-    roof(site, "晴川阁 lower swept eave", 0, 0, 18.7, 11.8, 5.65, 1.17, "ink",
-         inner=(11.2, 6.8), kick=.78)
-    timber_frame(site, "晴川阁 upper bays", 0, 0, 10.6, 6.3, 6.9, 3.07, 5)
-    roof(site, "晴川阁 upper ridge", 0, 0, 15.9, 11.05, 9.85, 2.6, "ink",
-         ridge=.52, kick=.88)
-    balcony(site.part("晴川阁 · riverside balcony", "vermilion"), 0, 0, 14.75, 8.78, 6.9,
-            height=.79, pitch=1.72)
-    plaque(site, "晴川阁", 0, -3.25, 9.41, 2.75, .56)
-    parapet = site.part("禹功矶石台 · river-facing parapet and corner posts", "stone")
-    for sign in (-1, 1):
-        rails(parapet, [(sign * 3.14, -6.48, 2.02), (sign * 11.50, -6.48, 2.02),
-                        (sign * 11.50, 4.95, 2.02)], height=.91, pitch=1.58, width=.27)
-        slab(parapet, sign * 11.5, -6.48, .4, .4, 2.88, 3.04)
+    # Keep #58's front apron while easing the east corner back beside Tiemen's first pier.
+    for margin, z0, z1 in ((0, -5.4, .45), (.19, .45, .76)):
+        w, f = 14+margin, (11.35 if on_site else 9.6)+margin
+        base.prism([(-w, -f+2.4), (-w+2.7, -f), (w-2.7, -f),
+                    (12.92+margin, -f+1.62), (12.92+margin, -4.05), (w, -2.62),
+                    (w, 8.95+margin), (-w, 8.95+margin)], z0, z1)
     courtyard = site.part("绿瓦游廊 · foundations", "stone")
+    landing = .76 + qingchuan.GROUND * qingchuan.scale(on_site)[2]
     for i, (x, y) in enumerate(((-14.8, 1.4), (14.7, 2.2))):
         slab(courtyard, x, y, 6.8, 6.9, -.65, 1.5)
         hall(site, f"附亭 {i + 1}", x, y, 4.65, 4.65, 1.5, 2.82, 2, "glaze",
              wall=None, ridge=0, rise=1.88, kick=.73)
         side = 1 if x > 0 else -1
+        end = abs(x)-3.4
+        slab(courtyard, side*(7.24+end)/2, -.8, end-7.24, 1.44, .74, 1.5)
+        for step in range(3):
+            slab(courtyard, side*(7.476 + step*.30), -.8, .30, 1.44, 1.49,
+                 landing-(landing-1.50)*step/3)
         rails(site.part("绿瓦游廊 · handrails", "timber"),
-              [(side * 8, -.8, 2.02), (side * 12.2, -.8, 1.5)], height=.79, pitch=1.62)
+              [(side * 7.4, -.16, landing), (side * 8.25, -.16, 1.5),
+               (side * 12.2, -.16, 1.5)], height=.79, pitch=1.62)
 
-    return site.finish()
-
-
-def phoenix(site, label, x, y, z, size, facing):
-    """Bronze body, scroll-like tail and fanned flight feathers."""
-    bird = site.part(label, "bronze")
-    def point(dx, dy, dz):
-        return (x + facing * size * dx, y + size * dy, z + size * dz)
-    body = [(.1, 0, .36), (-.14, .21, .46), (-.57, .2, .88), (-.2, .09, 1.16),
-            (-.08, -.07, 1.54), (.07, -.11, 1.56), (.11, -.09, 1.17), (.34, -.13, .83),
-            (.17, .21, .74), (.02, .32, .65)]
-    vertices = [point(px, py + offset, pz) for offset in (-.115, .115) for px, py, pz in body]
-    n = len(body)
-    faces = [tuple(range(n)), tuple(reversed(range(n, 2 * n))),
-             *((i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n))]
-    if facing < 0:
-        faces = [face[::-1] for face in faces]
-    bird.solid(vertices, faces)
-    bird.beam(point(.09, -.08, 1.46), point(.31, -.12, 1.44), size * .076)
-    bird.beam(point(-.03, -.08, 1.54), point(-.22, -.02, 1.69), size * .054)
-    bird.beam(point(.01, 0, .43), point(.03, -.09, .03), size * .066)
-    bird.beam(point(.12, .11, .42), point(.23, .19, .025), size * .074)
-    for i in range(5):
-        a = point(-.26, .05, .83)
-        b = point(-.56 - .065 * i, .19 + .095 * i, 1.16 + i * .048)
-        c = point(-.81 - .068 * i, .13 + .11 * i, 1.47 + i * .07)
-        bird.beam(a, b, size * (.121 - i * .009))
-        bird.beam(b, c, size * (.09 - i * .008))
-    for i in range(4):
-        a = point(-.05, .11, 1.05)
-        b = point(-.22 + .084 * i, .34 + i * .08, 1.15 + i * .09)
-        c = point(-.53 + .05 * i, .57 + i * .10, 1.28 + i * .1)
-        bird.beam(a, b, size * .105)
-        bird.beam(b, c, size * .064)
-
-
-def gable(site, label, x, y, z, w, h):
-    """The orange triangular pediment and timber fretwork at Chu Tiantai."""
-    elevation_prism(site.part(label + " · field", "timber"),
-                    [(x - w / 2, z), (x + w / 2, z), (x, z + h)], y, y + .21)
-    gold = site.part(label + " · painted fascia", "roofGold")
-    gold.solid([(x - w * .54, y - .12, z), (x, y - .12, z + h + .1),
-                (x + w * .54, y - .12, z), (x - w * .54, y + h * 2.6, z - .16),
-                (x, y + h * 2.6, z + h * .84), (x + w * .54, y + h * 2.6, z - .16)],
-               [(0, 1, 4, 3), (1, 2, 5, 4)])
-    gold.beam((x - w / 2, y - .07, z), (x, y - .07, z + h), .18)
-    gold.beam((x + w / 2, y - .07, z), (x, y - .07, z + h), .18)
-    gold.beam((x - w / 2, y - .07, z), (x + w / 2, y - .07, z), .18)
-    for side in (-1, 1):
-        gold.beam((x + side * w * .22, y - .09, z + .13),
-                  (x, y - .09, z + h * .72), .12)
-
-
-def chutian():
-    """Chu Tiantai, with the roof's solitary copper bird and the twin Fengbiao below."""
-    site = Assembly("楚天台 · 凤标")
-    terrace = site.part("章华台式 · stepped retaining terraces", "stone")
-    slab(terrace, 0, .8, 28.6, 26.6, -5.65, 1.02)
-    slab(terrace, 0, 1, 26.6, 24.72, 1.02, 2.4)
-    slab(terrace, 0, 1, 24.1, 21.52, 2.4, 3.68)
-    steps = site.part("磨山中轴 · ascending stairs", "stone")
-    flight(steps, 0, -24.52, 6.7, 7.3, .08, 1.1, 9)
-    slab(steps, 0, -16.68, 8.3, 1.12, .04, 1.1)
-    flight(steps, 0, -16.13, 6.7, 6.48, 1.05, 3.7, 13)
-    stairs = site.part("磨山中轴 · stair balustrades", "stone")
-    for s in (-1, 1):
-        rails(stairs, [(s * 3.48, -24.52, .1), (s * 3.48, -17.22, 1.1),
-                      (s * 3.48, -16.13, 1.1), (s * 3.48, -9.65, 3.7)],
-              height=.85, pitch=1.8, width=.2)
-        slab(terrace, s * 4.52, -25.37, 2.45, 2.16, .01, .72)
-        phoenix(site, f"凤标 · {'east' if s > 0 else 'west'} phoenix", s * 4.52, -25.37, .72, 1.59, -s)
-
-    # The layered terrace ends expose dressed coping above the rough retaining courses.
-    coping = site.part("章华台式 · terrace coping and stair shoulder", "plaster")
-    for y, span, z in ((-12.37, 28.27, 1.02), (-11.22, 26.33, 2.4), (-9.59, 23.94, 3.68)):
-        for sign in (-1, 1):
-            slab(coping, sign * (span / 2 + 3.5) / 2, y, span / 2 - 3.5, .29, z - .18, z + .045)
-            slab(coping, sign * 3.55, y, .48, .46, z - .10, z + .18)
-
-    # The photographed silhouette has broad and narrow roof bands alternating,
-    # with prominent triangular end gables above the narrower roof shoulders.
-    tiers = (
-        (3.68, 21.2, 16.45, 4.62, 1.48, 5),
-        (9.78, 17.4, 13.6, 3.35, .92, 5),
-        (14.03, 14.9, 11.1, 4.23, 1.51, 5),
-        (19.76, 11.1, 8.76, 3.62, .92, 3),
-        (24.28, 8.1, 6.5, 3.63, 2.29, 3),
-    )
-    for i, (z, w, d, h, rise, bays) in enumerate(tiers):
-        label = f"楚天台 · terrace {i + 1}"
-        balcony_floor = site.part(label + " floor", "timber")
-        if i:
-            slab(balcony_floor, 0, 1, w + .2, d + .19, z - .53, z)
-        timber_frame(site, label, 0, 1, w - 1.15, d - 1.06, z, h, bays, style="vermilion")
-        is_top = i == len(tiers) - 1
-        roof_w = w + (3.65 if i % 2 == 0 else 1.82)
-        roof_d = d + (3.17 if i % 2 == 0 else 1.82)
-        ridge = roof(site, label + " roof", 0, 1, roof_w, roof_d, z + h - .12, rise,
-                     "roofGold", inner=None if is_top else (tiers[i + 1][1], tiers[i + 1][2]),
-                     ridge=.38, kick=.63 + .09 * (i % 2 == 0))
-        if i in (2, 4):
-            gable(site, label + " front gable", 0, 1 - d / 2 - .24, z + h + .05, w * .52, rise * .84)
-        if i in (1, 3):
-            balcony(site.part(label + " balcony", "ink"), 0, 1, w + .18, d + .16, z,
-                    height=.74, pitch=1.92, levels=(.79,))
-    phoenix(site, "楚天台顶 · copper phoenix", 0, 1, ridge + .14, .88, 1)
-    plaque(site, "楚天台", 0, -6.77, 7.68, 4.1, .78)
-    # The frontal marble mosaic is reduced to incised stones and a symmetrical bird.
-    mural = site.part("丹凤朝阳 · marble relief", "stone")
-    relief = site.part("丹凤朝阳 · carved panels", "bronze")
-    for s in (-1, 1):
-        mural.box((5.47 * s, -7.15, 5.49), (3.55, .21, 2.62))
-        for j in range(5):
-            relief.beam((5.48 * s, -7.272, 5.1 + .1 * j),
-                        ((6.14 + j * .17) * s, -7.272, 5.46 + j * .2), .065)
-    # A rack of chime bells stands in the open exhibit bay.
-    rack = site.part("展厅 · chime-bell timber rack", "timber")
-    bells = site.part("展厅 · bronze chime bells", "bronze")
-    for x in (-2.35, 2.35):
-        slab(rack, x, -7.58, .24, .26, 3.7, 6.08)
-    for row, z in enumerate((4.78, 6.02)):
-        rack.box((0, -7.58, z), (4.94, .27, .18))
-        for i in range(6):
-            r = .139 + i * .009
-            circular(bells, (i - 2.5) * .68, -7.58,
-                     [(r, z - .61 + .12 * row), (r * .72, z - .23), (.055, z - .08)], 6, sy=.65)
-    return site.finish()
+    return site.finish() + qingchuan.build(web, on_site)
 
 
 def perimeter(site, label, runs, top, color):

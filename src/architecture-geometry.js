@@ -1,5 +1,5 @@
   const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa', 'park_cranes']);
-  const bounceLandmarks = new Set([...sheshanCompound, 'qc', 'tiemen', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
+  const bounceLandmarks = new Set([...sheshanCompound, 'tv', 'qc', 'tiemen', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
   // The neighborhood window panels are baked as two consecutive triangles.
   // Derive pane coordinates on their own plane, so sash and weathering follow every instance.
   function cityPaneCoordinates(coordinates,faces) {
@@ -95,10 +95,10 @@
       object.position.set(20, .028, 8);
       object.scale.setScalar(.274).divide(quayScale);
     } else {
-      // The gallery's Qingchuan roof stands 12.13 local units above its stone terrace.
-      // Use its 17.5 m reference height for both exhibits, leaving a gap past the east court.
-      object.position.set(35.5, 0, 2.35);
-      object.scale.setScalar(12.13 / 17.5);
+      // Main pavilion meshes reverse the map's (.85, .92, .60) quay scale; restoring it yields .66 * .85 per metre.
+      // Mount Tiemen (26 m) at that same scale beside Qingchuan (17.5 m above terrace).
+      object.position.set(30.2, 0, 1.41);
+      object.scale.setScalar(.66 * .85);
     }
     return object;
   }

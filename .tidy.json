@@ -8,11 +8,14 @@
     "dist/": "构建生成的单文件地图",
     "output/": "本地地形数据、可编辑工程、渲染和浏览器检查结果"
   },
-  "rootAllow": ["build.sh"],
+  "rootAllow": [
+    "build.sh"
+  ],
   "keepLocal": {
     "output/architecture/*.blend": "可在 Blender 中直接打开、编辑和渲染的建筑与城市工程",
     "output/architecture/*.glb": "付费生成的 Tripo 多视图参考及 Blender 精修交换模型",
     "output/architecture/*.png": "Blender 相机渲染、网页截图与模型对照图",
-    "output/architecture/*.jpg": "建筑图录、实景参考裁片与场景对照图"
+    "output/architecture/*.jpg": "建筑图录、实景参考裁片与场景对照图",
+    "output/architecture/*.json": "本地实拍参考来源、SHA256 与 Tripo 任务对账记录"
   }
 }

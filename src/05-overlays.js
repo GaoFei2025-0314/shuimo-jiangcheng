@@ -107,7 +107,7 @@
     const townObstacles = [towerSilhouette, new THREE.Box3().setFromObject(tv)];
     const tvPodium = new THREE.Box3().setFromObject(tv);
     tvPodium.min.y = tv.position.y;
-    tvPodium.max.y = tv.position.y + tv.scale.y * 4.22;
+    tvPodium.max.y = tv.position.y + tv.scale.y * 21.90; // 环屏上沿（米）
     const projectedTower = new THREE.Box3(), projection = new THREE.Matrix4();
     const coreSubjects = new Set(['tower', 'tv', 'bridge', 'qc']);
     const lakeSubjects = new Set(['chutian', 'xingyin']);

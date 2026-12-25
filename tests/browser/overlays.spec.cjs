@@ -116,7 +116,8 @@ test('river inscriptions stay sparse and Red Chamber owns its close view', async
   await expect(page.locator('.mark:visible').first()).toBeVisible();
   expect(await page.locator('.mark:visible').count()).toBeLessThanOrEqual(4);
   await page.locator('#b-honglou').click();
-  const span = await page.evaluate(() => {
+  const span = await page.evaluate(async () => {
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     const house = window.__testScene.children.find(node => node.userData.modelKey === 'honglou');
     const box = new THREE.Box3().setFromObject(house), xs = [];
     for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {

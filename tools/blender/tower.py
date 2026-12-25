@@ -21,25 +21,40 @@ def turn(x, y, side):
     return ((x, y), (-y, x), (-x, -y), (y, -x))[side]
 
 
-# One quarter of the roof, beginning on the broad projecting central gallery.
-# Two gallery corners and one diagonal wing per quarter give twelve tips per storey.
-QUARTER = ((-.45, -1, 1), (.45, -1, 1), (.46, -.76, 0),
-           (.83, -.83, .85), (.76, -.46, 0))
-PERIMETER = [(*turn(x, y, side), lift)
-             for side in range(4) for x, y, lift in QUARTER]
+# Metres above the entrance paving, converted uniformly into the map's landmark units.
+UNIT = .646
+PAVING = 2.56
+FLOORS = (0, 12.3, 19.4, 26, 32.6)
+WIDTHS = (30, 22, 22, 22, 18)
+PLAQUE_HEIGHT = PAVING + 37.98 * UNIT
+PLAQUE_RADIUS = WIDTHS[-1] * UNIT / 2 + .13
+
+# Blender sections of the untextured Tripo model (GLB fe59e8da20ae, +X front).
+# Each row is the reach, half-span and lower edge of one projecting portico.
+# Nine folded Y bins from centre to corner, 15th percentile Z at X > .96 * reach.
+# Discard the torn diagonal returns. The aerial constrains those corners separately.
+EAVES = (
+    (.379, .210, (-.3521, -.3531, -.3530, -.3516, -.3529, -.3511, -.3460, -.3370, -.3236)),
+    (.297, .165, (-.1499, -.1504, -.1533, -.1501, -.1524, -.1505, -.1470, -.1405, -.1245)),
+    (.293, .154, (-.0591, -.0604, -.0582, -.0602, -.0596, -.0571, -.0522, -.0424, -.0312)),
+    (.287, .150, ( .0834,  .0827,  .0835,  .0836,  .0846,  .0870,  .0917,  .1016,  .1148)),
+    (.269, .120, ( .2813,  .2791,  .2800,  .2811,  .2805,  .2825,  .2867,  .2945,  .3048)),
+)
+
+
+def elevation(metres):
+    return PAVING + UNIT * metres
 
 
 def perimeter(radius):
-    return [(x * radius, y * radius) for x, y, _ in PERIMETER]
+    """Project the middle bays forward of the square gallery on each face."""
+    return [turn(x * radius, y * radius, side) for side in range(4)
+            for x, y in ((-.455, -1), (.455, -1), (.455, -.84), (.84, -.84), (.84, -.455))]
 
 
 def clipped_square(radius, bevel):
     return [turn(x, -radius, side) for side in range(4)
             for x in (-radius + bevel, radius - bevel)]
-
-
-def edges(points):
-    return zip(points, points[1:] + points[:1])
 
 
 def terrace():
@@ -54,7 +69,8 @@ def terrace():
         intervals = [(-9.9, -3.4), (3.4, 9.9)] if side % 2 == 0 else [(-9.9, 9.9)]
         if side % 2 == 0:
             for i in range(8):
-                z = (i + 1) * .31
+                # Leave the last nosing just below the overlapping stone coping.
+                z = min((i + 1) * .31, 2.468)
                 p = turn(0, -15.20 + .51 * i, side)
                 plinth.box((*p, z / 2), (6.4, .53, z))
             for x in (-3.33, 3.33):
@@ -102,8 +118,6 @@ def raised_tile(part, path, radius, height):
     part.solid(verts, faces)
 
 
-# The crown is a small square pyramid: four lifted corners and four straight eaves.
-CROWN = [(*turn(x, y, side), lift) for side in range(4) for x, y, lift in ((-1, -1, 1), (0, -1, 0))]
 # Fish-tail ridge ornament in (along, up) units: a body rising from the ridge and a split tail.
 FISH = ((0, 0), (.13, .04), (.20, .20), (.15, .40), (.25, .56), (.30, .78), (.17, .66),
         (.09, .84), (.02, .64), (-.10, .74), (-.05, .52), (-.02, .34), (-.10, .14), (-.08, 0))
@@ -129,161 +143,203 @@ def fin(part, origin, direction, outline, scale, thickness):
     part.solid(verts, faces)
 
 
-def roof(level, radius, neck, eave_z, height, outline=PERIMETER, counts=(14, 4, 5, 5, 4),
-         bay_rise=0.0):
-    tiles = Part(f'{level} - gold glazed roof and field tiles', 'roofGold')
-    ridges = Part(f'{level} - rolled hips and sweeping eaves', 'bronze')
-    soffit = Part(f'{level} - underside and eave fascia', 'timber')
-    # Sample straight eave runs more closely across the wide gallery than in a valley.
-    # On the storeys, each projecting gallery carries its own roof: its straight front
-    # eave stands above the diagonal wings and drops back to them at the valleys.
-    stations = []
-    for i, (a, b) in enumerate(edges(outline)):
-        edge = i % len(counts)
-        count = counts[edge]
-        for j in range(count):
-            t = j / count
-            x, y = (a[k] + (b[k] - a[k]) * t for k in (0, 1))
-            curl = a[2] * (1-t)**3.7 + b[2] * t**3.7
-            bay = 0.0
-            if bay_rise:
-                bay = (1.0, (1-t)**1.6, 0.0, 0.0, t**1.6)[edge]
-            stations.append((x, y, curl, j == 0 and a[2] > 0, j % 2 == 0, bay, edge == 0))
+def roof(level, neck, eave, web, parts):
+    """Join four projecting roofs to a square hip, keeping the twelve corners distinct."""
+    reach, span, heights = EAVES[level]
+    # Restore equal depth on the three middle galleries. Widths are measured at the
+    # floors, while these larger spans include the projecting tips and gutter.
+    radius = (20.25, 15.48, 15.48, 15.48, 13.9)[level] * UNIT
+    half = radius * span / reach
+    middle = sum(heights[:5]) / 5
+    sweep = [0] * 5 + [(z - middle) / (heights[-1] - middle) for z in heights[5:]]
+    clearance = 1.16 if level == 0 else .1
+    end = elevation(FLOORS[level + 1] - clearance if level < 4 else 46.4)
+    # Accumulate all five levels into shared quadrant parts instanced once across the four azimuths.
+    tiles, fascia, ridge, ribs = parts
 
-    def point(station, v):
-        x, y, curl, _, _, bay = station[:6]
-        # The upper ring returns to the wall while the outer four bays reach forward.
-        r = radius + (neck - radius) * v
-        wing = 1 + .043 * curl * (1-v)**2
-        return (x * r * wing, y * r * wing,
-                eave_z + height * v**1.65 + (1.18 if level == 1 else 1.38) * curl * (1-v)**2.8
-                + bay_rise * bay * (1-v)**1.3)
+    def sheet(rows):
+        n = len(rows[0])
+        vertices = [pt for row in rows for pt in row]
+        faces = [(j, j+1, j+1+n, j+n) for j in range(len(vertices) - n) if (j+1) % n]
+        tiles.solid(vertices, faces)
+        lower = [(x, y, z-.17) for x, y, z in vertices]
+        fascia.solid(lower, [face[::-1] for face in faces])
+        fascia.solid(vertices[:n] + lower[:n], [(i, i+n, i+n+1, i+1) for i in range(n-1)])
+        raised_tile(ridge, rows[0], .085, .07)
+        for x, y, z in rows[0][1:-1:2]:
+            for side in range(4):
+                repeat('drip', (*turn(x, y, side), z - .16), side*tau/4)
+        # The web gets one narrow highlight per strip. The full scale ribs
+        # on the studio model are pitched and follow every individual tile.
+        if web:
+            for i in range(1, n-1):
+                path = [(row[i][0], row[i][1], row[i][2]+.018) for row in rows]
+                strip = [(x+dx, y, z) for x, y, z in path for dx in (-.024, .024)]
+                ribs.solid(strip, [(j, j+1, j+3, j+2) for j in range(0, len(strip)-2, 2)])
+            return
+        for i in range(n-1):
+            left = [row[i] for row in rows]
+            right = [row[i+1] for row in rows]
+            count = max(1, round((right[0][0]-left[0][0]) / .22))
+            for j in range(count):
+                t = (j+.5)/count
+                path = [tuple(a + t*(b-a) for a, b in zip(p, q)) for p, q in zip(left, right)]
+                raised_tile(ribs, path, .038, .055)
 
-    n = len(stations)
-    rows = (0, .15, .34, .56, .78, 1)
-    top = [point(station, v) for v in rows for station in stations]
-    faces = []
-    for j in range(len(rows)-1):
-        for i in range(n):
-            a, b = j*n+i, j*n+(i+1)%n
-            faces.extend(((a, b, b+n), (a, b+n, a+n)))
-    # Close the neck under the balcony or crown. The ring is star-shaped about (0, 0).
-    center = len(top)
-    top.append((0, 0, eave_z + height))
-    neck_start = (len(rows)-1)*n
-    faces.extend((neck_start+i, neck_start+(i+1)%n, center) for i in range(n))
-    tiles.solid(top, faces)
-    # Matching triangles give the curved roof a constant vertical thickness, including its tips.
-    lower = [(x, y, z-.20) for x, y, z in top]
-    soffit.solid(lower, [face[::-1] for face in faces])
-    soffit.solid(top[:n] + lower[:n],
-                 [(i, i+n, (i+1)%n+n, (i+1)%n) for i in range(n)])
-    raised_tile(ridges, top[:n] + [top[0]], .105, .09)
-    size = 1.25 if level == 'crown' else 1.55 if level == 1 else 1.3
-    for station in stations:
-        x, y, curl, hip, field, bay, front = station
-        if hip:
-            path = [point(station, v) for v in rows]
-            raised_tile(ridges, path, .12, .15)
-            # A short rolled lip, then a glazed fish-tail ornament and two gilt nails up the hip.
-            length = hypot(x, y)
-            dx, dy = x / length, y / length
-            repeat('lip', path[0], atan2(dy, dx))
-            seat = tuple(p + .22*(q-p) for p, q in zip(path[0], path[1]))
-            repeat('fish', (seat[0], seat[1], seat[2] + .08), atan2(dy, dx), (size, .10, size))
-            for f in (.42, .62):
-                stud = tuple(p + f*(q-p) for p, q in zip(path[0], path[1]))
-                repeat('stud', (stud[0], stud[1], stud[2] + .16))
-        elif field:
-            path = [point(station, v) for v in rows[:-1]]
-            # Stop the tile before the neck, following the final planar mesh edge.
-            end = point(station, 1)
-            path.append(tuple(a + .60*(b-a) for a, b in zip(path[-1], end)))
-            raised_tile(tiles, path, .055, .055)
-            # A pointed drip tile hangs below the eave at the foot of each rib.
-            ex, ey, ez = path[0]
-            repeat('drip', (ex, ey, ez - .17), atan2(y, x) + tau/8)
-    if bay_rise:
-        # The gallery roof's own main ridge runs along the facade, closed by two ornaments.
+    def corner(rows, idx, angle):
+        path = [row[idx] for row in rows]
+        raised_tile(ridge, path, .117, .16)
+        scale = .79 if level in (0, 4) else .66
         for side in range(4):
-            run = [s for s in stations[side*n//4:(side+1)*n//4] if s[6]]
-            run.append(stations[(side*n//4 + len(run)) % n])
-            path = [point(s, .40) for s in run]
-            path = [(px, py, pz + .10) for px, py, pz in path]
-            raised_tile(ridges, path, .16, .30)
-            for end, other in ((path[0], path[1]), (path[-1], path[-2])):
-                repeat('fish', (end[0], end[1], end[2] + .18), atan2(end[1]-other[1], end[0]-other[0]),
-                       (size * 1.25, .12, size * 1.25))
-    for part in (tiles, ridges, soffit):
-        part.finish()
+            def on_hip(t, dz):
+                x, y, z = (a + (b-a)*t for a, b in zip(path[0], path[1]))
+                return (*turn(x, y, side), z + dz)
+            yaw = angle + side*tau/4
+            repeat('lip', on_hip(0, .02), yaw, (.72, .72, .72))
+            repeat('fish', on_hip(.09, .15), yaw, (scale, .18, scale))
+            repeat('bell', on_hip(.12, -.13), yaw)
+            for t in (.55, .81):
+                repeat('stud', on_hip(t, .14), yaw)
 
-
-def drum(base, top, radius):
-    """Short square drum between the fifth roof and the crown."""
-    wall = Part('Crown - vermilion drum', 'vermilion', smooth_angle=60, bevel=(0.025, 1))
-    band = Part('Crown - blue-green drum frieze', 'glaze', smooth_angle=60, bevel=(0.02, 1))
-    wall.prism(clipped_square(radius, radius*.18), base - .3, top - .28)
-    band.prism(clipped_square(radius*1.04, radius*.19), top - .30, top)
-    wall.finish()
-    band.finish()
-
-
-def gallery(level, radius, floor, clear):
-    deck = Part(f'{level} - balcony deck and sills', 'timber')
-    columns = Part(f'{level} - vermilion columns and rails', 'vermilion')
-    rail_fret = Part(f'{level} - diamond balcony fretwork', 'vermilion')
-    painted = Part(f'{level} - blue-green tie beams', 'glaze')
-    interior = Part(f'{level} - recessed screens', 'shadow')
-    panels = Part(f'{level} - ochre window transoms', 'plaster')
-    deck.prism(perimeter(radius * 1.055), floor, floor + .29)
-    interior.prism(clipped_square(radius * .64, radius * .16), floor + .28, floor + clear)
-    top = floor + clear
+    # The sides of the projecting hipped roofs join the main slope along
+    # valleys. Keep the centre open above the inscription, including its soffit.
+    hip_radius = radius * .877
+    shoulder = eave - (1.36 if level == 4 else .34)
+    run = radius - (neck/.84 if level < 4 else radius*.61)
+    inner = half * (.5 if level == 4 else .54)
+    high = end - .04 if level < 4 else elevation(42.95)
+    steps = (0, .15, .34, .56, .78, 1)
+    rows, wings = [], []
+    for t in steps:
+        w = half + (inner-half)*t
+        h = eave + (high-eave)*t**1.55
+        rows.append([(w*i/8, -radius+t*run, h + sweep[abs(i)] * 1.15 * (1-t)**2.7)
+                     for i in range(-8, 9)])
+        # The diagonal hip and both flanks meet the same upper square.
+        r = hip_radius + ((radius*.45 if level == 4 else neck) - hip_radius)*t
+        valley = half*.93 + (inner - half*.93)*t
+        h = shoulder + ((elevation(41.7) if level == 4 else end) - shoulder)*t**1.46
+        wings.append([(valley + (r-valley)*i/7, -r,
+                       h + 1.03 * (i/7)**4.8 * (1-t)**2.5) for i in range(8)])
+    sheet(rows)
+    for sign, idx in ((-1, 0), (1, -1)):
+        flank = wings if sign > 0 else [[(-x, y, z) for x, y, z in reversed(row)] for row in wings]
+        sheet(flank)
+        if sign > 0:
+            corner(flank, -1, -tau/8)
+        corner(rows, idx, -tau/4 + sign*tau/8)
+        # Share actual vertices across the return, from the lifted tip down
+        # to the valley. Curl is steepest on the outermost strip of tiles.
+        returns = []
+        for row, wing, t in zip(rows, flank, steps):
+            a, b = row[idx], wing[-1-idx]
+            strip = [(a[0]+(b[0]-a[0])*s, a[1]+(b[1]-a[1])*s,
+                      b[2]+(a[2]-b[2])*(1-s)**(2-t)) for s in (0, .24, .52, .8, 1)]
+            returns.append(strip[::sign])
+        sheet(returns)
+        raised_tile(ridge, returns[-1], .075, .10)
+    ridge.box((0, -radius+run, high+.055), (2*inner+.22, .23, .2))
     for side in range(4):
+        for sign in (-1, 1):
+            repeat('ridge_end', (*turn(sign*inner, -radius+run, side), high+.15),
+                   side*tau/4 + (tau/2 if sign < 0 else 0), (.7, .13, .7))
+
+    # Close the back slope under the upper gallery or against the central pyramid.
+    back = wings[-1][0]
+    edge = [(-back[0], *back[1:]), back]
+    tiles.solid([rows[-1][0], rows[-1][-1], *edge], [(0, 1, 3, 2)])
+    if level == 4:
+        # The central field rises continuously from the four dormers to the gourd.
+        x, y, z = wings[-1][-1]
+        center = [[(u * r, -r, h) for u in (-1, 1)] for r, h in ((x, z), (neck, end))]
+        tiles.solid(center[0]+center[1], [(0, 1, 3, 2)])
+        raised_tile(ridge, [center[0][1], center[1][1]], .115, .15)
+        for i in range(-14, 15):
+            u = i/15
+            raised_tile(ribs, [(u*x, y, z), (u*x*.18, y*.18, z+(end-z)*.87)], .04, .05)
+        for i in range(-7, 8):
+            raised_tile(ribs, [(inner*i/8, -radius+run, high), (inner*i/8, y, z)], .045, .05)
+
+
+def gallery(level, radius, floor, eave, parts):
+    """Square wings behind the projecting bays. The screens enclose a recessed hall."""
+    ground = level == 0
+    deck = Part(f'{level+1} · 楼板与挑台', 'stone' if ground else 'timber')
+    deck.prism(perimeter(radius), floor - (.15 if ground else .42), floor)
+    if level == 1:
+        # The broad second gallery sits above a recessed band behind the lower ridge.
+        deck.prism(perimeter(radius*.97), floor-1.28, floor-.4)
+    deck.finish()
+    core = Part(f'{level+1} · 内厅', 'shadow')
+    wall = radius * (.62 if ground else .61)
+    core.prism(clipped_square(wall, wall*.17), floor, eave+.12)
+    if ground:
+        core.prism(clipped_square(wall, .55), eave, elevation(FLOORS[1])-.65)
+    core.finish()
+    frame, paint, joinery, trim = parts
+    # A lower ceiling over the side returns keeps the upturned corners open.
+    reach = radius - .24
+    half = radius * .425
+    wing = radius * .84 - .24
+    front = -reach
+    side_z = eave - (1.4 if level == 4 else .36)
+    ceiling = Part(f'{level+1} · 廊顶', 'timber')
+    ceiling.prism(clipped_square(wing+.2, .25), side_z-.28, side_z+.02)
+    ceiling.finish()
+    frame.box((0, (front-wing)/2, eave-.24), (half*2+.19, reach-wing+.2, .25))
+    frame.box((0, front, eave-.44), (half*2+.4, .38, .46))
+    # A narrow gilded line and green beam frieze stay legible in the shade.
+    trim.box((0, front-.24, eave-.58), (half*2+.18, .032, .048))
+    for x in (-half*2/3, 0, half*2/3):
+        trim.box((x, front-.24, eave-.44), (.36, .038, .09))
+    paint.box((0, front-.192, eave-.46), (half*2+.24, .08, .22))
+    frame.box((0, -wing, side_z-.42), (wing*2+.36, .36, .41))
+    paint.box((0, -wing-.177, side_z-.41), (wing*2+.24, .08, .19))
+    for sign in (-1, 1):
+        frame.box((sign*half, (front-wing)/2, eave-.48), (.32, reach-wing+.3, .52))
+    # The recessed gallery disappears into a timber header under each slope.
+    if level < 4:
+        frame.box((0, -reach+.54, eave+.04), (2*half+.26, .62, .56))
+    for side in range(4):
+        angle = side*tau/4
+
         def at(x, y, z):
             return (*turn(x, y, side), z)
 
-        def box(part, x, y, z, w, d, h):
-            part.box(at(x, y, z), (w, d, h), side*tau/4)
-
-        # The openings sit behind a deep gallery, in contrast to its outer columns.
-        for i in (-1, 0, 1):
-            x = i * radius * .294
-            w = radius * .25
-            box(panels, x, -radius*.645, top-.74, w, .10, .36)
-            box(columns, x - w*.55, -radius*.66, floor+clear*.5, .13, .14, clear-.60)
-            box(columns, x, -radius*.66, top-.74, .07, .15, .4)
-        box(painted, 0, -radius*.925, top-.27, radius*.92, .29, .29)
-        box(deck, 0, -radius*.927, top-.05, radius*.99, .38, .15)
-
-        # Outer square galleries and the four diagonal returns have their own columns.
-        positions = [(-radius*.43, -radius*.92), (-radius*.15, -radius*.92),
-                     (radius*.15, -radius*.92), (radius*.43, -radius*.92),
-                     (radius*.73, -radius*.73)]
-        for x, y in positions:
-            cx, cy = turn(x, y, side)
-            repeat('col_ground' if level == 1 else 'col_upper', (cx, cy, floor + .28))
-            repeat('col_base', (cx, cy, floor + .28), 0.0, (1.22, 1.22, 1.0) if level == 1 else (1.0, 1.0, 1.0))
-            box(painted, x, y, top-.26, .74, .42, .17)
-            repeat('bracket', at(x, y, top), side*tau/4)
-
-        if level == 1:
+        # Four posts along the main portico. Its side returns meet the square
+        # at two recessed posts, then turn the corner on shared diagonal posts.
+        posts = [(k*half, front, eave) for k in (-1, -1/3, 1/3, 1)]
+        posts.extend([(half, -wing, side_z), (-half, -wing, side_z), (wing, -wing, side_z)])
+        for x, y, z in posts:
+            scale = 1.25 if ground else 1.08
+            repeat('column', at(x, y, floor), angle, (scale, scale, z-.43-floor))
+            repeat('col_base', at(x, y, floor), angle, (scale, scale, 1))
+            repeat('bracket', at(x, y, z-.22), angle)
+        for i in range(-2, 3):
+            step = wall*.32
+            for kind in ('screen', 'transom'):
+                repeat(kind, at(step*i, -wall-.035, floor), angle, (step, 1, eave-floor-.45))
+        if ground:
+            # The red pendants sit behind the front columns and below the lintel.
+            for i in (-1, 1):
+                for k in (.22, .61):
+                    repeat('lantern', at(i*k*half, front+1.10, eave-1.04), angle, (1.6, 1.6, 1.3))
+                repeat('lantern', at(i*wing*.82, -wing+1.04, side_z-1.22), angle, (1.4, 1.4, 1.2))
             continue
-        for (x0, y0, _), (x1, y1, _) in list(edges(PERIMETER))[5*side:5*side+5]:
-            x0, y0, x1, y1 = (v * radius * 1.025 for v in (x0, y0, x1, y1))
-            def rail(t, h):
-                return (x0 + t*(x1-x0), y0 + t*(y1-y0), floor + h)
-            bays = max(1, round(hypot(x1-x0, y1-y0) / 1.25))
-            for h in (.46, .98):
-                columns.beam(rail(0, h), rail(1, h), .11)
-            for j in range(bays):
-                a, b = j/bays, (j+1)/bays
-                columns.beam(rail(a, .29), rail(a, 1.04), .13)
-                if y0 == y1 or x0 == x1:
-                    rail_fret.beam(rail(a, .47), rail((a+b)/2, .89), .072)
-                    rail_fret.beam(rail((a+b)/2, .89), rail(b, .47), .072)
-    for part in (deck, columns, painted, interior, panels):
-        part.finish()
-    rail_fret.finish('near')
+        # Railings run around the recesses as well as across the broad front.
+        path = [(-.455, -1), (.455, -1), (.455, -.84), (.84, -.84), (.84, -.455), (1, -.455)]
+        for (x, y), (u, v) in zip(path, path[1:]):
+            length = radius * hypot(u-x, v-y)
+            count = max(1, round(length/1.23))
+            for i in range(count):
+                t = i/count
+                pt = at(radius*(x+(u-x)*t), radius*(y+(v-y)*t), floor)
+                repeat('rail', pt, angle+atan2(v-y, u-x), (length/count, 1, 1))
+                repeat('fret', pt, angle+atan2(v-y, u-x), (length/count, 1, 1))
+
+    for i in range(-2, 3):
+        x = i * wall*.32
+        joinery.box((x, -wall-.08, floor+(eave-floor)*.45), (.086, .15, (eave-floor)*.90))
 
 
 # The inscriptions read right to left. Outlines come from tools/fonts/glyphs.py
@@ -366,55 +422,62 @@ def board(parts, side, y, z, width, height, depth, insets=((.04, .046), (.18, .0
     return front
 
 
-def top_plaque(side, radius, parts, seal, carving):
+def top_plaque(side, parts, seal, carving, web=False):
     lacquer, gold, mount = parts
-    y, z, width, height = -radius-.13, 26.56, 4.99, 2.42
+    y, z, width, height = -PLAQUE_RADIUS, PLAQUE_HEIGHT, 5.5*UNIT, 2.7*UNIT
 
     def box(part, x, normal, h, w, d, t):
         part.box((*turn(x, normal, side), h), (w, d, t), side*tau/4)
 
-    box(mount, 0, y+.41, z-.97, 4.63, .60, .27)
+    box(mount, 0, y+.41, z-.75, 3.48, .60, .27)
     front = board((lacquer, gold), side, y, z, width, height, .27)
-    for x in (-1.42, 1.42):
-        box(mount, x, y+.09, z-1.21, .35, .55, .26)
-        box(gold, x, y-.197, z-1.18, .32, .09, .23)
+    for x in (-1.05, 1.05):
+        box(mount, x, y+.09, z-.91, .35, .55, .26)
+        box(gold, x, y-.197, z-.88, .32, .09, .23)
     text = TOP_TEXT[side]
-    pitch, scale = (1.30, .00128) if len(text) == 3 else (.99, .00092)
-    raised_inscription(gold, text, side, front-.015, z-.02, pitch, scale, .021)
+    pitch, scale = (.91, .00091) if len(text) == 3 else (.69, .00065)
+    raised_inscription(gold, text, side, front-.015, z-.02, pitch, scale, .021, face_only=web)
     # Date column at the upper right, signature and a red seal at the lower left.
     for k in range(6):
-        box(gold, 2.13, front-.012, z+.78-k*.105, .07, .024, .07)
+        box(gold, 1.49, front-.012, z+.56-k*.083, .07, .024, .07)
     for k in range(4):
-        box(gold, -2.13, front-.012, z-.12-k*.105, .07, .024, .07)
-    box(seal, -2.13, front-.012, z-.66, .13, .024, .13)
+        box(gold, -1.49, front-.012, z-.10-k*.075, .07, .024, .07)
+    box(seal, -1.49, front-.012, z-.50, .13, .024, .13)
     # Carved brackets hang from the eave on both sides of the board.
-    scroll = ((0, 1.50), (.62, 1.50), (.58, 1.18), (.42, .98), (.50, .74), (.36, .50),
+    scroll = ((0, 1.50), (.62, 1.38), (.61, .96), (.57, .71), (.44, .63), (.31, .51),
               (.20, .40), (.24, .12), (.10, -.32), (0, -.78))
     for sign in (-1, 1):
-        outline = [(sign*(width/2 + .02 + u), z+h) for u, h in scroll]
+        def relief(u, v):
+            return (*turn(sign * (width/2 + u*2.96), y-.082, side), z+v*.87)
+        for line in (((.09, .28), (.21, .52), (.42, .68), (.58, .72)),
+                     ((.22, .52), (.24, .68), (.17, .73), (.11, .65), (.16, .59)),
+                     ((.36, .64), (.43, .56), (.53, .60), (.50, .66))):
+            for p, q in zip(line, line[1:]):
+                mount.beam(relief(*p), relief(*q), .036)
+        outline = [(sign*(width/2 + .02 + u*3.38), z+min(h*.61, .74)) for u, h in scroll]
         upright(carving, side, outline, y-.07, y+.07)
 
 
-def ground_plaque(side, radius, parts, mount):
+def ground_plaque(side, radius, parts, mount, web=False):
     lacquer, gold = parts
-    y, z, width, height = -radius*.925 - .21, 5.55, 3.30, .82
+    y, z, width, height = -radius-.04, elevation(7.18), 3.30, .82
     front = board((lacquer, gold), side, y, z, width, height, .12, ((.03, .036), (.085, .024)))
     for x in (-1.05, 1.05):
         mount.box((*turn(x, y+.12, side), z+.47), (.16, .30, .14), side*tau/4)
-    raised_inscription(gold, GROUND_TEXT[side], side, front-.012, z-.02, .70, .00050, .016)
+    raised_inscription(gold, GROUND_TEXT[side], side, front-.012, z-.02, .70, .00050, .016, face_only=web)
 
 
 def couplets(side, radius, parts):
     """Paired column boards beside the ground-floor entrance, lettered as gilt blocks."""
     lacquer, gold = parts
-    for x in (-radius*.15, radius*.15):
-        y = -radius*.92 - .25
-        lacquer.box((*turn(x, y, side), 3.98), (.32, .07, 2.10), side*tau/4)
+    for x in (-radius*.425/3, radius*.425/3):
+        y = -radius+.03
+        lacquer.box((*turn(x, y, side), 4.51), (.32, .07, 3.25), side*tau/4)
         for k in range(7):
-            gold.box((*turn(x, y-.045, side), 4.80-k*.27), (.17, .03, .17), side*tau/4)
+            gold.box((*turn(x, y-.045, side), 5.80-k*.42), (.17, .03, .17), side*tau/4)
 
 
-def plaques(radii):
+def plaques(radii, web=False):
     top = (Part('Fifth gallery - black lacquer name boards', 'plaqueInk', local_frame=True),
            Part('Fifth gallery - gilded inscriptions and fillets', 'plaqueGold', local_frame=True),
            Part('Fifth gallery - plaque bearers', 'timber', local_frame=True))
@@ -424,37 +487,56 @@ def plaques(radii):
               Part('Ground gallery - gilded inscriptions and couplet letters', 'plaqueGold', local_frame=True))
     hooks = Part('Ground gallery - plaque hooks', 'timber', local_frame=True)
     for side in range(4):
-        top_plaque(side, radii[-1], top, seal, carving)
-        ground_plaque(side, radii[0], ground, hooks)
+        top_plaque(side, top, seal, carving, web)
+        ground_plaque(side, radii[0], ground, hooks, web)
         couplets(side, radii[0], ground)
     for part in (*top, seal, carving, *ground, hooks):
         part.finish()
 
 
 def spire(base):
-    finial = Part('Crown - turned bronze gourd and spire', 'bronze', smooth_angle=55, local_frame=True)
-    profile = ((.64, -.04), (.58, 0), (.67, .14), (.53, .29), (.34, .39), (.62, .62),
-               (.71, .88), (.62, 1.17), (.32, 1.39), (.29, 1.55),
-               (.44, 1.68), (.49, 1.89), (.33, 2.10), (.17, 2.19),
-               (.15, 2.44), (.065, 2.63), (.026, 2.90), (.0, 3.04))
-    finial.lathe(profile, center=(0.0, 0.0, base), sides=24)
-    finial.finish()
+    """Five-metre gourd, with its red marker at the published 51.4 m height."""
+    cap = Part('攒尖顶 · 宝顶', 'bronze', smooth_angle=55, local_frame=True)
+    profile = ((1.1, -.23), (1.15, .07), (.82, .33), (.54, .52), (.98, .88), (1, 1.37),
+               (.88, 1.68), (.50, 1.94), (.69, 2.21), (.72, 2.52), (.59, 2.80),
+               (.32, 3.13), (.29, 3.43), (.45, 3.64), (.17, 3.93), (.14, 4.26))
+    cap.lathe([(r*UNIT, h*UNIT) for r, h in profile], center=(0, 0, base), sides=24)
+    cap.finish()
+    marker = Part('宝顶 · 航标灯', 'lantern', smooth_angle=60)
+    marker.lathe([(.11, -.24), (.23, -.13), (.26, 0), (.23, .14), (.12, .23), (0, .4*UNIT)],
+                 center=(0, 0, base+4.6*UNIT), sides=12)
+    marker.finish()
 
 
-def ornaments():
+def ornaments(web):
     """One prototype per repeated ornament, column, baluster and bracket set."""
+    def fillet(part, center, size):
+        # Thin upright lattice pieces read as double-sided strips on the map.
+        if not web:
+            part.box(center, size)
+            return
+        x, y, z = center
+        w, d, h = size
+        part.solid([(x+u*w, y-d/2, z+v*h) for u, v in
+                    ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5))], [(0, 1, 2, 3)])
+
+    tail = [FISH[j] for j in (0, 2, 5, 6, 7, 8, 9, 12)] if web else FISH
     fish = Part('Roofs - glazed fish-tail ridge ornaments', 'roofGold', smooth_angle=45)
-    fin(fish, (0, 0, 0), (1, 0), FISH, 1, 1)
+    fin(fish, (0, 0, 0), (1, 0), tail, 1, 1)
 
     lip = Part('Roofs - rolled hip lips', 'bronze', smooth_angle=65)
     slices = ((-.20, .02, .16), (.04, .17, .15), (.16, .30, .07))
-    verts = [(d + cos(k*tau/8)*r, sin(k*tau/8)*r, h) for d, h, r in slices for k in range(8)]
-    quads = [(j*8+k, j*8+(k+1)%8, (j+1)*8+(k+1)%8, (j+1)*8+k)
-             for j in range(len(slices)-1) for k in range(8)]
-    lip.solid(verts, quads + [tuple(range(len(verts)-8, len(verts)))])
+    n = 5 if web else 8
+    verts = [(d + cos(k*tau/n)*r, sin(k*tau/n)*r, h) for d, h, r in slices for k in range(n)]
+    quads = [(j*n+k, j*n+(k+1)%n, (j+1)*n+(k+1)%n, (j+1)*n+k)
+             for j in range(len(slices)-1) for k in range(n)]
+    lip.solid(verts, quads + [tuple(range(len(verts)-n, len(verts)))])
 
     stud = Part('Roofs - gilt hip nails', 'bronze')
-    stud.box((0, 0, 0), (.11, .11, .11))
+    if web:
+        stud.lathe(((.075, 0), (0, .08)), sides=4, cap_bottom=False)
+    else:
+        stud.box((0, 0, 0), (.11, .11, .11))
 
     drip = Part('Roofs - pointed drip tiles', 'roofGold')
     w = .065
@@ -463,7 +545,8 @@ def ornaments():
 
     # Compact 3-piece stepped dougong bracket set (cap block, cross arm and cantilevered ang).
     bracket = Part('Galleries - interlocking bracket sets', 'timber')
-    bracket.box((0, 0, -.52), (.46, .46, .20))
+    if not web:
+        bracket.box((0, 0, -.52), (.46, .46, .20))
     bracket.box((0, -.08, -.31), (.76, .28, .18))
     bracket.beam((0, .12, -.62), (0, -.64, .08), .21, .23)
 
@@ -479,44 +562,81 @@ def ornaments():
     post_finial.lathe(((.15, 0.0), (.175, .07), (.11, .14), (0.0, .24)),
                       sides=8, cap_bottom=False)
 
-    def make_column(name, radius, height):
-        col = Part(name, 'vermilion', smooth_angle=60)
-        col.lathe(((radius, 0.0), (radius, height * 0.48), (radius, height)),
-                  sides=10, cap_bottom=False, cap_top=False)
-        return col
-
-    col_ground = make_column('Ground gallery - turned vermilion columns', .19, 3.95 - .46)
-    col_upper = make_column('Upper galleries - turned vermilion columns', .155, 3.58 - .46)
-
-    col_base = Part('Galleries - moulded column drum bases', 'timber', smooth_angle=60)
-    col_base.lathe(((.22, 0.0), (.205, .13), (.165, .21)), sides=8, cap_bottom=False)
-
-    # Nails, drip tiles and upper balusters are sub-pixel afar; draw them only close up.
+    column = Part('回廊 · 赭红圆柱', 'towerRed', smooth_angle=60)
+    column.lathe(((.162, 0), (.162, 1)), sides=8 if web else 12, cap_bottom=False, cap_top=False)
+    col_base = Part('回廊 · 柱础', 'stone', smooth_angle=60)
+    if web:
+        col_base.lathe(((.23, 0), (.162, .22)), sides=8, cap_bottom=False, cap_top=False)
+    else:
+        col_base.lathe(((.23, 0), (.21, .13), (.162, .22)), sides=8, cap_bottom=False)
+    rail = Part('回廊 · 栏杆', 'towerRed')
+    for z in (.10, .66):
+        fillet(rail, (.5, 0, z), (1, .092, .09))
+    fillet(rail, (0, 0, .39), (.078, .12, .78))
+    fret = Part('回廊 · 回纹栏心', 'towerRed')
+    for x in (.25, .75):
+        fillet(fret, (x, 0, .38), (.26, .053, .06))
+        for sign in (-1, 1):
+            fillet(fret, (x+sign*.12, 0, .38+sign*.125), (.05, .061, .25))
+            fillet(fret, (x+sign*.19, 0, .38+sign*.15), (.17, .053, .05))
+    screen = Part('内厅 · 朱漆槅扇', 'timber')
+    for x in (-.49, -.25, .25, .49):
+        fillet(screen, (x, 0, .5), (.045, .08, 1))
+    for z in (.23, .7, .87):
+        fillet(screen, (0, 0, z), (.98, .092, .045))
+    transom = Part('内厅 · 槅扇横披', 'plaster')
+    for x in (-.365, 0, .365):
+        fillet(transom, (x, .008, .785), (.17 if x else .42, .058, .115))
+    lantern = Part('门厅 · 宫灯', 'lantern', smooth_angle=50)
+    if web:
+        lantern.lathe(((0, -.91), (.32, -.69), (.40, -.47), (.09, -.24), (.036, .82)),
+                      sides=6, cap_top=False)
+    else:
+        lantern.lathe(((.10, -.93), (.10, -.79), (.20, -.78), (.35, -.65), (.40, -.47),
+                       (.34, -.34), (.11, -.25), (.036, -.23), (.036, .82)), sides=10)
+    bell = Part('檐下 · 风铃', 'bronze')
+    if web:
+        bell.lathe(((.083, -.30), (.016, .03)), sides=5, cap_top=False)
+    else:
+        bell.lathe(((.083, -.30), (.059, -.18), (.016, -.13), (.016, .03)), sides=6)
+    ridge_end = Part('正脊 · 吻兽', 'bronze')
+    fin(ridge_end, (0, 0, 0), (1, 0), tail, 1, 1)
     for kind, part, lod in (
         ('fish', fish, None), ('lip', lip, None), ('stud', stud, 'near'), ('drip', drip, 'near'),
         ('bracket', bracket, None), ('terrace_post', terrace_post, None), ('stair_newel', stair_newel, None),
-        ('post_finial', post_finial, None), ('col_ground', col_ground, None),
-        ('col_upper', col_upper, None), ('col_base', col_base, None),
+        ('post_finial', post_finial, None), ('column', column, None), ('col_base', col_base, None),
+        ('screen', screen, 'near'), ('transom', transom, None), ('lantern', lantern, None), ('rail', rail, None), ('fret', fret, 'near'),
+        ('bell', bell, 'near'), ('ridge_end', ridge_end, None),
     ):
         part.instance(REPEATS.pop(kind), lod)
 
 
-def build():
+def build(*, web=False):
     REPEATS.clear()
     terrace()
-    floors = (2.46, 8.80, 14.08, 19.34, 24.60)
-    radii = (8.55, 6.63, 6.04, 5.54, 5.02)
-    for i, (floor, radius) in enumerate(zip(floors, radii)):
-        clear = 3.95 if i == 0 else 3.58
-        gallery(i+1, radius, floor, clear)
-        eave_z = floor + clear - .42
-        neck = radii[i+1] * .91 if i+1 < len(radii) else 2.25
-        rise = floors[i+1] - eave_z + .10 if i+1 < len(floors) else 2.0
-        roof(i+1, radius*1.34, neck, eave_z, rise, bay_rise=.62 if i == 0 else .55)
-    plaques(radii)
-    # Above the fifth roof a short drum lifts a small square pyramid and its gourd.
-    base = floors[-1] + 3.58 - .42 + 2.0
-    drum(base, base + 1.0, 2.05)
-    roof('crown', 3.15, .26, base + .72, 2.35, outline=CROWN, counts=(6, 6))
-    spire(base + .72 + 2.35 - .04)
-    ornaments()
+    radii = [width * UNIT / 2 for width in WIDTHS]
+    mounts = [placement((0, 0, 0), side*tau/4) for side in range(4)]
+    roof_parts = (
+        Part('屋面 · 琉璃瓦', 'towerTile'),
+        Part('屋面 · 檐板与椽底', 'timber'),
+        Part('屋面 · 正脊与垂脊', 'bronze'),
+        Part('屋面 · 筒瓦', 'roofGold'),
+    )
+    gallery_parts = (
+        Part('回廊 · 额枋', 'timber'),
+        Part('回廊 · 青绿彩画', 'glaze'),
+        Part('回廊 · 朱廊', 'vermilion'),
+        Part('回廊 · 金线与雀替', 'bronze'),
+    )
+    for level, radius in enumerate(radii):
+        eave = elevation((8.32, 17.04, 23.63, 30.23, 39.96)[level])
+        gallery(level, radius, elevation(FLOORS[level]), eave, gallery_parts)
+        neck = radii[level+1] * .84 if level < 4 else .26
+        roof(level, neck, eave, web, roof_parts)
+    for part in (*roof_parts[:3], *gallery_parts[:3]):
+        part.instance(mounts)
+    for part in (roof_parts[3], gallery_parts[3]):
+        part.instance(mounts, 'near')
+    plaques(radii, web)
+    spire(elevation(46.4))
+    ornaments(web)

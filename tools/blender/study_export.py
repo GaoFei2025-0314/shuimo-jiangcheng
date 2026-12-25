@@ -52,6 +52,11 @@ def reference(scene, key, registration):
         Matrix.Translation(Vector(base) - Vector((0, 0, low * scale))) @ rotation @ Matrix.Scale(scale, 4)
     )
     for obj in imported:
+        if obj.type == "MESH" and len(obj.data.polygons) > 200_000:
+            mod = obj.modifiers.new("RefDecimate", "DECIMATE")
+            mod.ratio = min(1.0, 120_000 / len(obj.data.polygons))
+            bpy.context.view_layer.objects.active = obj
+            bpy.ops.object.modifier_apply(modifier=mod.name)
         obj.select_set(False)
         obj["reference_source"] = source.name
         if obj.parent is None:
