@@ -12,11 +12,33 @@ from mathutils import Matrix, Vector
 
 # Base colours for the editable Blender file. The web shader uses the same material IDs.
 PALETTE = {
+    "brownAshlar": "93725c",
+    "weatheredAshlar": "795f4c",
+    "blueTile": "3c5062",
+    "paleGranite": "c2bdb0",
+    "cobalt": "27447a",
+    "ochre": "daa048",
+    "oldOchre": "975747",
+    "pineNeedles": "435e4c",
+    "firedBrick": "ba6548",
+    "redPantile": "a85242",
+    "deepGlass": "273440",
+    "patina": "427877",
+    "jhGranite": "d6c5ac", "jhTrim": "ead9bd", "jhWindow": "455363",
+    "jhDial": "326a6b", "jhRed": "bd3026",
+    "wtBrick": "bc6a47", "wtTrim": "a65738", "wtGlass": "456076", "wtStone": "948d7e",
+    "wtSash": "777c75",
     "stone": "c2b6a0", "plaster": "edddbd", "enamelWhite": "f1e9da", "timber": "8a4c38", "roofGold": "b78846",
+    "chuTile": "b75d35", "chuLacquer": "923529",
     "glaze": "57736c", "ink": "363c37", "bronze": "c19a56", "shadow": "4b4840",
     "vermilion": "a4513e", "steel": "526e6c", "deck": "88877e",
     "bridgeSteel": "7a8180", "granite": "a8a69e",
+    "towerTile": "c68234", "towerRed": "ac5140", "lantern": "de412c",
+    "qcSlate": "686862", "qcRed": "ba432f", "qcPaint": "297677",
+    "qcScreen": "463633", "qcGilt": "efc570", "qcWood": "905042",
     "plaqueInk": "141b22", "plaqueGold": "e8c774", "suspensionOrange": "c86542",
+    "tvWhite": "e1e2dc", "tvGlass": "4b616d", "tvScreen": "202930",
+    "tvSteel": "657479", "tvRed": "b84234",
     "cityWall": "c3b9a2", "cityRoof": "687168", "cityBrick": "8f8c80", "cityShade": "81847b",
 }
 
@@ -199,6 +221,39 @@ def neighborhood_uv(mesh, key):
                 pane.uv[loop].vector = ((cell%2)*.5+.005+.49*u, (cell//2)*.5+.005+.49*v)
 
 
+def brick_courses(mat):
+    """World-space masonry stays aligned across projecting piers and recessed bays."""
+    tree = mat.node_tree
+    shader = tree.nodes.get("Principled BSDF")
+    point = tree.nodes.new("ShaderNodeNewGeometry").outputs["Position"]
+    xyz = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(point, xyz.inputs[0])
+    along = tree.nodes.new("ShaderNodeMath")
+    along.operation = "ADD"
+    for i in (0, 1):
+        tree.links.new(xyz.outputs[i], along.inputs[i])
+    elevation = tree.nodes.new("ShaderNodeCombineXYZ")
+    tree.links.new(along.outputs[0], elevation.inputs["X"])
+    tree.links.new(xyz.outputs["Z"], elevation.inputs["Y"])
+    courses = tree.nodes.new("ShaderNodeTexBrick")
+    courses.label = "顺砖 · 错缝"
+    tree.links.new(elevation.outputs[0], courses.inputs["Vector"])
+    rgb = mat.diffuse_color[:3]
+    for name, gain in (("Color1", .86), ("Color2", 1.12), ("Mortar", 1.34)):
+        courses.inputs[name].default_value = (*[c * gain for c in rgb], 1)
+    for name, value in (("Scale", 1), ("Brick Width", .26), ("Row Height", .086),
+                        ("Mortar Size", .0035), ("Mortar Smooth", .57)):
+        courses.inputs[name].default_value = value
+    bump = tree.nodes.new("ShaderNodeBump")
+    bump.inputs["Distance"].default_value = .003
+    bump.inputs["Strength"].default_value = .38
+    bump.invert = True
+    tree.links.new(courses.outputs["Fac"], bump.inputs["Height"])
+    tree.links.new(bump.outputs[0], shader.inputs["Normal"])
+    tree.links.new(courses.outputs["Color"], shader.inputs["Base Color"])
+    pigment_grain(mat, (1.1, 1.1, 1.5), .48)
+
+
 def material(key):
     name = "Wuhan / " + key
     mat = bpy.data.materials.get(name)
@@ -212,7 +267,32 @@ def material(key):
         mat.use_nodes = True
         shader = mat.node_tree.nodes.get("Principled BSDF")
         shader.inputs["Base Color"].default_value = mat.diffuse_color
-        shader.inputs["Roughness"].default_value = .78
+        shader.inputs["Roughness"].default_value = .28 if key in ("jhDial", "jhWindow") else .26 if key == "wtGlass" else .78
+        if key in ("jhGranite", "jhTrim"):
+            pigment_grain(mat, (1.75, 1.75, 6), .54)
+        if key in ("wtStone", "wtTrim", "wtSash"):
+            pigment_grain(mat, (2.8, 2.8, 7), .77)
+        if key in ("towerTile", "towerRed"):
+            shader.inputs["Roughness"].default_value = .43 if key == "towerTile" else .63
+            pigment_grain(mat, (1.6, 1.6, 4), .42)
+        if key in ("qcSlate", "qcRed"):
+            shader.inputs["Roughness"].default_value = .61
+            pigment_grain(mat, (2, 2, 4), .31)
+        if key == "tvWhite":
+            shader.inputs["Roughness"].default_value = .50
+            pigment_grain(mat, (1.4, 1.4, 2), .17)
+        elif key in ("tvSteel", "tvGlass"):
+            shader.inputs["Metallic"].default_value = .5 if key == "tvSteel" else .28
+            shader.inputs["Roughness"].default_value = .42 if key == "tvSteel" else .22
+        if key == "firedBrick":
+            brick_courses(mat)
+        if key in ("brownAshlar", "weatheredAshlar"):
+            pigment_grain(mat, (.52, .63, 1.61), .84)
+        if key == "redPantile":
+            pigment_grain(mat, (3.5, 2.2, 1.0), .62)
+        if key in ("deepGlass", "patina"):
+            shader.inputs["Roughness"].default_value = .25 if key == "deepGlass" else .46
+            shader.inputs["Metallic"].default_value = .12 if key == "deepGlass" else .36
         if key in ("cityWall", "cityRoof", "cityBrick", "cityShade"):
             pigment_grain(mat, (.75,1.25,3.5), .52)
             neighborhood_surface(mat, key)

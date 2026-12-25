@@ -1,6 +1,6 @@
 """Wuhan Yangtze River Bridge, drawn in the map's vertically exaggerated units."""
 
-from math import atan2, cos, hypot, pi, sin, tau
+from math import atan2, cos, hypot, pi, sin, sqrt, tau
 from pathlib import Path
 import runpy
 
@@ -9,6 +9,7 @@ import bpy
 from mathutils import Matrix, Vector
 from mathutils.geometry import tessellate_polygon
 
+import bridge_profile as profile
 from mesh import Part, placement
 
 
@@ -26,7 +27,6 @@ LOWER_CHORD = 5.15 + DECK_LIFT
 UPPER_CHORD = 11.15 + DECK_LIFT
 LANDING = 11.9 - 82 * .127     # Road height at the approach ends (station 154) before the lift.
 GRADE = (ROAD - LANDING) / (154 - 72)
-PANEL = 4
 ROAD_STATIONS = (-154, -MAIN_END, MAIN_END, 154)
 HANYANG_BEND_START = 83
 HANYANG_BEND_RUN = 12
@@ -54,9 +54,11 @@ def bend_point_and_yaw(x, y):
     offset = HANYANG_BEND_SLOPE * (HANYANG_BEND_RUN * t**3 * (1 - .5 * t)
                                    + max(0.0, d - HANYANG_BEND_RUN))
     slope = HANYANG_BEND_SLOPE * t * t * (3 - 2 * t)
-    length = hypot(MAP_LENGTH_RATIO, slope)
-    bx = offset + x * MAP_LENGTH_RATIO / length
-    by = y + x * slope / (MAP_LENGTH_RATIO * length)
+    # Ease the lateral shift against the final tangent. Using the instantaneous
+    # normal folds the inside of the 12-unit deck back on itself near station 87.
+    shift = slope / hypot(MAP_LENGTH_RATIO, HANYANG_BEND_SLOPE)
+    bx = offset + x * sqrt(1 - shift**2)
+    by = y + x * shift / MAP_LENGTH_RATIO
     return bx, by, atan2(slope, MAP_LENGTH_RATIO * MAP_LENGTH_RATIO)
 
 
@@ -65,16 +67,9 @@ def bend_hanyang(parts):
     for obj in parts:
         for v in obj.data.vertices:
             x, y, z = v.co
-            d = -y - HANYANG_BEND_START
-            if d <= 0:
-                continue
-            t = min(1, d / HANYANG_BEND_RUN)
-            offset = HANYANG_BEND_SLOPE * (HANYANG_BEND_RUN * t**3 * (1 - .5*t)
-                                           + max(0, d - HANYANG_BEND_RUN))
-            slope = HANYANG_BEND_SLOPE * t*t * (3 - 2*t)
-            length = hypot(MAP_LENGTH_RATIO, slope)
-            v.co = (offset + x * MAP_LENGTH_RATIO / length,
-                    y + x * slope / (MAP_LENGTH_RATIO * length), z)
+            if y < -HANYANG_BEND_START:
+                bx, by, _ = bend_point_and_yaw(x, y)
+                v.co = (bx, by, z)
         obj.data.update()
 
 
@@ -159,10 +154,60 @@ def side_plate(part, x, outline, depth):
     part.solid(vertices, faces)
 
 
+def steel_panel(dx, edge, *, detailed, distant=False):
+    """One 16 m bay, centred on the riveted X. Both elevations share its floor beams."""
+    truss = Part("Diamond lattice and cross girders", "bridgeSteel", local_frame=True)
+    plates = Part("Riveted gussets and cantilever brackets", "shadow", local_frame=True)
+    bolts = Part("Field rivets and lacing bars", "steel", local_frame=True)
+    for x in (-dx, dx):
+        for direction in (-1, 1):
+            # H sections with two flanges. A thin solid stands in at map scale.
+            a, b = (x, -8 * direction, 0), (x, 8 * direction, 16)
+            if detailed:
+                truss.beam(a, b, .13, .56)
+                for k in (-1, 1):
+                    delta = Vector((0, .201 * k, -.201 * k * direction))
+                    truss.beam(Vector(a) + delta, Vector(b) + delta, .72, .079)
+            else:
+                truss.beam(a, b, .62, .57)
+
+        if detailed:
+            for offset in (-.28, .28):
+                truss.box((x + offset, 0, 8), (.126, .41, 16))
+            for j in range(16):
+                a = (-1)**j * .28
+                bolts.beam((x + a, 0, j), (x - a, 0, j + 1), .069)
+        else:
+            truss.box((x, 0, 8), (.52, .36, 16))
+
+        if distant:
+            continue  # Cross-girders and rivet plates merge into the silhouette at this distance.
+        outline = ((-1.28, 7.34), (-.61, 6.72), (.61, 6.72), (1.28, 7.34),
+                   (1.28, 8.66), (.61, 9.28), (-.61, 9.28), (-1.28, 8.66))
+        side_plate(plates, x, outline, .81)
+        sign = 1 if x > 0 else -1
+        truss.beam((x, 0, 14.43), (sign * (edge - .63), 0, 16.88), .38, .32)
+        if detailed:
+            for y in (-7.99, 0):
+                for z in (0, 16):
+                    plates.box((x, y, z), (.86, 2.18 if y else 1.05, 1.73))
+            for z in (7.2, 7.5, 8.5, 8.8):
+                for y in (-.79, -.5, -.21, .21, .5, .79):
+                    bolts.beam((x + sign*.39, y, z), (x + sign*.45, y, z), .072)
+
+    if distant:
+        return (truss,)
+    truss.box((0, 0, 16.39), (2 * edge, .38, 1.05))
+    truss.box((0, 0, .09), (2 * dx + 1.2, .44, 1.04))
+    for z in (-.42, 16.20):
+        truss.beam((-dx, -8, z), (dx, 8, z), .25)
+        if detailed:
+            truss.beam((dx, -8, z), (-dx, 8, z), .25)
+    return truss, plates, bolts
+
+
 def build_trusses_and_rail():
-    truss = Part("Truss verticals and deck bracing", "bridgeSteel")
     truss_unit = Part("Three continuous grey steel truss units", "bridgeSteel", local_frame=True)
-    plates = Part("Vertical gussets", "shadow")
     unit_plates = Part("Chord flanges", "shadow", local_frame=True)
     railbed = Part("Lower railway bed and timber cross ties", "deck")
     rails = Part("Twin railway tracks and longitudinal stringers", "ink")
@@ -178,51 +223,30 @@ def build_trusses_and_rail():
             repeat_or_draw('rail_tie', (track, y, 5.38 + DECK_LIFT),
                            lambda tx=track, ty=y: railbed.box((tx, ty, 5.38 + DECK_LIFT), (2.43, .37, .15)))
 
-    # Model one 48 m continuous three-span truss unit at local y in [-24, 24] and instance 3x.
-    start = -24
-    for side in (-1, 1):
-        x = side * 4.18
+    # Compress the full-scale cross-section to meet the piers and road in the city.
+    for x in (-4.18, 4.18):
         for z in (LOWER_CHORD, UPPER_CHORD):
-            truss_unit.box((x, 0, z), (.55, 47.95, .52))
-            unit_plates.box((x, 0, z - .23), (.72, 47.93, .13))
-            unit_plates.box((x, 0, z + .24), (.66, 47.93, .09))
-        for k in range(-1, 12):
-            y0 = start + PANEL * k
-            for rise in (1, -1):
-                ends = []
-                for t in (0, 1):
-                    y = y0 + 2 * PANEL * t
-                    u = (min(max(y, start), start + 48) - y0) / (2 * PANEL)
-                    z = LOWER_CHORD + (UPPER_CHORD - LOWER_CHORD) * (u if rise > 0 else 1 - u)
-                    ends.append((x - side * (.023 if rise > 0 else 0), y0 + 2 * PANEL * u, z))
-                if ends[1][1] - ends[0][1] > .01:
-                    truss_unit.beam(ends[0], ends[1], .36, .26)
+            truss_unit.box((x, 0, z), (.42, 47.95, .40))
+            unit_plates.box((x, 0, z - .19), (.55, 47.93, .077))
+            unit_plates.box((x, 0, z + .18), (.52, 47.93, .071))
+        for y in (-23.92, -8, 8, 23.92):
+            truss_unit.box((x, y, (LOWER_CHORD+UPPER_CHORD)/2), (.44, .28, UPPER_CHORD-LOWER_CHORD))
     truss_matrices = [Matrix.Translation((0, cy, 0)) for cy in (-48, 0, 48)]
     truss_unit.instance(truss_matrices)
     unit_plates.instance(truss_matrices)
-
-    for y in range(-72, 73, PANEL):
-        for x in (-4.18, 4.18):
-            truss.box((x, y, (LOWER_CHORD + UPPER_CHORD) / 2),
-                      (.39, .34 if y % 8 == 0 else .26, UPPER_CHORD - LOWER_CHORD))
-            for z in (LOWER_CHORD + .3, UPPER_CHORD - .3):
-                plates.box((x, y, z), (.60, .93, .7))
-            plates.box((x, y, (LOWER_CHORD + UPPER_CHORD) / 2), (.50, .62, .62))
-        if y % 8:
-            continue
-        for x in (-4.18, 4.18):
-            # Steel brackets carry the sidewalks outside the principal trusses.
-            truss.beam((x, y, UPPER_CHORD - 1.01),
-                       (x * 1.42, y, UPPER_CHORD + .44), .24)
-        truss.box((0, y, LOWER_CHORD - .07), (8.76, .42, .42))
-        truss.box((0, y, UPPER_CHORD + .15), (12.1, .42, .47))
-        if y < MAIN_END:
-            # Opposing lateral braces stiffen the floor grids of the two decks.
-            direction = (-1) ** ((y + MAIN_END) // 8)
-            for z in (LOWER_CHORD - .23, UPPER_CHORD + .03):
-                truss.beam((-direction * 4.1, y, z), (direction * 4.1, y + 8, z), .23)
-    for part in (truss, plates, railbed, rails):
-        part.finish()
+    scale_x = 4.18 / profile.TRUSS_X
+    # At city scale two neighbouring Xs can fall into one ink stroke. Keep the full
+    # eight per span for close views and the editable Blender scene.
+    for lod, pitch in (("near", 2), ("far", 4)):
+        scale = (scale_x, pitch / profile.PANEL, (UPPER_CHORD-LOWER_CHORD)/16)
+        panels = [placement((0, y, LOWER_CHORD), scale=scale)
+                  for y in range(-MAIN_END + pitch//2, MAIN_END, pitch)]
+        for part in steel_panel(profile.TRUSS_X, 5.95/scale_x, detailed=False, distant=lod == "far"):
+            for obj in part.instance(panels, lod):
+                if lod == "far":
+                    obj.hide_render = obj.hide_viewport = True
+    railbed.finish()
+    rails.finish()
 
 
 def deck_ribbon(part, x, width, stations, offset, thickness, height=road_height):
@@ -386,27 +410,10 @@ def cast_flower_panel(part, x, y, motif, frame=None):
         stem([(.389,.935),(.472,.964),(.493,1.021)], depth=.044)
 
 
-def tubular_sweep(part, points, radius, sides=8):
-    rings = []
-    for i, pt in enumerate(points):
-        p = Vector(pt)
-        prev_p = Vector(points[max(0, i - 1)])
-        next_p = Vector(points[min(len(points) - 1, i + 1)])
-        tangent = (next_p - prev_p).normalized()
-        side = tangent.cross(Vector((1, 0, 0)))
-        if side.length_squared < 1e-8:
-            side = tangent.cross(Vector((0, 1, 0)))
-        side.normalize()
-        binorm = tangent.cross(side).normalized()
-        rings.append([tuple(p + radius * (cos(k * tau / sides) * side + sin(k * tau / sides) * binorm))
-                      for k in range(sides)])
-    loft(part, rings)
-
-
 def baluster_at(part, x, y, h, gourd):
     if gourd:
         part.lathe(((.040, .27), (.092, .49), (.044, .63), (.038, 1.06)),
-                   center=(x, y, h), sides=6, cap_bottom=False, cap_top=False)
+                   center=(x, y, h), sides=5)
     else:
         part.box((x, y, h + .665), (.07, .068, .79))
 
@@ -422,27 +429,23 @@ def railing_post(part, x, y, h):
     part.box((x, y, h + 1.09), (.28, .28, .13))
 
 
-def lamp(footing, standards, lamps, x, y, h):
-    """A trident lamp standard on its footing, with paired smooth porcelain globes."""
-    footing.lathe(((.28, .15), (.27, .28), (.21, .34)), center=(x, y, h), sides=8, cap_bottom=False)
-    standards.lathe(((.18, .31), (.14, .82), (.092, 3.38), (.068, 3.64)),
-                    center=(x, y, h), sides=8, cap_bottom=False)
-    for sign in (-1, 1):
-        dy = sign * .55
-        hook = [(x, y + dy * t, h + z) for t, z in
-                ((0, 2.96), (.44, 3.08), (.79, 3.33), (1, 3.50), (1, 3.34))]
-        tubular_sweep(standards, hook, .056, sides=6)
-        lamps.lathe(((.075, 2.93), (.205, 3.08), (.205, 3.22), (.09, 3.36)),
-                    center=(x, y + dy, h), sides=8)
+def outreach_lamp(pole, light):
+    """The contemporary single arm faces in over the carriageway."""
+    pole.cylinder(0, 0, 0, .68, .15, 8)
+    pole.cylinder(0, 0, .68, 8.22, .079, 8)
+    arm = [(0, 0, 7.40), (-.19, 0, 7.78), (-.54, 0, 8.02), (-1.27, 0, 8.16), (-2.57, 0, 8.18)]
+    for a, b in zip(arm, arm[1:]):
+        pole.beam(a, b, .088)
+    light.box((-2.47, 0, 8.10), (.76, .31, .15))
 
 
 def head_lamp(footing, standards, lamps, x, y, h):
     """Bridgehead lamp carrying a crown of five smooth porcelain globes."""
-    footing.lathe(((.34, .15), (.33, .33), (.25, .40)), center=(x, y, h), sides=10, cap_bottom=False)
+    footing.lathe(((.34, .15), (.33, .33), (.25, .40)), center=(x, y, h), sides=10)
     standards.lathe(((.19, .36), (.15, .94), (.105, 3.95)),
-                    center=(x, y, h), sides=10, cap_bottom=False)
-    for k in range(5):
-        a = k * tau / 5
+                    center=(x, y, h), sides=10)
+    for k in range(4):
+        a = k * tau / 4
         gx, gy = x + .42 * cos(a), y + .42 * sin(a)
         standards.beam((x, y, h + 3.55), (gx, gy, h + 3.78), .07)
         lamps.lathe(((.06, 3.76), (.17, 3.93), (.16, 4.08), (.05, 4.19)),
@@ -467,9 +470,9 @@ def repeated_parts():
     for motif, part in enumerate(motifs):
         cast_flower_panel(part, 0, 0, motif, frame if motif == 0 else Part("unused", steel))
 
-    plaster = Part("Lamp footings and paired porcelain globe lanterns", "plaster", smooth_angle=70, local_frame=True)
-    standard = Part("Historic trident lamp standards", "shadow", smooth_angle=70, local_frame=True)
-    lamp(plaster, standard, plaster, 0, 0, 0)
+    plaster = Part("Roadway luminaires", "plaster", smooth_angle=70, local_frame=True)
+    standard = Part("Single outreach lamps", "shadow", smooth_angle=70, local_frame=True)
+    outreach_lamp(standard, plaster)
 
     head_plaster = Part("Bridgehead lamp footings and globes", "plaster", smooth_angle=65, local_frame=True)
     head_standard = Part("Bridgehead five-globe lamp standards", "shadow", smooth_angle=65, local_frame=True)
@@ -530,7 +533,8 @@ def build_road():
             x = side * 5.65
             h = road_height(y)
             bx, by, yaw = bend_point_and_yaw(x, y)
-            REPEATS.setdefault('lamp', []).append(placement((bx, by, h), yaw))
+            REPEATS.setdefault('lamp', []).append(placement(
+                (bx, by, h+.18), yaw if side > 0 else yaw+pi, scale=(.59, .64, .49)))
         for y in (-88, 88):
             # Bridgehead lamps carry a crown of five globes.
             x, h = side * 5.65, road_height(y)
@@ -608,15 +612,76 @@ def eave_ring(cx, cy, radius, cut, z, curl):
     return points
 
 
+def pavilion_top(detailed):
+    """Reusable bridgehead above pavement level. The centre is an open passage."""
+    stone = Part("Bridgehead pavilion corner shafts", "granite")
+    sill = Part("Carved cornices and hip ridges", "stone")
+    shadow = Part("Cornice soffits and masonry joints", "shadow")
+    tile = Part("Two sweeping stone eaves", "granite")
+    metal = Part("Lantern finial", "bronze", smooth_angle=45)
+    for sx in (-1, 1):
+        for sy in (-1, 1):
+            x, y = sx*(profile.OPENING/2 + .36), sy*2.59
+            stone.box((x, y, 1.77), (.72, .72, 3.22))
+            sill.box((x, y, .34), (.83, .83, .33))
+            sill.box((x, y, 3.23), (.91, .91, .34))
+            if detailed:
+                for h, w in ((.53, .79), (3.04, .81), (3.40, 1.02)):
+                    sill.box((x, y, h), (w, w, .09))
+                shadow.box((x, y+sy*.367, 1.74), (.43, .024, 1.98))
+                stone.box((x, y+sy*.379, 1.74), (.36, .034, 1.91))
+    stone.box((0, 0, 3.49), (5.98, 5.98, .40))
+    shadow.box((0, 0, 3.80), (6.01, 6.01, .24))
+    stone.box((0, 0, 4.85), (4.55, 4.55, .90))
+    if detailed:
+        for i in range(4):
+            a = i*pi/2
+            for n in range(-4, 5):
+                u = n*.665
+                sill.box((2.98*cos(a)-u*sin(a), 2.98*sin(a)+u*cos(a), 3.80),
+                         (.48, .16, .34), a)
+            for n in range(-3, 4):
+                u = n*.674
+                shadow.box((2.278*cos(a)-u*sin(a), 2.278*sin(a)+u*cos(a), 4.88),
+                           (.017, .017, .58), a)
+            for sign in (-1, 1):
+                u = sign*.68
+                sill.box((2.33*cos(a)-u*sin(a), 2.33*sin(a)+u*cos(a), 4.88),
+                         (.154, .112, .60), a)
+            sill.lathe(((.14, 4.44), (.113, 4.82), (.159, 4.92), (.09, 5.01), (0, 5.04)),
+                       center=(2.32*(cos(a)-sin(a)), 2.32*(sin(a)+cos(a)), 0), sides=10)
+
+    # Refit the Tripo section against the two tiers and four hip lines in photos 04–05.
+    for z, r, neck, rise, curl in ((4.06, 3.50, 2.20, .54, .22), (5.34, 2.91, .38, 1.50, .32)):
+        rings = [eave_ring(0, 0, r, .18, z-.17, curl)]
+        for u, v in profile.roof_profile():
+            rings.append(eave_ring(0, 0, neck+(r-neck)*u, .08+.10*u,
+                                   z+rise*v, curl*u**2))
+        loft(tile, rings)
+        loft(sill, [eave_ring(0, 0, r+.032, .18, h, curl) for h in (z-.22, z-.14)])
+        loft(shadow, [eave_ring(0, 0, w, .18, h, curl) for w, h in ((r-.30, z-.31), (r, z-.22))])
+        if detailed:
+            for i in range(0, 12, 3):
+                spine = [Vector(ring[i])+Vector((0, 0, .025)) for ring in rings[1:]]
+                for a, b in zip(spine, spine[1:]):
+                    sill.beam(a, b, .095, .12)
+                x, y, h = spine[0]
+                metal.lathe(((.084, h-.06), (.073, h+.08), (.11, h+.13), (.01, h+.29)),
+                            center=(x, y, 0), sides=8)
+    metal.lathe(((.41, 6.81), (.36, 6.98), (.275, 7.04), (.332, 7.09), (.25, 7.14),
+                 (.275, 7.35), (.32, 7.41), (.30, 7.48), (.15, 7.62), (.06, 7.64),
+                 (0, profile.TOP)), sides=16)
+    return stone, sill, shadow, tile, metal
+
+
 def build_towers():
     body = Part("Bridgehead granite shafts", "granite")
     trim = Part("Lookout stone cornices and window surrounds", "stone")
-    corbel = Part("Lotus corbels and finial pedestals", "stone", smooth_angle=55)
+    corbel = Part("Lotus corbels", "stone", smooth_angle=55)
     glass = Part("Arched ironwork gallery windows", "shadow")
     tracery = Part("Copper casements and diamond tracery", "bridgeSteel")
-    roof = Part("Twin stone eaves on four bridgehead pavilions", "granite")
     plinth = Part("Granite tower bases and gallery apron", "granite")
-    finials = Part("Red pearl finials", "vermilion", smooth_angle=55)
+    pavilions = []
     for cy in (-82, 82):
         road_z = road_height(cy)
         for cx in (-8.6, 8.6):
@@ -628,32 +693,26 @@ def build_towers():
                           [(.13, 2.87), (.49, 2.87), (.71, 2.67), (.84, 2.55)]])
             loft(trim, [octagonal_ring(cx, cy, r, .45, h) for h, r in
                         [(road_z-.13, 2.86), (road_z+.08, 3.20), (road_z+.22, 3.20)]])
-            for side in (-1, 1):
-                for u in (-1.81, 0, 1.81):
-                    trim.beam((cx+side*2.52, cy+u, road_z-.94),
-                              (cx+side*3.10, cy+u, road_z+.04), .23, .28)
-                y = cy + side * 2.52
-                plinth.box((cx, y, road_z+1.75), (1.66, .21, 2.56))
-                glass.box((cx, y+side*.12, road_z+1.94), (1.37, .08, 1.92))
-                for u in (-.46, 0, .46):
-                    tracery.box((cx+u, y+side*.17, road_z+1.94), (.08, .08, 1.92))
-                for z in (1.20, 1.68, 2.16, 2.64):
-                    tracery.box((cx, y+side*.17, road_z+z), (1.37, .08, .074))
-            for dx in (-2.14, 2.14):
-                for dy in (-2.14, 2.14):
-                    body.box((cx+dx, cy+dy, road_z+1.75), (.68, .68, 3.24))
-                    trim.box((cx+dx, cy+dy, road_z+3.30), (.89, .89, .27))
-            body.box((cx, cy, road_z+3.58), (5.16, 5.16, .66))
+            side = 1 if cx > 0 else -1
+            for u in (-1.81, 0, 1.81):
+                trim.beam((cx+side*2.52, cy+u, road_z-.94),
+                          (cx+side*3.10, cy+u, road_z-.04), .23, .28)
+            # The sidewalk fans out to the gate on both sides of each shaft.
+            for direction in (-1, 1):
+                a, b = cy + direction*2.88, cy + direction*3.58
+                rim = [(5.32, a, road_z+.22), (11.13, a, road_z+.22),
+                       (6.12, b, road_height(b)+.18), (5.32, b, road_height(b)+.18)]
+                loft(trim, [[(side*x, y, h+dh) for x, y, h in rim[::side*direction]]
+                            for dh in (-.42, 0)])
+            pavilions.append(placement((cx, cy, road_z), scale=(.84, .84, .69)))
             for face in range(4):
                 a = face * pi / 2
                 def point(u, v, z):
                     return (cx + u * cos(a) - v * sin(a), cy + u * sin(a) + v * cos(a), z)
 
                 outward = face == (3 if cx > 0 else 1)
-                # The landward face of the +x shaft carries the carved name tablet instead.
-                tablet = cx > 0 and face == (0 if cy > 0 else 2)
                 if not outward:
-                    for z in (2.49, 4.56) if tablet else (2.49, 4.56, 6.63, 8.70):
+                    for z in (2.49, 4.56, 6.63, 8.70):
                         glass.box(point(0, 2.55, z), (.84, .078, .94), a)
                         for u in (-.45, .45):
                             trim.box(point(u, 2.59, z), (.095, .121, 1.05), a)
@@ -705,29 +764,13 @@ def build_towers():
                 for z in (road_z+.30, road_z+.84):
                     trim.box(point(0, 3.10, z), (4.88, .15, .08), a)
 
-            for base, spread, peak in ((road_z+3.91, 3.19, road_z+4.65),
-                                       (road_z+5.29, 2.58, road_z+6.85)):
-                loft(roof, [eave_ring(cx, cy, r, cut, z, curl) for z, r, cut, curl in
-                            ((base-.16, spread, .74, .15), (base, spread, .74, .18),
-                             (base+(peak-base)*.14, spread*.72, .52, .11),
-                             (base+(peak-base)*.51, spread*.40, .28, .043),
-                             (peak, spread*.19, .15, 0))])
-                loft(trim, [eave_ring(cx, cy, r, .74, z, .15) for z, r in
-                            ((base-.17, spread-.04), (base-.11, spread+.04))])
-            body.box((cx, cy, road_z+4.94), (3.19, 3.19, .81))
-            top = road_z+6.83
-            corbel.cylinder(cx, cy, top-.05, top+.24, .31, 20)
-            finials.lathe(((.15, top+.21), (.28, top+.32), (.34, top+.52),
-                           (.24, top+.70), (.06, top+.78), (0.0, top+.82)),
-                          center=(cx, cy, 0.0), sides=20)
-    for part in (body, trim, corbel, glass, tracery, roof, plinth, finials):
+    for part in pavilion_top(False):
+        part.instance(pavilions)
+    for part in (body, trim, corbel, glass, tracery, plinth):
         part.finish()
 
 
 GLYPHS = runpy.run_path(str(Path(__file__).with_name('glyphs.gen.py')))['GLYPHS']
-TABLET_TOWER_X = 8.6       # The tablet is set in the landward face of the +x bridgehead shaft.
-TABLET_Z = 7.65 + DECK_LIFT
-TABLET_SHAFT = 2.53
 
 
 def carve(part, text, origin, normal, top, pitch, scale, depth, across=0):
@@ -767,23 +810,26 @@ def carve(part, text, origin, normal, top, pitch, scale, depth, across=0):
         bpy.data.curves.remove(relief)
 
 
-def build_tablets():
-    """The carved bridgehead tablet: 長江大橋, dated 一九五七年十月 in a column to its left."""
-    for cy in (-82, 82):
-        bank = "武昌" if cy > 0 else "汉阳"
-        frame = Part(f"長江大橋 · {bank} stone tablet frame", "stone", local_frame="micro")
-        face = Part(f"長江大橋 · {bank} dressed tablet face", "plaster", local_frame="micro")
-        letters = Part(f"長江大橋 · {bank} carved lettering", "shadow", local_frame="micro")
-        s = 1 if cy > 0 else -1          # Landward is away from the river.
-        wall = cy + s * TABLET_SHAFT
-        frame.box((TABLET_TOWER_X, wall + s*.07, TABLET_Z), (1.46, .14, 2.86))
-        face.box((TABLET_TOWER_X, wall + s*.16, TABLET_Z), (1.22, .04, 2.62))
-        origin = (TABLET_TOWER_X, wall + s*.18)
-        carve(letters, '長江大橋', origin, (0, s), TABLET_Z + .86, .58, .00052, .012)
-        # The date stands in a narrow column at the viewer's left.
-        carve(letters, '一九五七年十月', origin, (0, s), TABLET_Z + .62, .19, .00016, .008, across=-.45)
-        for part in (frame, face, letters):
-            part.finish()
+def parapet_tablet(x, y, road, lettering=True):
+    """Dated tablet in the Wuchang parapet, facing the footway."""
+    frame = Part("Wuchang parapet end post", "stone", local_frame="micro")
+    face = Part("Dressed stone tablet", "enamelWhite", local_frame="micro")
+    z = road + .743
+    frame.box((x, y, z-.014), (.39, .85, 1.23))
+    frame.box((x, y, z+.601), (.452, .904, .09))
+    frame.box((x, y, z-.572), (.47, .89, .144))
+    face.box((x-.204, y, z), (.042, .596, 1.042))
+    for s in (-1, 1):
+        frame.box((x-.223, y+s*.316, z), (.047, .037, 1.086))
+        frame.box((x-.223, y, z+s*.534), (.047, .65, .034))
+    if lettering:
+        letters = Part("長江大橋 · 一九五七年十月", "shadow", local_frame="micro")
+        origin = (x-.226, y)
+        carve(letters, "長江大橋", origin, (-1, 0), z+.339, .229, .000209, .006)
+        carve(letters, "一九五七年十月", origin, (-1, 0), z+.21, .075, .000068, .004, across=-.191)
+        letters.finish()
+    frame.finish()
+    face.finish()
 
 
 def build():
@@ -796,4 +842,4 @@ def build():
     bend_hanyang(set(bpy.context.scene.objects) - original)
     repeated_parts()
     build_towers()
-    build_tablets()
+    parapet_tablet(5.9, 86.24, road_height(86.24))

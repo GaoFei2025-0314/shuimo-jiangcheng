@@ -1,5 +1,5 @@
-  const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_stupa', 'park_cranes']);
-  const bounceLandmarks = new Set([...sheshanCompound, 'qc', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
+  const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa', 'park_cranes']);
+  const bounceLandmarks = new Set([...sheshanCompound, 'tv', 'qc', 'tiemen', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
   // The neighborhood window panels are baked as two consecutive triangles.
   // Derive pane coordinates on their own plane, so sash and weathering follow every instance.
   function cityPaneCoordinates(coordinates,faces) {
@@ -89,6 +89,19 @@
     }
     return geometry;
   }
+  function placeTiemen(object, quayScale) {
+    if (quayScale) {
+      // Keep the map's stair and passages aligned despite the non-uniform quay.
+      object.position.set(20, .028, 8);
+      object.scale.setScalar(.274).divide(quayScale);
+    } else {
+      // Main pavilion meshes reverse the map's (.85, .92, .60) quay scale; restoring it yields .66 * .85 per metre.
+      // Mount Tiemen (26 m) at that same scale beside Qingchuan (17.5 m above terrace).
+      object.position.set(30.2, 0, 1.41);
+      object.scale.setScalar(.66 * .85);
+    }
+    return object;
+  }
   // A prototype is decoded once and drawn at each authored transform.
   const instanceMatrix = new THREE.Matrix4(), instanceBox = new THREE.Box3();
   function instancedPart(geometry, material, transforms) {
@@ -102,8 +115,22 @@
       bounds.union(instanceBox.copy(geometry.boundingBox).applyMatrix4(instanceMatrix));
     }
     // r128 culls and measures an InstancedMesh by its geometry bounds alone, so cover every copy.
+    const local = geometry.boundingBox, sphere = local.getBoundingSphere(new THREE.Sphere());
     geometry.boundingBox = bounds;
     geometry.boundingSphere = bounds.getBoundingSphere(new THREE.Sphere());
+    // r128 tests the ray in each copy's local frame. Group bounds can exclude the prototype entirely.
+    const cast = mesh.raycast;
+    mesh.raycast = function (ray, hits) {
+      const box = geometry.boundingBox, ball = geometry.boundingSphere;
+      geometry.boundingBox = local;
+      geometry.boundingSphere = sphere;
+      try {
+        cast.call(this, ray, hits);
+      } finally {
+        geometry.boundingBox = box;
+        geometry.boundingSphere = ball;
+      }
+    };
     return mesh;
   }
   // Visit every drawn copy of a landmark at the chosen detail level, with its matrix in the landmark's frame.

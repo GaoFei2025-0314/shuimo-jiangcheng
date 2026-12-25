@@ -295,11 +295,13 @@
       .map(s=>tower.worldToLocal(V(s.a.x,0,s.a.z)));
     flatWalk('西区 · 山径接西门石坪',[[streetLocal.x,streetLocal.z],...oldWay.map(p=>[p.x,p.z])],1.30,true,trailSoil);
 
-    model('park_stupa','胜像宝塔',-44.1,-19.2,lower,.73);
+    model('park_stupa','胜像宝塔',-44.1,-19.2,lower,.60);
     model('park_paifang','三楚一楼牌坊',-26.6,-14.49,middle,.49,-Math.PI/2);
     model('park_cranes','黄鹤归来铜雕',-16.55,-1.22,upper-.19,.71,-Math.PI/2);
-    model('park_pavilion','西区 · 北侧游亭',-17.17,-7.60,upper,.54,-Math.PI/2);
-    model('park_pavilion','西区 · 南侧游亭',-14.97,7.30,upper,.52,-Math.PI/2);
+    // Both stair axes face the opposite pavilion across the upper court.
+    const courtAxis = Math.atan2(-14.97 + 17.17, 7.30 + 7.60);
+    model('park_pavilion_north','揽虹亭',-17.17,-7.60,upper,.48,courtAxis);
+    model('park_pavilion','瞰川亭',-14.97,7.30,upper,.48,courtAxis+Math.PI);
     result.axis={entry:at(-44.1,-19.2,lower),gate:at(-26.6,-14.49,middle),pool:at(-16.55,-1.22,upper),tower:at(-12.4,0,upper)};
 
     // Low colonies follow the pool and break up the exposed foot of the sunny slope.

@@ -146,13 +146,27 @@ test('exported bridges and west garden models retain valid triangles on the web 
   const models = await compileFunction([
     read('architecture-codec.js'), read('architecture.gen.js'), 'return unpackArchitecture(PACKED_ARCHITECTURE);'
   ].join('\n'))();
-  assert.ok(models.yingwuzhou.find(part => part.material === 'suspensionOrange').smooth, 'round main cables retain their authored shading');
-  for (const landmark of ['tower', 'bridge']) {
+  assert.ok(models.yingwuzhou.some(part => part.material === 'suspensionOrange' && (part.smooth || part.normals)), 'round main cables retain their authored shading');
+  for (const landmark of ['tower', 'bridge', 'bridge_metric']) {
     const parts = models[landmark];
     assert.ok(parts.every(part => part.frame), landmark + ' exports local quantization frames');
     assert.ok(parts.some(part => part.normals), landmark + ' exports authored normals');
   }
-  const materialCounts = { bridge: 5, yingwuzhou: 5, park_paifang: 8, park_stupa: 3, park_cranes: 5, park_pavilion: 6 };
+  // Check the shipped metre-scale model, including the instanced longitudinal stations.
+  const metric = models.bridge_metric;
+  const stations = (material, copies) => {
+    const { transforms } = metric.find(p => p.material === material && p.transforms?.length === copies * 12);
+    return Array.from({ length: copies }, (_, i) => -transforms[i*12+11]).sort((a,b) => a-b);
+  };
+  assert.deepEqual(stations('granite', 8), [-448.5, -320.5, -192.25, -64, 64, 192.25, 320.5, 448.5]);
+  const panels = stations('bridgeSteel', 72);
+  for (let i=0; i<72; i++) {
+    assert.equal(panels[i], -568.5 + 16*i + .5*Math.floor(i/24));
+  }
+  const { vertices, frame } = metric.find(p => p.material === 'deck' && !p.transforms);
+  const along = vertices.filter((_, i) => i%3 === 2);
+  assert.ok(Math.abs((Math.max(...along)-Math.min(...along))*frame[3] - 1670.4) < .03);
+  const materialCounts = { tiemen: 9, guiyuan: 12, bridge: 5, bridge_metric: 5, yingwuzhou: 5, park_paifang: 8, park_stupa: 3, park_cranes: 5, park_pavilion: 6, park_pavilion_north: 6 };
   for (const [name, minimum] of Object.entries(materialCounts)) {
     const batches = models[name];
     assert.ok(new Set(batches.map(part => part.material)).size >= minimum, name);

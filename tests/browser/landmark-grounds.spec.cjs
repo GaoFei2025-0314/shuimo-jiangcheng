@@ -60,12 +60,18 @@ test('footbridges, museum approach and hillside stairs meet their ground surface
       return Math.abs(outer - firstStep) / museum.scale.y;
     });
 
+    // The ends of both side paths must reach the first tread on the court side.
+    const sideEntries = landmarkGrounds.museum.paths.slice(1, 3).map(path => {
+      const landing = path.at(-1).clone();
+      return Math.abs(height(museum, landing, .55) - landing.y) / museum.scale.y;
+    });
+
     const stair = scene.getObjectByName('黄鹤楼 · 贴坡石阶');
     const slopes = landmarkGrounds.tower.steps.flatMap(({ sections }) => [.1, .5, .9].map(t => {
       const ys = sections.map(([left, right]) => height(stair, left.clone().lerp(right, t), .15));
       return Math.max(...ys.slice(1).map((y, i) => y - ys[i]));
     }));
-    return { bridges, forecourt, slopes };
+    return { bridges, forecourt, sideEntries, slopes };
   });
   expect(result.bridges).toHaveLength(2);
   for (const bridge of result.bridges) {
@@ -74,6 +80,8 @@ test('footbridges, museum approach and hillside stairs meet their ground surface
     expect(bridge.cover).toBeLessThan(.025);
   }
   for (const gap of result.forecourt) expect(gap).toBeLessThan(.5 * 4.02 / 13);
+  expect(result.sideEntries).toHaveLength(2);
+  for (const gap of result.sideEntries) expect(gap).toBeLessThan(.1);
   expect(result.slopes).toHaveLength(6);
   expect(Math.max(...result.slopes)).toBeLessThan(.035);
 });
@@ -179,10 +187,14 @@ test('the Yellow Crane Tower view includes the west courts, pond and selectable 
     }
     checkMouth(park.paths[1], true, '西区 · 西门石阶', '西区 · 山脚街口');
     checkMouth(park.paths[4], false, '西区 · 由牌坊至归鹤池', park.courts[2].name);
-    return { keys: park.assets.map(a => a.userData.parkAsset).sort(), supports, seams, outside, stupaPoint,
+    const pair = park.assets.filter(asset => asset.userData.parkAsset.startsWith('park_pavilion'));
+    const facing = pair.map((post, i) => post.getWorldDirection(new THREE.Vector3()).dot(
+      pair[1-i].position.clone().sub(post.position).normalize()));
+    return { facing, keys: park.assets.map(a => a.userData.parkAsset).sort(), supports, seams, outside, stupaPoint,
       position: camera.position.toArray(), target: controls.target.toArray() };
   });
-  expect(report.keys).toEqual(['park_cranes','park_paifang','park_pavilion','park_pavilion','park_stupa']);
+  expect(report.keys).toEqual(['park_cranes','park_paifang','park_pavilion','park_pavilion_north','park_stupa']);
+  expect(Math.min(...report.facing)).toBeGreaterThan(.999);
   expect(Math.max(...report.supports)).toBeLessThan(.06);
   expect(Math.max(...report.seams)).toBeLessThan(.23);
   expect(report.outside).toEqual([]);
@@ -247,6 +259,24 @@ test('landmark paths reach their gates, streets and banks on the rendered terrai
     const toe=byKey('qc').localToWorld(new THREE.Vector3(20,0,19.9));
     if(distance(qc[0].a,toe)>.015 || distance(qc.at(-1).b,spit[0].a)>.015)
       failures.push('Qingchuan gate path misses the stairs or confluence trail');
+
+    const pavilion=byKey('qc'), pass=pavilion.children.find(node=>node.userData.modelKey==='tiemen');
+    const scale=pass.getWorldScale(new THREE.Vector3());
+    if(Math.max(scale.x,scale.y,scale.z)-Math.min(scale.x,scale.y,scale.z)>.0001)
+      failures.push('The quay distorts the arches');
+    for(const x of [-21,-12,-9,9,12,21]) for(const z of [-6,0,6]) {
+      const pier=pass.localToWorld(new THREE.Vector3(x,0,z));
+      const base=hit('晴川阁 · 禹功矶石台驳岸',pier);
+      if(base===undefined || Math.abs(base-pier.y)>.01) failures.push({x,z,base,pier:pier.y});
+    }
+    const passage = new THREE.Raycaster();
+    const through = new THREE.Vector3(0,0,-1).transformDirection(pass.matrixWorld);
+    for(const x of [-15.56,0,15.56]) for(const offset of [-1.97,0,1.97]) {
+      const origin=pass.localToWorld(new THREE.Vector3(x+offset,1.8,9));
+      passage.set(origin,through);
+      passage.far=scale.z*18;
+      if(passage.intersectObject(pavilion,true).length) failures.push({x,offset,blocked:true});
+    }
 
     const alley=path('蛇山 · 台地折巷与坡阶');
     const summit=landmarkGrounds.tower.steps.find(s=>s.side===1).walk.at(-1);
@@ -353,15 +383,25 @@ test('hillside landmarks sit on cut terraces instead of sinking into the slope',
       const site = scene.children.find(node => node.userData.focus === key);
       const inverse = site.matrixWorld.clone().invert(), local = new THREE.Vector3(), world = new THREE.Vector3();
       const cells = new Map();
+      // Test the geometry at every placement. A prototype can be outside the site or in another scale.
+      const localMatrix = new THREE.Matrix4(), copy = new THREE.Matrix4();
       site.traverse(mesh => {
         if (!mesh.isMesh) return;
-        const position = mesh.geometry.attributes.position, toLocal = inverse.clone().multiply(mesh.matrixWorld);
-        for (let i = 0; i < position.count; i++) {
-          // Foundation skirts below the floor are meant to sit in the ground.
-          if (local.fromBufferAttribute(position, i).applyMatrix4(toLocal).y < -.4) continue;
-          world.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
-          const cell = Math.floor(world.x) + ',' + Math.floor(world.z);
-          if (!(cells.get(cell) <= world.y)) cells.set(cell, world.y);
+        const position = mesh.geometry.attributes.position;
+        const count = mesh.isInstancedMesh ? mesh.count : 1;
+        for (let index = 0; index < count; index++) {
+          if (mesh.isInstancedMesh) {
+            mesh.getMatrixAt(index, copy);
+            copy.premultiply(mesh.matrixWorld);
+          } else copy.copy(mesh.matrixWorld);
+          localMatrix.multiplyMatrices(inverse, copy);
+          for (let i = 0; i < position.count; i++) {
+            // Foundation skirts below the floor are meant to sit in the ground.
+            if (local.fromBufferAttribute(position, i).applyMatrix4(localMatrix).y < -.4) continue;
+            world.fromBufferAttribute(position, i).applyMatrix4(copy);
+            const cell = Math.floor(world.x) + ',' + Math.floor(world.z);
+            if (!(cells.get(cell) <= world.y)) cells.set(cell, world.y);
+          }
         }
       });
       let buried = 0, deepest = 0;
@@ -414,7 +454,8 @@ test('summit podiums stand on ground all the way round instead of overhanging th
     scene.updateMatrixWorld(true);
     // Local footprint and the footing level the summit ground has to reach under every edge.
     const podiums = {
-      tv: { x: [-9, 9], z: [-9, 9], footing: 0 },
+      // Keep the old summit clearance square in world coordinates, plus the circular rim and entrance.
+      tv: { x: [-15.32, 15.32], z: [-15.32, 15.32], footing: 0 },
       chutian: { x: [-14.3, 14.3], z: [-14.1, 12.5], footing: -.38 }
     };
     const out = {};
@@ -422,14 +463,21 @@ test('summit podiums stand on ground all the way round instead of overhanging th
       const site = scene.children.find(node => node.userData.focus === key);
       const level = site.localToWorld(new THREE.Vector3(0, footing, 0)).y;
       let gaps = 0, samples = 0, worst = 0;
-      for (let i = 0; i <= 24; i++) for (const [u, v] of [[x[0] + (x[1]-x[0])*i/24, z[0]], [x[0] + (x[1]-x[0])*i/24, z[1]],
-        [x[0], z[0] + (z[1]-z[0])*i/24], [x[1], z[0] + (z[1]-z[0])*i/24]]) {
+      const sample = (u, v) => {
         const p = site.localToWorld(new THREE.Vector3(u, 0, v));
         const ground = Math.max(onLand(p.x, p.z) ? terrainTop(p.x, p.z) : -.12, plantingSurface(p.x, p.z) ?? -Infinity);
         const gap = level - ground;
         samples++;
         if (gap > .25) gaps++;
         worst = Math.max(worst, gap);
+      };
+      for (let i = 0; i <= 24; i++) {
+        const u = x[0] + (x[1]-x[0])*i/24, v = z[0] + (z[1]-z[0])*i/24;
+        sample(u, z[0]); sample(u, z[1]); sample(x[0], v); sample(x[1], v);
+        if (key === 'tv') sample(-2.25+4.5*i/24, 17.24);
+      }
+      if (key === 'tv') {
+        for (let i = 0; i < 192; i++) sample(16.05*Math.sin(i*Math.PI/96), 16.05*Math.cos(i*Math.PI/96));
       }
       out[key] = { share: gaps / samples, worst };
     }

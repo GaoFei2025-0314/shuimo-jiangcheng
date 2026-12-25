@@ -1,0 +1,292 @@
+// Measure the shipping models with the same decoder, axes and linked copies as the gallery.
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { readFileSync } = require('node:fs');
+const { join } = require('node:path');
+const { compileFunction } = require('node:vm');
+const THREE = require('three');
+
+const source = name => readFileSync(join(__dirname, '..', 'src', name + '.js'), 'utf8');
+const unpack = compileFunction(source('architecture-codec') + '\nreturn unpackArchitecture')();
+const models = unpack(compileFunction(source('architecture.gen') + '\nreturn PACKED_ARCHITECTURE')());
+const { architectureGeometry, instancedPart, eachLandmarkCopy, placeTiemen } = compileFunction(
+  source('architecture-geometry') + '\nreturn { architectureGeometry, instancedPart, eachLandmarkCopy, placeTiemen }', ['THREE']
+)(THREE);
+
+async function study(key) {
+  const group = new THREE.Group();
+  const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  for (const part of (await models)[key]) {
+    if (part.level === 'far') continue;
+    const geo = architectureGeometry(key, part);
+    const obj = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
+    obj.name = part.material;
+    group.add(obj);
+  }
+  group.updateMatrixWorld(true);
+  const points = [];
+  eachLandmarkCopy(group, (obj, matrix) => {
+    const positions = obj.geometry.getAttribute('position');
+    for (let i = 0; i < positions.count; i++) {
+      const p = new THREE.Vector3().fromBufferAttribute(positions, i).applyMatrix4(matrix);
+      points.push({ p, key: obj.name });
+    }
+  });
+  function extent(filter = () => true) {
+    const box = new THREE.Box3();
+    for (const { p, key } of points) if (filter(p, key)) box.expandByPoint(p);
+    assert.ok(!box.isEmpty(), 'empty section in ' + key);
+    return box;
+  }
+  function first(origin, direction) {
+    const ray = new THREE.Raycaster(new THREE.Vector3(...origin), new THREE.Vector3(...direction));
+    return ray.intersectObject(group, true)[0]?.point;
+  }
+  return {
+    extent, first,
+    roof: (x, z) => first([x, 160, z], [0, -1, 0])?.y,
+    front: (x, y) => first([x, y, 160], [0, 0, -1])?.z
+  };
+}
+
+function near(actual, expected, tolerance) {
+  assert.ok(Math.abs(actual - expected) <= tolerance, `expected ${expected} ± ${tolerance}, got ${actual}`);
+}
+
+test('Red Chamber keeps its two open courts, seven bays on each side and projecting portico', async () => {
+  const { extent, roof, front } = await study('honglou');
+  const walls = extent(p => p.y > 1.5 && p.y < 10).getSize(new THREE.Vector3());
+  near(walls.x, 73, 1);
+  near(walls.z, 42, 1);
+  for (const sign of [-1, 1]) {
+    assert.ok(roof(sign * 20, -9) < 1.4, 'open court');
+    assert.ok(roof(sign * 30, -14) > 6, 'rear wing');
+    for (const level of [3, 7.8]) {
+      for (let bay = 0; bay < 7; bay++) {
+        const u = 7.25 + bay * 3.04;
+        assert.ok(front(sign * u, level) - front(sign * (u + 1.52), level) > 1.6, 'recessed arcade');
+      }
+    }
+  }
+  assert.ok(roof(0, -13) > 7 && front(1.68, 3) > 20.6);
+  near(extent().max.y, 21.6, 1.4);
+});
+
+test('Xingyin Pavilion has a through passage, three diminishing square roofs and a 6.8 m monument', async () => {
+  const { extent, roof, first } = await study('lake');
+  near(roof(0, 0) - .98, 22.5, .05);
+  near(roof(0, 13.95) - .98, 6.8, .05);
+  assert.equal(first([0, 3.4, 9], [0, 0, -1]), undefined, 'one can see through both doors');
+  // Shoot from the inside. The first hit should be the beam, before the upturned eave.
+  for (const [height, radius] of [[7.56, 6], [12.79, 4.89], [17.98, 3.64]]) {
+    for (const x of [-.85 * radius, 0, .85 * radius]) {
+      for (const dz of [-1, 1]) {
+        const p = first([x, height + .15, 0], [0, 0, dz]);
+        near(p?.z * dz, radius, .45);
+      }
+    }
+  }
+  for (const [low, high, width] of [[6.6, 9.9, 16.4], [12.3, 15.5, 14.3], [17.6, 22.6, 11.9]]) {
+    // Measure the pale fascia, excluding the ends of the green ridge ornaments.
+    const size = extent((p, k) => k === 'plaster' && p.y > low && p.y < high).getSize(new THREE.Vector3());
+    near(size.x, width, .02);
+    near(size.z, size.x, .04);
+  }
+});
+
+test('Shengxiang Pagoda has a circular 5.68 m footing, separate enclosing rail, bell and 13 discs', async () => {
+  const { extent, front, roof } = await study('park_stupa');
+  near(roof(0, 0), 9.36, .01);
+  const base = extent((p, k) => p.y < .12 && k === 'enamelWhite').getSize(new THREE.Vector3());
+  near(base.x, 5.68, .025);
+  near(base.z, 5.68, .025);
+  assert.ok(front(0, .8) > 3.15, 'surrounding stone railing');
+  assert.ok(front(0, 5.09) > front(0, 3.78) + .18, 'incurved bell');
+  const samples = Array.from({ length: 261 }, (_, i) => front(0, 6.38 + i * .005));
+  const lips = samples.filter((r, i) => r > samples[i - 1] && r >= samples[i + 1]);
+  assert.equal(lips.length, 13);
+});
+
+test('San Chu gate has three clear spans, four shafts, a raised middle roof and relief on both faces', async () => {
+  const { extent, first, roof } = await study('park_paifang');
+  const through = x => first([x, 3, 5], [0, 0, -1]);
+  for (const sign of [-1, 1]) {
+    for (const x of [0, 2.2, 4.14, 6.83]) assert.equal(through(sign * x), undefined);
+    for (const x of [3.08, 7.82]) assert.ok(through(sign * x), 'shaft ' + x);
+    assert.ok(roof(0, 0) > roof(sign * 6.4, 0) + 1.64);
+    const gold = extent((p, m) => m === 'plaqueGold' && sign * p.z > .58);
+    assert.ok(gold.max.x - gold.min.x > 2.74 && gold.min.y > 6);
+  }
+  const box = extent().getSize(new THREE.Vector3());
+  near(box.x / box.y, 1.84, .08);
+});
+
+test('the two west pavilions have open centres, eight perimeter posts, two skirts and separate names', async () => {
+  for (const name of ['park_pavilion','park_pavilion_north']) {
+    const { first, extent, roof } = await study(name);
+    assert.equal(first([0, 2, 6], [0, 0, -1]), undefined);
+    for (let i = 0; i < 8; i++) {
+      const theta = i * Math.PI / 4;
+      const spoke = a => first([0, 2, 0], [Math.sin(a), 0, Math.cos(a)]);
+      assert.ok(spoke(theta + Math.PI / 8), 'corner column');
+      assert.equal(spoke(theta), undefined, 'empty bay');
+    }
+    const gold = extent((p, m) => m === 'plaqueGold' && p.z > 3);
+    assert.ok(gold.min.y >= 3.75 && gold.max.y < 5.25);
+    near(roof(0, 0), 10.92, .02);
+    assert.ok(roof(4.2, 0) < 6.5 && roof(3.1, 0) > 7.1);
+  }
+});
+
+test('rays hit offset architectural copies without changing the bounds used for framing', () => {
+  const geometry = new THREE.BoxGeometry(2, 1, 1);
+  const copies = instancedPart(geometry, new THREE.MeshBasicMaterial(), new Float32Array([
+    0, 0, -2, 0, 1, 0, 1, 0, 0, 12, 6, 2,
+    1, 0, 0, 0, 1, 0, 0, 0, 1, 16, 8, 5
+  ]));
+  const bounds = geometry.boundingBox.clone(), sphere = geometry.boundingSphere.clone();
+  const pick = (x, y) => new THREE.Raycaster(new THREE.Vector3(x, y, 12), new THREE.Vector3(0, 0, -1))
+    .intersectObject(copies)[0];
+  assert.equal(pick(12, 6)?.instanceId, 0);
+  assert.equal(pick(16, 8)?.instanceId, 1);
+  assert.equal(pick(14, 7), undefined);
+  assert.ok(geometry.boundingBox.equals(bounds) && geometry.boundingSphere.equals(sphere));
+});
+
+test('Hongshan has seven stepped octagons, alternating recessed gates and a centred finial', async () => {
+  const { extent, first } = await study('hongshan');
+  const crown = extent(p => p.y > 46);
+  near(crown.max.y - 2.21, 44.1, .04);
+  near(crown.getCenter(new THREE.Vector3()).x, 0, .04);
+  let last = Infinity;
+  for (const [i, h] of [2.86, 9.61, 15.44, 21.03, 26.41, 31.52, 36.4].entries()) {
+    function depth(angle, offset) {
+      const d = new THREE.Vector3(Math.sin(angle), 0, Math.cos(angle));
+      const p = d.clone().multiplyScalar(9).add(new THREE.Vector3(offset * d.z, h + 1.08, -offset * d.x));
+      return first(p.toArray(), d.clone().negate().toArray()).dot(d);
+    }
+    const a = i % 2 * Math.PI / 4;
+    const apothem = depth(a, .89);
+    if (!i) near(apothem * 2, 11.26, .06);
+    assert.ok(apothem < last && apothem - depth(a, 0) > .3, 'recess at tier ' + (i + 1));
+    assert.ok(depth(a + Math.PI / 4, 0) > apothem - .22, 'alternating blind bay');
+    last = apothem;
+  }
+});
+
+test('Qintai has a straight lintel, a compact square terrace and a taller roof over the forward portico', async () => {
+  const { roof, first, extent } = await study('qintai');
+  // The gate has a rectangular opening with clipped corners and a higher central bay.
+  for (const x of [-.59, .59]) {
+    assert.ok(first([x, 2.48, 19], [0, 0, -1])?.z < 15, 'clear upper jambs');
+  }
+  assert.ok(roof(0, 17.14) > roof(3.15, 17.14) + 1.1);
+  const deck = extent((p, m) => m === 'plaster' && Math.abs(p.x) < 3 && p.z > .4 && p.z < 7);
+  const size = deck.getSize(new THREE.Vector3());
+  near(size.x, 4.5, .07);
+  near(size.z, 4.5, .07);
+  assert.ok(roof(0, -4.25) > roof(4.2, -5.15) + 1.35, 'raised porch');
+  assert.ok(roof(7.35, -10.55) > 8 && roof(10.22, -10.55) < 7.75, 'sloped hip below the gable');
+  assert.ok(roof(0, -10.55) > 8, 'closed ridge');
+});
+
+test('Wuhan University has three walk-through portals, eight sunken courts and one common roof level', async () => {
+  const { roof, first, extent } = await study('wuda');
+  const size = extent(p => p.y >= 0).getSize(new THREE.Vector3());
+  near(size.x * 4, 198.4, 1);
+  assert.ok(size.x / size.y > 8 && size.x / size.y < 10, 'low linear dormitory silhouette');
+  for (const x of [-12.65, 0, 12.65]) {
+    for (const dx of [-.52, .52]) {
+      const within = first([x + dx, 1.73, 7.15], [0, 0, -1]);
+      assert.ok(within && within.z < 1, 'unblocked lower stair flight');
+    }
+    const stair = [7.04, 4.61, 2.29, -.02, -2.04, -4.11, -6.931].map(z =>
+      first([x, z > 2.5 ? 2.2 : 4.7, z], [0, -1, 0])?.y);
+    assert.ok(stair.every((y, i) => y >= 0 && (!i || y > stair[i - 1])), stair.join(' / '));
+    near(stair.at(-1), 3.76, .06);
+  }
+  for (const x of [-18.975, -6.325, 6.325, 18.975]) {
+    for (const z of [3.3, -.65, -5.02]) near(roof(x, z), 3.76, .05);
+    near(roof(x, 1.53), .94, .08);
+    near(roof(x, -2.78), 1.88, .08);
+  }
+});
+
+test('Museum has three stacked roof tiers, paired wing halls and a clear stone forecourt', async () => {
+  const { roof, extent } = await study('museum');
+  near((extent().max.y - .22) * 3, 39.87, .054);
+  for (const sign of [-1, 1]) {
+    const side = x => roof(x * sign, .8);
+    assert.ok(side(0) > side(10) && side(10) > side(12.7) && side(12.7) > side(15.5));
+    assert.ok(roof(17.35 * sign, -6.3) > 8, 'attached roof behind main gallery');
+    for (const z of [7.24, 20.82]) {
+      const x = sign * 22;
+      assert.ok(roof(x, z) > roof(x, 14.11) + 3, 'two distinct wing roofs');
+      near(roof(x, z), roof(-x, z), .04);
+    }
+    assert.ok((roof(sign * 9, 16) ?? 0) < .55, 'open plaza');
+  }
+  const stairs = [12.71, 11, 9.4, 7.59].map(z => roof(0, z));
+  assert.ok(stairs.every((y, i) => y > 0 && (!i || y > stairs[i - 1])));
+});
+
+test('Guiyuan separates the release pool, sutra pavilion and four open Arhat courts', async () => {
+  const { roof, front, extent, first } = await study('guiyuan');
+  // Facing the gate, the northern library is on the right. Half-scale on the map.
+  const pavilion = extent(p => p.x > 8.22 && p.z < -1 && p.z > -12 && p.y > 1);
+  near(pavilion.max.y, 10, .37);
+  near(pavilion.getSize(new THREE.Vector3()).x, 15.39, .09);
+  const library = [16.25, 18.9, 21.19].map(x => roof(x, -4.9));
+  assert.ok(library[0] > library[1] && library[1] > library[2], 'stepped frontispiece');
+  for (const x of [-16.26-3.54, -16.26+3.54]) {
+    for (const z of [-6.2-3.54, -6.2+3.54]) assert.ok(roof(x,z) < 1, 'sky well');
+    assert.ok(roof(x, -6.2) > 4, 'covered crossing');
+  }
+  near(roof(0, 16.5), .132, .014);
+  for (const x of [-8.61, 8.61]) assert.ok(roof(x, 16.5) > 5, 'bell and drum towers');
+  near(first([0, 1, 29.91], [0,-1,0])?.y, .17, .022);
+  for (const x of [-3.28, 0, 3.28]) {
+    assert.ok(front(x, 1) < 29, 'three open gates');
+    assert.ok(first([x, 1, 31], [0,0,-1])?.z < 26);
+  }
+});
+
+test('Tiemen keeps the three street passages, battered front, recessed wings and two roof tiers', async () => {
+  const { first, front, roof, extent } = await study('tiemen');
+  near(extent().max.y, 26, .04);
+  near(extent().getSize(new THREE.Vector3()).x, 43.62, .12);
+  for (const [x, height] of [[0, 10.46], [-15.56, 7.02], [15.56, 7.02]]) {
+    near(first([x, 1, 0], [0, 1, 0])?.y, height, .035);
+    for (const side of [-1,1]) {
+      for (const level of [1.7, height-.4]) {
+        assert.equal(first([x, level, 21*side], [0,0,-side]), undefined, x + ' is open');
+      }
+    }
+  }
+  for (const s of [-1,1]) {
+    assert.ok(front(s * 9, 2) - front(s * 9, 12.2) > .61, 'sloping central wall');
+    assert.ok(front(s * 9, 2) - front(s * 11.47, 2) > .91, 'projecting central block');
+    near(roof(18.64*s, 0), 15, .05);
+    assert.ok(roof(9.49*s, 0) < 22 && roof(9.49*s, 0) > 18, 'side roofs');
+  }
+  assert.ok(roof(0,0) >= 25.18);
+});
+
+test('the gallery pairs Tiemen with Qingchuan at one scale without changing the map passages', async () => {
+  const pavilion = (await study('qc')).extent(), pass = (await study('tiemen')).extent();
+  const quay = new THREE.Vector3(.85, .92, .60);
+  pavilion.min.multiply(quay);
+  pavilion.max.multiply(quay);
+  const placed = placeTiemen(new THREE.Group());
+  placed.updateMatrix();
+  const shown = pass.clone().applyMatrix4(placed.matrix);
+  near((shown.max.y - shown.min.y) / (pavilion.max.y - .76 * quay.y), 26 / 17.5, .005);
+  near(shown.min.y, 0, .01);
+  assert.ok(shown.min.x > pavilion.max.x, 'leave the east pavilion unobstructed');
+  near(placed.scale.x, .66 * .85, 1e-6);
+  near(placed.scale.x, placed.scale.y, 1e-6);
+  near(placed.scale.x, placed.scale.z, 1e-6);
+  const onMap = placeTiemen(new THREE.Group(), quay);
+  assert.deepEqual(onMap.position.toArray(), [20, .028, 8]);
+  for (const axis of ['x', 'y', 'z']) near(onMap.scale[axis] * quay[axis], .274, 1e-6);
+});

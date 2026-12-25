@@ -1,5 +1,6 @@
 import base64
 import math
+import random
 import struct
 import unittest
 import zlib
@@ -63,6 +64,24 @@ class ArchitectureCodecTests(unittest.TestCase):
         rejoined = join_blocks(split_blocks(packed))
         self.assertEqual(rejoined["layout"], packed["layout"])
         self.assertEqual(zlib.decompress(base64.b64decode(rejoined["data"])), raw)
+
+    def test_join_preserves_every_byte_and_compresses_like_fields_together(self):
+        # Position deltas, triangle deltas and light have very different frequency tables.
+        rng = random.Random(431)
+        count = 1024
+        record = ["ink", count, 3 * count, 0]
+
+        def mesh_bytes():
+            fields = [bytes(rng.randrange(n) for _ in range(3 * count)) for n in (256, 4, 16, 2)]
+            return b"".join(fields) + bytes(rng.randrange(16) for _ in range(count))
+
+        models = {"hall": ([record], mesh_bytes()), "gate": ([record], mesh_bytes())}
+        original = b"".join(raw for _, raw in models.values())
+        packed = join_blocks(models)
+        self.assertEqual(split_blocks(packed), models)
+        self.assertLess(len(base64.b64decode(packed["data"])), len(zlib.compress(original, 9)))
+        with self.assertRaisesRegex(ValueError, "layout"):
+            join_blocks({"bad": ([record], original[:-1])})
 
     def test_instances_need_whole_transforms(self):
         nail = ([0, 0, 0], [], [0])

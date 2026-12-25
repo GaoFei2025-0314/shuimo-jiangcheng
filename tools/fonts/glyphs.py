@@ -1,4 +1,4 @@
-"""Write the landmark inscriptions (Yellow Crane Tower, Wuhan Yangtze River Bridge) as simplified polygon outlines.
+"""Write the landmark inscriptions as simplified polygon outlines.
 
 Downloads the pinned LXGW WenKai TC Medium release, flattens each TrueType contour and
 thins the points with Douglas-Peucker, so a raised glyph stays near 600 triangles.
@@ -29,8 +29,21 @@ INSCRIPTIONS = {
     # Wuhan Yangtze River Bridge: the carved bridgehead tablet and its date column.
     'bridge': ('長江大橋',),
     'bridgeDate': ('一九五七年十月',),
+    'yingwuzhou': ('鸚鵡洲長江大橋',),
+    'chutian': ('楚天臺',),
+    'qingchuan': ('晴川閣',),
+    'customs': ('江漢關',),
+    'honglou': ('鄂軍都督府',),
+    'lake': ('行吟閣',),
+    'xingyinCouplet': ('集芙蓉以為裳又樹蕙之百畝', '帥雲霓而來御將往觀乎四荒',),
+    'parkGate': ('三楚一樓', '江山入畫',),
+    'parkPavilions': ('瞰川', '攬虹',),
+    'baotong': ('寶通禪寺', '大雄寶殿',),
+    'qintai': ('古琴臺', '高山流水', '琴臺', '印心石屋', '高山流水詩千首', '明月清風酒一船',),
+    'guiyuan': ('藏經閣', '歸元禪寺', '應如是觀', '歸元古剎', '羅漢堂',),
+    'tiemen': ('鐵門關',),
 }
-TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0}
+TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
 
 
 class Flatten(BasePen):

@@ -18,6 +18,7 @@ test('the map and atlas open their selected model and the lakeside pavilion retu
   await page.locator('#b-qc').click();
   await page.locator('#gallery-open').click();
   await expectGallery(page, 'qc', '晴川阁');
+  await expect(page.locator('#gallery-title')).toContainText('铁门关');
   await page.locator('#gallery-back').click();
   await expect(page.locator('#cardTitle')).toHaveText('晴川阁', STARTUP);
   await page.locator('#atlas-open').click();
@@ -27,6 +28,31 @@ test('the map and atlas open their selected model and the lakeside pavilion retu
   await page.locator('#gallery-back').click();
   await expect(page).toHaveURL(/#view=xingyin$/);
   await expect(page.locator('#cardTitle')).toContainText('行吟阁', STARTUP);
+});
+
+test('the First Bridge gallery switches between the full span, a pier and the Wuchang gate', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?gallery#bridge');
+  await expectGallery(page, 'bridge', '武汉长江大桥');
+  const shots = page.locator('#bridge-views');
+  for (const [width, height] of [[1440, 900], [390, 844], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    for (const name of ['钢桁梁', '桥头堡', '全桥']) {
+      const button = shots.getByRole('button', { name });
+      await button.click();
+      await expect(button).toHaveAttribute('aria-pressed', 'true');
+      await expect(shots.locator('[aria-pressed="true"]')).toHaveCount(1);
+      if (name === '全桥') expect(await zoom(page)).toBe(1);
+      else expect(await zoom(page)).toBeGreaterThan(6);
+    }
+  }
+  await shots.getByRole('button', { name: '桥头堡' }).click();
+  await page.locator('#gallery-reset').click();
+  await expect(shots.getByRole('button', { name: '全桥' })).toHaveAttribute('aria-pressed', 'true');
+  expect(await zoom(page)).toBe(1);
+  await page.locator('#gallery-next').click();
+  await expect(shots).toBeHidden();
+  expect(await page.evaluate(() => window.__testControls.maxZoom)).toBe(6);
 });
 
 test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 15 buildings', async ({ page }) => {

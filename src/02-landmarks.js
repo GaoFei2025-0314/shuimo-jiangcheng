@@ -3,21 +3,45 @@
 
   // Blender meshes are embedded in the HTML so file:// and offline model loading share one path.
   const architectureTints = {
+    brownAshlar: ['#946f55', '#d3b496'],
+    blueTile: ['#425062', '#84919e'],
+    paleGranite: ['#8f8473', '#dfdccb'],
+    cobalt: ['#243549', '#536787'],
+    ochre: ['#a6793c', '#e6bb69'],
+    oldOchre: ['#724539', '#b5785d'],
+    pineNeedles: ['#394e45', '#617b64'],
+    firedBrick: ['#97593f', '#df9a73'],
+    redPantile: ['#854f3c', '#cf8d69'],
+    deepGlass: ['#18242b', '#445560'],
+    patina: ['#304847', '#6c9d92'],
     stone: ['#766e63', '#ded5c4'], plaster: ['#9a8466', '#f1e4c8'],
     enamelWhite: ['#e4d9c6', '#fff7e6'],
+    tvWhite: ['#c3c6be', '#fffcf0'], tvGlass: ['#425966', '#8ca8aa'],
+    tvRed: ['#c84b3e', '#ff9163'], tvSteel: ['#697b7f', '#b3c4bd'],
+    tvScreen: ['#243238', '#495958'],
     timber: ['#473831', '#a16f55'], vermilion: ['#623d34', '#b0785e'],
+    chuTile: ['#8b3c28', '#dd8050'], chuLacquer: ['#6b3028', '#c05c43'],
     roofGold: ['#78502e', '#dbb878'], bronze: ['#685336', '#d0ae6e'],
     ink: ['#28312c', '#50564b'], shadow: ['#373b34', '#666452'],
     steel: ['#263e3e', '#7b9389'], deck: ['#646961', '#ada99b'],
     bridgeSteel: ['#3f4544', '#a3a9a5'], granite: ['#6d6b64', '#d3d0c6'],
+    jhGranite: ['#c2ad90', '#f4debc'], jhTrim: ['#d4c1a2', '#fff0d8'],
+    jhDial: ['#589690', '#86bcb3'], jhWindow: ['#52666b', '#84938f'], jhRed: ['#da5040', '#f66945'],
+    wtBrick: ['#bc7054', '#ffbb83'], wtTrim: ['#9c513c', '#e69666'],
+    wtGlass: ['#4c6672', '#a0b8c0'], wtStone: ['#a2927b', '#dfd3bc'], wtSash: ['#7a8485', '#c4c8c5'],
+    towerTile: ['#64381a', '#e6b46e'], towerRed: ['#5c352b', '#d48b61'],
+    lantern: ['#ac3625', '#f5874f'],
     plaqueInk: ['#0c1318', '#2c3842'],
     plaqueGold: ['#c09650', '#f3d88d'],
     suspensionOrange: ['#864432', '#dc895d'],
     glaze: ['#42574e', '#8c9a87'],
+    qcSlate: ['#445255', '#879393'], qcRed: ['#e68059', '#ffb37f'],
+    qcPaint: ['#7cb2a6', '#a9cdba'], qcScreen: ['#786963', '#967e70'],
+    qcGilt: ['#ffe3a3', '#fff3c0'], qcWood: ['#9f7054', '#d79b74'],
     cityWall: ['#a19788', '#ddd6c6'], cityRoof: ['#65736c', '#aaafa0'],
     cityBrick: ['#888578', '#c6b9a6'], cityShade: ['#7f8075', '#b0ac9c']
   };
-  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, shadow:.18, steel:.33, bridgeSteel:.33, glaze:.21 };
+  const shelteredInk = { timber:.34, vermilion:.24, roofGold:.29, towerTile:.34, towerRed:.28, chuTile:.29, chuLacquer:.24, shadow:.18, steel:.33, bridgeSteel:.33, glaze:.21 };
   const distantCityWash = { cityWall:.27, cityRoof:.68, cityBrick:.43, cityShade:.80 };
   const cityDetail = {cityWall:'CITY_WALL',cityRoof:'CITY_TILE',cityBrick:'CITY_BRICK',cityShade:'CITY_JOINERY'};
   const cityCloseFade = {value:new THREE.Vector2(6,14)};
@@ -58,7 +82,14 @@
     bridgeFinishes[key] = finish;
   }
   const landmarkReflect = {
-    roofGold: .32, bronze: .36, glaze: .28,
+    tvWhite: .17, tvGlass: .46, tvRed: .20, tvSteel: .33, tvScreen: .10,
+    jhGranite: .14, jhTrim: .17, jhWindow: .11, jhDial: .26, jhRed: .15,
+    wtBrick: .10, wtTrim: .07, wtGlass: .32, wtStone: .10, wtSash: .18,
+    roofGold: .32, chuTile: .27, chuLacquer: .22, bronze: .36, glaze: .28,
+    towerTile: .30, towerRed: .18, lantern: .15,
+    qcSlate: .19, qcRed: .23, qcPaint: .24, qcScreen: .10, qcGilt: .33, qcWood: .14,
+    brownAshlar: .18, blueTile: .26, paleGranite: .09,
+    firedBrick: .32, redPantile: .25, patina: .28, deepGlass: .08, pineNeedles: .21,
     vermilion: .20, timber: .13, shadow: .06, ink: .08
   };
   const liftedTints = {
@@ -67,18 +98,32 @@
     glaze: ['#476257', '#94a792'],
     shadow: ['#4a463d', '#7b7461']
   };
+  function litLandmark(key, tone = .04, tint = liftedTints[key] || architectureTints[key]) {
+    const material = inkMat(tone, true, tint);
+    material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
+    material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .10 };
+    return material;
+  }
   const landmarkFinishes = Object.fromEntries(
-    ['vermilion', 'timber', 'glaze', 'shadow', 'ink', 'roofGold', 'bronze'].map(key => {
-      const material = inkMat(.04, true, liftedTints[key] || architectureTints[key]);
-      material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
-      material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .08 };
+    Object.keys(landmarkReflect).map(key => {
+      const material = litLandmark(key);
       if (shelteredInk[key]) {
         material.defines.ARCHITECTURE_SHADOW = 1;
-        material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' ? .68 : .60) };
+        material.uniforms.uArchShadow = { value: shelteredInk[key] * (key === 'roofGold' || key === 'chuTile' || key === 'towerTile' ? .68 : .60) };
       }
       return [key, material];
     })
   );
+  // In the river-facing view the pass is backlit by the sky over the quay.
+  const passFinishes = {
+    brownAshlar: litLandmark('brownAshlar', .30),
+    stone: litLandmark('stone', .39, ['#bbaf99', '#f1eed6']),
+    ink: litLandmark('ink', .21, ['#343944', '#6b777a']),
+    cobalt: litLandmark('cobalt', .22, ['#314a60', '#728aa6']),
+    vermilion: litLandmark('vermilion', .24, ['#7b4636', '#cc8451'])
+  };
+  // Three south-facing gateways are viewed against the light from the cherry walk.
+  const dormWalls = Object.fromEntries(['cityBrick', 'granite', 'stone'].map(key => [key, litLandmark(key)]));
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
   function decodeWords(data, Type) {
@@ -89,9 +134,11 @@
       const { material: key, level, transforms } = part;
       const geometry = architectureGeometry(name, part);
       let material = architectureMaterials[key];
+      if (name === 'wuda' && dormWalls[key]) material = dormWalls[key];
       if (kind === 'apartment' && key === 'cityShade') material = apartmentWindow;
       if ((name === 'bridge' || name === 'yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
       if (bounceLandmarks.has(name) && landmarkFinishes[key]) material = landmarkFinishes[key];
+      if (name === 'tiemen' && passFinishes[key]) material = passFinishes[key];
       return { geometry, material, key, level, transforms };
     });
   }

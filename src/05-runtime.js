@@ -16,31 +16,31 @@
     bridge:  orbit(AT.bridge, 6.2, 174, -71, 11),
     qc:      orbit(qc.position, qc.position.y + 7, 112, 65, 8),
     tv:      orbit(AT.tv, 82, 350, 104, 7),
-    customs: orbit(AT.customs, 18, 115, 92, 11),
-    wuda:    orbit(wudaAt, terrainTop(wudaAt.x, wudaAt.z) + 6, 112, 152, 26),
+    customs: orbit(customs.position, 19, 114, 129, 10),
+    wuda:    orbit(wudaAt, terrainTop(wudaAt.x, wudaAt.z) + 2.35, 112, 143, 28),
     xingyin:  orbit(xingyin.position, xingyin.position.y + 5, 68, 22, 17),
     lake:    orbit(lakeC, 3, 560, 14, 25),
     chutian: orbit(AT.chutian, terrainTop(AT.chutian.x, AT.chutian.z) + 14, 155, 22, 19),
     hongshan:   orbit(AT.hongshan, terrainTop(AT.hongshan.x, AT.hongshan.z) + 11, 125, 18, 18),
-    watertower: orbit(AT.watertower, 12, 95, 38, 15),
+    watertower: orbit(watertower.position, 13, 95, -68, 10),
     museum:     orbit(AT.museum, 6, 150, 146, 20),
-    honglou:    orbit(AT.honglou, terrainTop(AT.honglou.x, AT.honglou.z) + 7, 120, 34, 19),
+    honglou:    orbit(AT.honglou, terrainTop(AT.honglou.x, AT.honglou.z) + 6, 120, 19, 14),
     yingwuzhou: orbit(AT.yingwuzhou, 16, 320, -22, 6),
-    guiyuan:    orbit(AT.guiyuan, 5, 135, 18, 22),
+    guiyuan:    orbit(AT.guiyuan, 5, 135, 21, 29),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
   const COPY_TEXT = {
     home:    '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。',
     core:    '龟蛇隔江对峙：蛇山踞武昌，上有黄鹤楼；龟山在汉阳，顶立电视塔。大桥自蛇山头跨向龟山东麓。',
     tower:   '从蛇山西麓拾级而上，经过胜像宝塔、三楚一楼牌坊和归鹤池，抵达主楼。楼高五十一点四米，西面顶层悬「黃鶴樓」匾。',
-    bridge:  '全长一千六百七十米，正桥一千一百五十六米，九孔八墩，最大跨径一百二十八米；上层行车、下层走火车，两端立着七层桥头堡。',
+    bridge:  '全长一千六百七十点四米。正桥八墩九孔，每孔跨度一百二十八米。上层通汽车，下层走双线铁路，两端各有一对七层桥头堡。',
     qc:      '在汉阳龟山东麓的禹功矶上，北望汉水入江口，东濒长江，与黄鹤楼夹江相望。一九八四年起复建，旁有铁门关。',
     tv:      '塔身二百二十一点二米，海拔三百一十一点四米，一九八五年建成，中国第一座自行设计施工的电视塔，人称「亚洲桅杆」。',
-    customs: '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门朝东，面对长江。',
+    customs: '一九二四年落成，主楼四层、钟楼五层，通高四十五点八五米，文艺复兴式样，钟面直径四米。正门上方，石刻「江汉关」三字自右向左排列。',
     wuda:    '一九三一年落成，依狮子山南坡而建，三座罗马券拱门连起四栋斋舍，门上是歇山亭楼，绿琉璃瓦掩在樱花里。',
-    xingyin: '行吟阁立于听涛景区湖畔。三重攒尖顶下，屈原像面湖而立，荷风桥连接岸边游径。',
+    xingyin: '行吟阁立于听涛景区湖畔。三层方阁上覆翠瓦，阁前屈原像面湖而立，荷风桥连接岸边游径。',
     lake:    '中国最大的城中湖，水域约三十三平方公里，绿道一百零五公里。磨山三面环水，自南岸伸入湖中。',
-    chutian: '立于磨山之巅，按楚国「章华台」形制而建，外五层内六层，高三十六米，台前三百四十五级石阶，顶置青铜凤标。',
+    chutian: '从湖畔凤标拾级而上，三百四十五级石阶通往磨山楚天台。台高三十五点二六米，外五层内六层，楼顶立一只铜凤。',
     hongshan:   '宝通禅寺依洪山南坡层层而上，为武汉四大丛林之一。寺后洪山宝塔始建于元代，八面七级，砖石仿木。',
     watertower: '一九〇九年落成，八角形塔身，高四十一米余，曾是汉口最高的建筑，塔顶兼作消防瞭望。',
     museum:     '楚式高台建筑，一主两翼，深檐高脊。馆藏曾侯乙编钟、越王勾践剑，是楚文化的重镇。',
@@ -71,8 +71,8 @@
   let activeView = 'core', cameraMode = 'preset', flight = null, flightStart=0;
   // Close-up camera targets use the local axes of the baked Blender meshes.
   const bridgeInscriptions = {
-    // The carved tablet faces the Wuchang shore from the landward side of the eastern shaft.
-    bridge: { model: bridge, at: V(8.6,9.85,-84.72), front: V(.12,.06,-1), width: 4.2, distance: 7.5, plate: 'bridge-name' },
+    // The tablet is set into the Wuchang parapet facing the footway.
+    bridge: { model: bridge, at: V(5.67,12.652,-86.24), front: V(-1,.11,-.06), width: 1.37, distance: 2.37, plate: 'bridge-name' },
     yingwuzhou: { model: yingwuzhou, at: V(0,34.25,1.09), front: V(.12,.07,1), width: 17, distance: 23, plate: 'yingwuzhou-detail' }
   };
   const bridgeCraft = {
@@ -159,6 +159,7 @@
     }
   });
   const bridgeBounds = [...bridgeSlices.values()];
+  viewBounds.chutian = [viewBounds.chutian, new THREE.Box3().setFromObject(moshanGate)];
   viewBounds.core = [viewBounds.tower, viewBounds.qc, viewBounds.tv, ...bridgeBounds];
   const isFramed = key => layout.compact || (W < H && key === 'home') || (key !== 'home' && key !== 'lake');
   // 两江和黄鹤楼共用镜头（从江面手动回到西园时同一机位仍指向同一座建筑）；其余建筑景点用窄视角接近界画平行透视。
@@ -209,9 +210,15 @@
     const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds : viewBounds[key];
     let fill = .8;
     if (portraitLake) fill = .96;
-    if (key === 'honglou' && !layout.compact) fill = .68;
+    if (key === 'chutian') fill = .98;
+    if (key === 'xingyin') fill = layout.compact ? .98 : 1.28;
+    if (key === 'honglou') fill = layout.compact ? .90 : .97;
+    if (key === 'hongshan') fill = layout.compact ? .96 : 1.06;
+    if (key === 'guiyuan') fill = layout.compact ? .94 : 1.04;
+    if (key === 'qintai') fill = layout.compact ? .94 : 1.13;
+    if (key === 'wuda') fill = layout.compact ? .96 : 1.19;
     if (key === 'qc') fill = layout.compact ? .97 : 1.13;
-    if (key === 'museum' || key === 'tower' || (key === 'bridge' && !layout.compact)) fill = .97;
+    if (key === 'museum' || key === 'tower' || key === 'customs' || key === 'watertower' || (key === 'bridge' && !layout.compact)) fill = .97;
     if (layout.compact && (key === 'home' || key === 'bridge')) fill = portraitBridge ? .99 : .92;
     // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
     if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
@@ -221,10 +228,6 @@
       // 江面和大桥压在导览之上，天空留给远山和太阳。
       view.target.y += -12.0;
       view.pos.y += -12.0;
-    }
-    if (key === 'honglou' && !layout.compact) {
-      view.pos.y += 1.8;
-      view.target.y += 1.8;
     }
     if (landscapeBridge) {
       // Frame the truss against the river, with Yellow Crane Tower at the left bank.
@@ -300,7 +303,7 @@
     // 贴着花冠望向中券门，保留瓦檐上方的天光。
     'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, 22.85, -34, 5.4)],
     'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x - 4, LAND_Y + 3.8, xingyin.position.z - 1, -17.5, 53, 15)],
-    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 13, 68, 62, 15.5, 0, 10.5, 2)],
+    'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 3.7, 68, 63, 12.5, 0, 17.6, 0)],
     'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
     'baotong-steps': ['宝通寺 · 山门石阶', ...scenicPose(hongshan, -15, 78, 60, 15.5, 0, 10.5, 2)],
   };
@@ -412,11 +415,11 @@
     bridgeCloseView = bridgeInscriptions[key] && (mode === 'name' || mode === 'craft') ? mode : 'whole';
     bridgeWhole.hidden = bridgeCloseView === 'whole';
     layout.setBridgeDetail(bridgeCloseView === 'craft');
-    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? 6 : 22;
+    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? (key === 'bridge' ? 1.2 : 6) : 22;
     cardTitle.textContent = COPY[key][0];
     cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
       : bridgeCloseView === 'name' && key === 'bridge'
-      ? '桥头堡朝岸的一面嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
+      ? '武昌桥头栏杆上嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
       : COPY[key][1];
     if (bridgeWhole.hidden && document.activeElement === bridgeWhole) {
       buttons.find(b => b.dataset.view === key)?.focus({ preventScroll: true });
@@ -435,7 +438,7 @@
   function applySeasonState(nextKey, { immediate = false, announce = false } = {}) {
     if (!seasonCtrl.apply(nextKey, { immediate })) return false;
     syncSeasonUI(seasonCtrl.current, { announce });
-    if (atlas.open) showPlate(plateMode, detailIndex);
+    if (atlas.open) showPlate(plateMode, plateMode === 'craft' ? craftIndex : detailIndex);
     return true;
   }
   function selectSeason(nextKey, { announce = true } = {}) {
@@ -675,8 +678,18 @@
   const atlasTrigger = document.getElementById('atlas-open');
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const details = {
+    guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
+    museum: [['museum-axis','看中轴大阶'], ['museum-hip','看叠檐和高窗']],
+    wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
+    qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],
+    hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
+    lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],
+    honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
+    customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
+    watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
+    tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']],
     bridge: [['bridge-detail','看桥头与桁架']]
   };
   for (const key of galleryKeys) {
@@ -684,7 +697,25 @@
   }
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
-  let plateMode = 'whole', detailIndex = 0;
+  const westCourt = [
+    { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
+    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' },
+    { plate: 'park_paifang', label: '三楚一楼', caption: '四根朱柱分出三间，西面额题「三楚一樓」。' },
+    { plate: 'park_paifang-reverse', label: '牌坊背面', caption: '从主楼回望，牌坊东面题「江山入畫」。' },
+    { plate: 'park_pavilion', label: '瞰川亭', caption: '南侧瞰川亭坐南朝北，八根朱柱围合出开敞的亭心。' },
+    { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' }
+  ];
+  const passPlates = [
+    { plate: 'tiemen', label: '铁门关', caption: '铁门关横跨洗马长街，通高二十六米。关楼立在三座拱门上，中央关体向前突出。' },
+    { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
+    { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
+  ];
+  function craftPlates(key) {
+    if (key === 'tower') return westCourt;
+    if (key === 'qc') return passPlates;
+    return bridgeCraft[key] ? [bridgeCraft[key]] : [];
+  }
+  let plateMode = 'whole', detailIndex = 0, craftIndex = 0;
   // The studio renders arrive on a grey cyclorama. Print each one onto the map's paper the
   // first time it opens: the backdrop becomes paper, paint settles to a light wash, value
   // steps become ink lines, and the same fibre runs through it. The original shows meanwhile.
@@ -723,6 +754,8 @@
       for (let i = 0; i < w * h; i++) lum[i] = (.26 * px[i * 4] + .59 * px[i * 4 + 1] + .15 * px[i * 4 + 2]) / 255;
       const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
       const fibre = (x, y) => { const s = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453; return s - Math.floor(s); };
+      // The white stone needs room above the sunlit faces for the paper highlights.
+      const washGain = key.startsWith('park_stupa') ? .89 : 1.08;
       const OCHRE0 = sKey === 'spring' ? .20 : sKey === 'autumn' ? .52 : .785;
       const OCHRE1 = 1.658, INDIGO0 = 3.75, INDIGO1 = 4.363, TAU = Math.PI * 2;
       const capWarm = sKey === 'snow' ? .022 : sKey === 'rain' ? .038 : sKey === 'autumn' ? .072 : sKey === 'spring' ? .065 : .06;
@@ -732,7 +765,7 @@
         const r = px[o], g = px[o + 1], b = px[o + 2], l = lum[i], l255 = l * 255;
         const ground = 1 - smooth(10, 34, Math.hypot(r - bgR, g - bgG, b - bgB));
         // Light wash over the value of the drawing (zero per-pixel allocations).
-        const wash = smooth(.04, .96, Math.min(1, l * 1.08 + .05));
+        const wash = smooth(.04, .96, Math.min(1, l * washGain + .05));
         let rOut = kR + (pR - kR) * wash + (r - l255) * .5;
         let gOut = kG + (pG - kG) * wash + (g - l255) * .5;
         let bOut = kB + (pB - kB) * wash + (b - l255) * .5;
@@ -791,14 +824,16 @@
   function showPlate(mode = 'whole', index = 0) {
     const key = atlasSite.value, inscription = bridgeInscriptions[key];
     plateMode = mode;
-    detailIndex = details[key] ? Math.min(index, details[key].length - 1) : 0;
-    const detail = details[key] && details[key][detailIndex], nextDetail = details[key] && details[key][detailIndex + 1];
     const detailView = mode === 'detail', nameView = mode === 'name';
-    const craft = bridgeCraft[key], craftView = mode === 'craft';
+    detailIndex = detailView && details[key] ? Math.min(index, details[key].length - 1) : 0;
+    const detail = details[key] && details[key][detailIndex], nextDetail = details[key] && details[key][detailIndex + 1];
+    const choices = craftPlates(key), craftView = mode === 'craft';
+    craftIndex = craftView ? index : 0;
+    const craft = choices[craftIndex], nextCraft = choices[craftView ? craftIndex + 1 : 0];
     const plateKey = craftView ? craft.plate : nameView ? inscription.plate : detailView ? detail[0] : key;
     const cacheKey = plateKey + ':' + seasonCtrl.current;
     craftButton.hidden = !craft;
-    craftButton.textContent = craftView ? '看全貌' : craft ? '看'+craft.label : '';
+    craftButton.textContent = nextCraft ? '看' + nextCraft.label : craftView ? '看全貌' : '';
     craftButton.setAttribute('aria-pressed', String(craftView));
     atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌');
     atlasPlate.src = printedUrls.get(cacheKey) || 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
@@ -815,7 +850,7 @@
     nameButton.hidden = !inscription;
     nameButton.textContent = nameView ? '看全貌' : '看桥名';
     nameButton.setAttribute('aria-pressed', String(nameView));
-    locateButton.textContent = craftView ? '在地图中看构件' : nameView ? '在地图中看桥名' : '在地图中查看';
+    locateButton.textContent = craftView && bridgeCraft[key] ? '在地图中看构件' : nameView ? '在地图中看桥名' : '在地图中查看';
     // 册页页码：翻页时知道自己在第几幅、共几幅。
     document.getElementById('atlas-count').textContent = (atlasSite.selectedIndex + 1) + ' / ' + atlasSite.options.length;
     // 换幅时轻淡入，让翻页有可见的反馈。
@@ -891,7 +926,11 @@
     else if (detailIndex + 1 < details[atlasSite.value].length) showPlate('detail', detailIndex + 1);
     else showPlate('whole');
   });
-  craftButton.addEventListener('click', () => showPlate(plateMode === 'craft' ? 'whole' : 'craft'));
+  craftButton.addEventListener('click', () => {
+    const next = plateMode === 'craft' ? craftIndex + 1 : 0;
+    if (next < craftPlates(atlasSite.value).length) showPlate('craft', next);
+    else showPlate();
+  });
   nameButton.addEventListener('click', () => showPlate(plateMode === 'name' ? 'whole' : 'name'));
   document.getElementById('atlas-close').addEventListener('click', () => atlas.close());
   locateButton.addEventListener('click', () => { atlas.close(); flyTo(atlasView(atlasSite.value), plateMode); });
@@ -1853,7 +1892,7 @@
       u.fovRatio.value=camU.uFovRatio.value;
       // 桌面横幅的两江主景加深一层淡墨，保留竖屏、街巷和离线取景的原墨量。
       const wideCore = activeView === 'core' && !layout.compact && W >= H && walkSelect.hidden && !captureMode;
-      u.uFocusInk.value = wideCore ? .66 : .58;
+      u.uFocusInk.value = wideCore ? .82 : .68;
       u.strength.value=street;
       u.aerial.value=aerial;
       u.kuwahara.value=effectiveMotion ? .55 : 1;

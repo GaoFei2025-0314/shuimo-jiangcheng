@@ -134,9 +134,16 @@
     const landscapeFootings = scene.children.filter(node => node.userData.keepTreesClear);
     const landmarkGrids = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
       .concat(landscapeFootings)
-      .map(g => {
+      .flatMap(g => {
         g.updateMatrixWorld(true);
-        return shadow.setFromObject(g).clone();
+        const bounds = shadow.setFromObject(g).clone();
+        if (g !== chutian) return [bounds];
+        // The stair is narrower than the podium. Leave room for the woods on its shoulders.
+        const stair = bounds.clone();
+        stair.min.z = bounds.max.z = g.position.z + 12.5 * g.scale.z;
+        stair.min.x = g.position.x - 4.2 * g.scale.x;
+        stair.max.x = g.position.x + 4.2 * g.scale.x;
+        return [bounds, stair];
       });
     const cellSize = 12;
     const cell = (x, z) => [Math.floor(x / cellSize), Math.floor(z / cellSize)];
@@ -200,7 +207,7 @@
       transform.scale.set(spread, height, bed ? spread : spread * (.90 + rng() * .19));
       transform.updateMatrix();
       const matrix = transform.matrix.clone();
-      const variant = bed ? bed.variant : chooseVariant(costs, x, z);
+      const variant = bed?.variant ?? chooseVariant(costs, x, z);
       model.instances.push(matrix);
       plantedVariants.set(matrix, variant);
       groundContacts.push({x,z, rx:.55+radius*.44, rz:.45+radius*.25,c:.78,s:.626,tree:true});
@@ -262,6 +269,27 @@
       [-21, 22, 9, 6.4], [-34, 24, 6, 5.5], [18, -19, 6, 6.1], [29, 13, 8, 7.3],
       [-39, -3, 7, 6.2], [-25, -16, 6, 5.4]
     ], 'mixed');
+    // 低松沿石阶两侧退开，高树留在台后，正面能看见入口和完整檐口。
+    const moshan = seeded(0x87231d);
+    for (const [x, z, size] of [
+      [-19, -6, 2.06], [-17.1, 3, 1.86], [17.5, 1, 2.12], [20, -5, 1.64],
+      [-15.8, 12, 1.87], [-10.1, 16.4, 1.68], [-13.6, 21, .83], [15.6, 13.3, 1.92],
+      [10.2, 16.6, 1.86], [10.8, 22.2, 1.15], [-10.2, 26, 1.14], [-7.8, 30, 1.11]
+    ]) {
+      const p = chutian.localToWorld(V(x, 0, z));
+      plant(z > 10 ? 'pine' : 'broadleaf', p.x, p.z, size, size, moshan, { yaw: moshan() * Math.PI * 2 });
+    }
+    // Trees follow the two sides of the descent without crossing the line of the gate.
+    for (const sign of [-1, 1]) {
+      for (let i = 0; i < 33; i++) {
+        const z = 30 + i * 2.47 + moshan() * 1.6;
+        const offset = i % 2 === 0 ? 11.8 : 6.25;
+        const p = chutian.localToWorld(V(sign * (offset + moshan() * 2.4), 0, z));
+        const size = .95 + moshan() * .54;
+        plant(moshan() < .38 ? 'pine' : 'broadleaf', p.x, p.z, size, size * .95, moshan,
+          { yaw: moshan() * Math.PI * 2 });
+      }
+    }
     slopeGrove(AT.chutian, 0x88731bf, [
       [-16, 13, 7, 7.5], [20, 13, 9, 9.3], [-12, 30, 7, 6.9], [11, 30, 7, 5.1]
     ], 'pine');
