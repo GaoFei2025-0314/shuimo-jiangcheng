@@ -246,3 +246,27 @@ test('all inkMat shader replacement anchors exist in inkVert and inkFrag', () =>
     assert.ok(shader.includes(needle), `ink${stage === 'vert' ? 'Vert' : 'Frag'} matches ${rel} anchor ${JSON.stringify(needle)}`);
   }
 });
+
+test('every exported and Blender palette material has a defined map tint and gallery pigment', () => {
+  const read = file => fs.readFileSync(path.join(root, file), 'utf8');
+  const archSrc = read('src/architecture.gen.js');
+  const packed = new Function(archSrc + '\nreturn PACKED_ARCHITECTURE;')();
+  const used = new Set();
+  for (const [, parts] of packed.layout) {
+    for (const part of parts) used.add(part[0]);
+  }
+  const lmBlock = read('src/02-landmarks.js').match(/const architectureTints = \{([\s\S]*?)\};/)?.[1];
+  const galBlock = read('src/gallery.js').match(/const pigments = \{([\s\S]*?)\};/)?.[1];
+  const palBlock = read('tools/blender/mesh.py').match(/PALETTE = \{([\s\S]*?)\n\}/)?.[1];
+  assert.ok(lmBlock && galBlock && palBlock, 'extract material tables');
+  const lmKeys = new Set([...lmBlock.matchAll(/(\w+)\s*:/g)].map(m => m[1]));
+  const galKeys = new Set([...galBlock.matchAll(/(\w+)\s*:/g)].map(m => m[1]));
+  const palKeys = new Set([...palBlock.matchAll(/"(\w+)"\s*:/g)].map(m => m[1]));
+  for (const key of used) {
+    assert.ok(lmKeys.has(key), `missing ${key} in src/02-landmarks.js architectureTints`);
+    assert.ok(galKeys.has(key), `missing ${key} in src/gallery.js pigments`);
+  }
+  for (const key of palKeys) {
+    assert.ok(galKeys.has(key), `missing Blender PALETTE key ${key} in src/gallery.js pigments`);
+  }
+});

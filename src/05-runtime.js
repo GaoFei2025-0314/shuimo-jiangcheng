@@ -1892,7 +1892,8 @@
       u.fovRatio.value=camU.uFovRatio.value;
       // 桌面横幅的两江主景加深一层淡墨，保留竖屏、街巷和离线取景的原墨量。
       const wideCore = activeView === 'core' && !layout.compact && W >= H && walkSelect.hidden && !captureMode;
-      u.uFocusInk.value = wideCore ? .82 : .68;
+      const wideTower = activeView === 'tower' && !layout.compact && W >= H && walkSelect.hidden && !captureMode;
+      u.uFocusInk.value = wideCore ? .78 : wideTower ? .73 : .58;
       u.strength.value=street;
       u.aerial.value=aerial;
       u.kuwahara.value=effectiveMotion ? .55 : 1;

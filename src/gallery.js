@@ -49,7 +49,7 @@
     const pigments = {
       jhGranite: 0xd6c5ac, jhTrim: 0xead9bd, jhWindow: 0x455363, jhDial: 0x326a6b, jhRed: 0xbd3026,
       wtBrick: 0xc47551, wtTrim: 0xa65738, wtGlass: 0x456076, wtStone: 0xa69e8d, wtSash: 0x777c75,
-      brownAshlar: 0xa5846b,
+      brownAshlar: 0xa5846b, weatheredAshlar: 0x795f4c,
       blueTile: 0x3c5062,
       paleGranite: 0xc2bdb0,
       cobalt: 0x27447a,
@@ -60,6 +60,12 @@
       redPantile: 0xa85242,
       deepGlass: 0x273440,
       patina: 0x427877,
+      chuTile: 0xb75d35, chuLacquer: 0x923529,
+      towerTile: 0xc68234, towerRed: 0xac5140, lantern: 0xde412c,
+      qcSlate: 0x686862, qcRed: 0xba432f, qcPaint: 0x297677,
+      qcScreen: 0x463633, qcGilt: 0xefc570, qcWood: 0x905042,
+      tvWhite: 0xe1e2dc, tvGlass: 0x4b616d, tvScreen: 0x202930,
+      tvSteel: 0x657479, tvRed: 0xb84234,
       stone: 0xc2b6a0, plaster: 0xedddbd, enamelWhite: 0xf1e9da, timber: 0x8a4c38, roofGold: 0xb78846,
       glaze: 0x57736c, ink: 0x363c37, bronze: 0xc19a56, shadow: 0x4b4840, vermilion: 0xa4513e,
       steel: 0x526e6c, deck: 0x88877e, bridgeSteel: 0x7a8180, granite: 0xa8a69e, plaqueInk: 0x141b22,
@@ -130,13 +136,16 @@
     }
     const materials = {};
     function finish(key) {
+      if (pigments[key] === undefined) throw new Error('Missing gallery pigment: ' + key);
       if (!materials[key]) {
-        const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold', 'patina'].includes(key);
+        const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold', 'patina', 'qcGilt', 'tvSteel', 'tvGlass'].includes(key);
         materials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pigments[key]).convertSRGBToLinear(), vertexColors: true,
           map: key === 'brownAshlar' ? ashlarTexture() : key === 'wtBrick' ? brickTexture() : null,
-          side: THREE.DoubleSide, metalness: metal ? .22 : .01,
-          roughness: key === 'deepGlass' ? .27 : metal ? .53 : ['glaze', 'roofGold', 'jhDial', 'jhWindow', 'wtGlass'].includes(key) ? .46 : .84
+          side: THREE.DoubleSide, metalness: key === 'tvSteel' ? .36 : metal ? .22 : .01,
+          roughness: key === 'deepGlass' || key === 'tvGlass' ? .25 : metal ? .53
+            : ['glaze', 'roofGold', 'towerTile', 'chuTile', 'jhDial', 'jhWindow', 'wtGlass', 'tvWhite'].includes(key) ? .46
+            : ['towerRed', 'qcSlate', 'qcRed', 'chuLacquer'].includes(key) ? .62 : .84
         });
       }
       return materials[key];
