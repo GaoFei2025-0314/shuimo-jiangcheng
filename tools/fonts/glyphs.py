@@ -56,6 +56,8 @@ INSCRIPTIONS = {
     'second': ('武汉长江二桥',),
     'gude': ('佛',),
     'hankouart': ('武汉美术馆', '金城銀行'),
+    'qinart': ('武汉美术馆琴台馆',),
+    'qinopera': ('售票厅',),
     'jianghanhotel': ('江汉饭店',),
     'yangsigang': ('杨泗港长江大桥',),
 }
