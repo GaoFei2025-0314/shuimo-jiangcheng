@@ -64,6 +64,9 @@ INSCRIPTIONS = {
     'jianghanhotel': ('江汉饭店',),
     'yangsigang': ('杨泗港长江大桥',),
     'baotongHall': ('慈航普渡', '名甲海內'),
+    'wuchangstation': ('武昌', '售票处'),
+    'whscience': ('武汉科学技术馆', '武汉港', '方毅题'),
+    'shanghaichurch': ('天主堂',),
 }
 TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
 
