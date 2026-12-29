@@ -1,7 +1,8 @@
   // 地图图录和三维展厅共用同一套全貌条目。行吟阁的模型键和地图键不同。
   function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
   const galleryKeys = Object.keys(LANDMARK_PLATES).filter(key => Object.hasOwn(SITE_NAMES, atlasView(key)));
-  if (new URLSearchParams(location.search).has('gallery')) return initializeGallery();
+  const studio = window.wuhanStudio, galleryQuery = new URLSearchParams(location.search);
+  if (galleryQuery.has('gallery') || (studio && !galleryQuery.has('map'))) return initializeGallery();
 
   async function initializeGallery() {
     const byId = id => document.getElementById(id);
@@ -9,7 +10,21 @@
     const spin = byId('gallery-spin'), preference = matchMedia('(prefers-reduced-motion: reduce)');
     document.body.dataset.gallery = '';
     byId('loadMessage').textContent = '正在布置建筑展厅…';
-    const models = await unpackArchitecture(PACKED_ARCHITECTURE);
+    let originalModels, requested, fullModel, ticket = 0;
+    // Only the original 15 exhibits share a compressed stream. Each additional
+    // study is decoded on demand and released when the next one is mounted.
+    async function readModel(key) {
+      if (Object.hasOwn(ATLAS_MODELS, key)) {
+        if (studio) return { full: await studio(key, decodeBase64, instancedPart) };
+        return unpackArchitecture(ATLAS_MODELS[key]);
+      }
+      originalModels ||= unpackArchitecture(PACKED_ARCHITECTURE);
+      if (key === 'hongshan') {
+        const [precinct, hall] = await Promise.all([originalModels, unpackArchitecture(ATLAS_MODELS.baotong)]);
+        return { hongshan: precinct.hongshan, baotong: hall.baotong };
+      }
+      return originalModels;
+    }
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -231,19 +246,31 @@
       });
     }
     function clearSubject() {
-      for (const mesh of subject.children) {
-        mesh.geometry.dispose();
-        if (mesh.isInstancedMesh) mesh.dispose();
+      if (fullModel) {
+        fullModel.dispose();
+        fullModel = null;
+      } else {
+        for (const mesh of subject.children) {
+          mesh.geometry.dispose();
+          if (mesh.isInstancedMesh) mesh.dispose();
+        }
       }
       subject.clear();
     }
-    function mount(key) {
+    function mount(key, models) {
       clearSubject();
       renderer.clippingPlanes = [];
       subject.position.setScalar(0);
       subject.scale.setScalar(1);
-      // The map has a tight hairpin around Guishan. Use the metre-scale bridge in the gallery.
-      for (const name of key === 'qc' ? ['qc', 'tiemen'] : [key === 'bridge' ? 'bridge_metric' : key]) addParts(name);
+      if (models.full) {
+        fullModel = models.full;
+        subject.add(...fullModel.meshes);
+        fullModel.present(title(key));
+      } else {
+        // The map has a tight hairpin around Guishan. Use the metre-scale bridge in the gallery.
+        const ensemble = { qc: ['qc', 'tiemen'], hongshan: ['hongshan', 'baotong'], bridge: ['bridge_metric'] };
+        for (const name of ensemble[key] || [key]) addParts(name);
+      }
       function addParts(name) {
         for (const part of models[name]) {
           if (part.level === 'far') continue;
@@ -263,6 +290,11 @@
           mesh.castShadow = mesh.receiveShadow = true;
           if (name === 'tiemen') placeTiemen(mesh);
           else if (name === 'qc') mesh.scale.set(.85, .92, .60);
+          else if (name === 'baotong' && key === 'hongshan') {
+            const court = ATLAS_MODELS.baotong.court;
+            mesh.position.fromArray(court);
+            mesh.scale.setScalar(court[3]);
+          }
           subject.add(mesh);
         }
       }
@@ -285,6 +317,9 @@
       tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84], yingwuzhou: [2.9, 1, 1.03],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
     };
+    for (const [key, { direction: [x, y, z] }] of Object.entries(ATLAS_MODELS)) {
+      directions[key] = [x, z, -y];
+    }
     let current, dirty = true, resumeAt = 0, previous = 0, frameId = 0;
     const up = new THREE.Vector3(0, 1, 0);
     function fit() {
@@ -298,9 +333,18 @@
         bottom = Math.max(bottom, rise * (.5 - i / radii.length) + depth * radius);
       });
       const portrait = w < 700 && h > 520;
-      const span = Math.max(2 * Math.max(...radii) / (portrait ? .92 : .71),
+      let span = Math.max(2 * Math.max(...radii) / (portrait ? .92 : .71),
         (top + bottom) * w / h / (portrait ? .56 : h < 520 ? .70 : .75));
-      const offset = (top - bottom) / 2;
+      let offset = (top - bottom) / 2;
+      // A bridge viewed along its length barely fills the usual enclosing circle.
+      // Follow its projected rectangle while orbiting and keep a lower limit at the end view.
+      if (ATLAS_MODELS[current]?.shots || current === 'chumarket') {
+        const a = controls.getAzimuthalAngle(), c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+        const across = size.x * c + size.z * s, along = size.x * s + size.z * c;
+        span = Math.max(.39 * size.z, across / (portrait ? .88 : .70),
+          (rise + along * depth) * w / h / (portrait ? .45 : .64));
+        offset = 0;
+      }
       camera.left = -span / 2;
       camera.right = span / 2;
       camera.top = offset + span * h / w / 2;
@@ -333,11 +377,24 @@
         button.setAttribute('aria-pressed', String(button.dataset.shot === shot));
       }
     }
+    const bridgeLabels = {
+      bridge: ['钢桁梁', '桥头堡'], second: ['主塔', '横梁'], erqi: ['中塔', '桥面'],
+      yangsigang: ['塔冠', '双层桁梁'], qingchuanbridge: ['拱肋', '拱脚'], jianghanbridge: ['钢梁', '慢车道']
+    };
     function reset() {
-      bridgeViews.hidden = current !== 'bridge';
-      selectBridgeShot('span');
-      camera.position.fromArray(directions[current] || [.54, .53, 1.28]).setLength(4);
-      controls.maxZoom = current === 'bridge' ? 54 : 6;
+      const labels = bridgeLabels[current];
+      bridgeViews.hidden = !labels;
+      if (labels) {
+        bridgeViews.setAttribute('aria-label', SITE_NAMES[current].mark + '取景');
+        bridgeViews.children[1].textContent = labels[0];
+        bridgeViews.children[2].textContent = labels[1];
+        selectBridgeShot('span');
+      }
+      const narrow = stage.clientWidth < 700 && stage.clientHeight > 520;
+      const direction = ATLAS_MODELS[current]?.shots && narrow ? [.47, .67, 1] : directions[current];
+      camera.position.fromArray(direction || [.54, .53, 1.28]).setLength(4);
+      controls.maxZoom = current === 'bridge' || ATLAS_SITES[current]?.region === '桥梁' ? 54
+        : ATLAS_SITES[current] ? 16 : 6;
       camera.zoom = 1;
       controls.target.setScalar(0);
       constrainView();
@@ -366,11 +423,12 @@
     };
     bridgeViews.onclick = event => {
       const shot = event.target.dataset.shot;
-      if (!shot || current !== 'bridge') return;
+      if (!shot || !bridgeLabels[current]) return;
       if (shot === 'span') {
         reset();
       } else {
-        const {at, eye, width, height} = bridgeShots[shot];
+        const {at, eye, width, height} = current === 'bridge' ? bridgeShots[shot]
+          : ATLAS_MODELS[current].shots[shot === 'pier' ? 0 : 1];
         controls.target.copy(subject.localToWorld(new THREE.Vector3(...at)));
         camera.position.fromArray(eye).setLength(4).add(controls.target);
         camera.zoom = controls.maxZoom;
@@ -378,7 +436,7 @@
         fit();
         const aspect = stage.clientWidth / stage.clientHeight;
         const widthInMetres = Math.max(width * (aspect < 1 ? .55 : 1), height * aspect);
-        if (shot === 'pier' && aspect < 1) {
+        if (current === 'bridge' && shot === 'pier' && aspect < 1) {
           // A portrait crop needs a supporting pier to give the truss scale.
           const dz = -64 * subject.scale.x;
           camera.position.z += dz;
@@ -401,10 +459,29 @@
       rest();
     }
     const title = key => key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title;
-    function show(key) {
+    async function show(key) {
       if (!galleryKeys.includes(key)) key = 'tower';
-      if (current !== key) mount(key);
+      const request = ++ticket;
+      requested = key;
+      if (current !== key) {
+        stage.setAttribute('aria-busy', 'true');
+        try {
+          const models = await readModel(key);
+          if (ticket !== request) {
+            models.full?.dispose();
+            return;
+          }
+          mount(key, models);
+        } catch (error) {
+          if (ticket !== request) return;
+          console.error('Cannot open gallery model', key, error);
+          app.fail('这座建筑未能载入，请重新加载。');
+          return;
+        }
+      }
+      stage.setAttribute('aria-busy', 'false');
       current = key;
+      byId('study-open').hidden = !ATLAS_MODELS[key];
       const name = title(key), i = galleryKeys.indexOf(key);
       document.title = name + ' · 建筑展厅 · 水墨江城';
       stage.setAttribute('aria-label', name + '三维模型');
@@ -416,6 +493,7 @@
       byId('gallery-next').title = '下一座 · ' + title(galleryKeys[(i + 1) % galleryKeys.length]);
       const map = new URL(location.href);
       map.searchParams.delete('gallery');
+      if (studio) map.searchParams.set('map', '');
       map.hash = 'view=' + atlasView(key);
       byId('gallery-back').href = map.href;
       if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
@@ -424,15 +502,19 @@
       resumeAt = 0;
     }
     function step(direction) {
-      show(galleryKeys[(galleryKeys.indexOf(current) + direction + galleryKeys.length) % galleryKeys.length]);
+      show(galleryKeys[(galleryKeys.indexOf(requested) + direction + galleryKeys.length) % galleryKeys.length]);
     }
-    function fromHash() { show(location.hash.slice(1)); }
+    function fromHash() {
+      if (study.open) study.close();
+      if (index.open) index.close();
+      return show(location.hash.slice(1) || (studio ? 'gude' : 'tower'));
+    }
     function animate(now) {
       if (document.hidden || app.state === 'failed') return;
       // 窗口限帧时也按实耗时间旋转，仅截断长挂起后的跳变。
       const elapsed = THREE.MathUtils.clamp(now - previous, 0, 250);
       previous = now;
-      if (!pointers.size && !index.open && spin.getAttribute('aria-pressed') === 'true' && now >= resumeAt) {
+      if (!pointers.size && !index.open && !study.open && spin.getAttribute('aria-pressed') === 'true' && now >= resumeAt) {
         // 以时间计速，每 72 秒转一周，不随显示器刷新率变化。
         camera.position.sub(controls.target).applyAxisAngle(up, -elapsed * Math.PI / 36000).add(controls.target);
         controls.update();
@@ -473,7 +555,7 @@
     controls.addEventListener('change', () => {
       constrainView();
       const polar = controls.getPolarAngle();
-      if (Math.abs(polar - lastPolar) > .0001) {
+      if (Math.abs(polar - lastPolar) > .0001 || ATLAS_MODELS[current]?.shots || current === 'chumarket') {
         fit();
         lastPolar = polar;
       }
@@ -500,27 +582,84 @@
     byId('gallery-out').onclick = () => zoom(1 / 1.2);
     byId('gallery-prev').onclick = () => step(-1);
     byId('gallery-next').onclick = () => step(1);
+    const regions = {
+      tower: '武昌', bridge: '桥梁', qc: '汉阳', tv: '汉阳', customs: '汉口', wuda: '武昌',
+      lake: '东湖', chutian: '东湖', hongshan: '武昌', watertower: '汉口', museum: '武昌',
+      honglou: '武昌', yingwuzhou: '桥梁', guiyuan: '汉阳', qintai: '汉阳'
+    };
+    const filters = byId('gallery-regions');
+    function selectRegion(region) {
+      for (const tab of filters.children) tab.setAttribute('aria-pressed', String(tab.textContent === region));
+      for (const item of list.children) item.hidden = region !== '全部' && item.dataset.region !== region;
+      index.scrollTop = 0;
+    }
+    for (const label of ['全部', '汉口', '汉阳', '武昌', '东湖', '桥梁']) {
+      const tab = document.createElement('button');
+      tab.textContent = label;
+      tab.onclick = () => selectRegion(label);
+      filters.appendChild(tab);
+    }
     byId('gallery-grid').onclick = () => {
       if (!list.children.length) {
         for (const key of galleryKeys) {
           const button = document.createElement('button'), image = new Image();
           button.dataset.key = key;
+          button.dataset.region = ATLAS_SITES[key]?.region || regions[key];
           button.setAttribute('aria-current', String(key === current));
           image.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[key];
           image.alt = '';
+          image.loading = 'lazy';
           button.append(image, title(key));
           button.onclick = () => { index.close(); show(key); };
           list.appendChild(button);
         }
       }
+      selectRegion('全部');
       index.showModal();
-      list.querySelector('[aria-current="true"]').focus();
+      const selected = list.querySelector('[aria-current="true"]');
+      selected.focus({ preventScroll: true });
+      selected.scrollIntoView({ block: 'center' });
     };
     byId('gallery-close').onclick = () => index.close();
+    const study = byId('gallery-study'), plate = byId('study-plate'), views = byId('study-views');
+    function openPlate(id) {
+      const label = ATLAS_MODELS[current].details[id] || '全貌';
+      plate.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[id];
+      plate.alt = title(current) + ' · ' + label;
+      byId('study-title').textContent = plate.alt;
+      for (const button of views.children) button.setAttribute('aria-pressed', String(button.dataset.view === id));
+    }
+    byId('study-open').onclick = () => {
+      views.replaceChildren();
+      for (const [id, label] of [[current, '全貌'], ...Object.entries(ATLAS_MODELS[current].details)]) {
+        const button = document.createElement('button');
+        button.dataset.view = id;
+        button.textContent = label.split(' · ').at(-1);
+        button.onclick = () => openPlate(id);
+        views.appendChild(button);
+      }
+      openPlate(current);
+      study.showModal();
+    };
+    byId('study-close').onclick = () => study.close();
+    study.addEventListener('close', () => plate.removeAttribute('src'));
+    study.addEventListener('click', event => {
+      if (event.target === study) study.close();
+    });
+    study.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const buttons = [...views.children], i = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+      const next = buttons[(i + buttons.length + (event.key === 'ArrowLeft' ? -1 : 1)) % buttons.length];
+      next.click();
+      next.focus();
+    });
     index.addEventListener('click', event => {
       if (event.target === index) index.close();
     });
     app.cleanups.push(() => {
+      ++ticket;
+      study.close();
       cancelAnimationFrame(frameId);
       document.removeEventListener('pointerup', release);
       document.removeEventListener('pointercancel', release);
@@ -540,7 +679,8 @@
       renderer.dispose();
     });
     motion();
-    fromHash();
+    await fromHash();
+    if (app.state === 'failed') return;
     resize();
     renderer.render(scene, camera);
     preference.addEventListener('change', motion);

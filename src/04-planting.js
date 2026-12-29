@@ -109,15 +109,15 @@
     }
   `;
 
-  async function buildVegetation() {
-    // Separate seeds keep both street layouts and unrelated planting schemes stable.
-    function seeded(seed) {
-      return () => {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-    }
+  // Separate seeds keep both street layouts and unrelated planting schemes stable.
+  function seeded(seed) {
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  }
 
+  async function buildVegetation() {
     const treeTypes = {
       pine: { material: 'plantPine', radius: 2.75, wind: .51 },
       redwood: { material: 'plantRedwood', radius: 1.54, wind: .34 },
@@ -132,7 +132,7 @@
 
     const shadow = new THREE.Box3();
     const landscapeFootings = scene.children.filter(node => node.userData.keepTreesClear);
-    const landmarkGrids = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
+    const landmarkGrids = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus) && !riverSections[g.userData.focus])
       .concat(landscapeFootings)
       .flatMap(g => {
         g.updateMatrixWorld(true);
@@ -296,6 +296,28 @@
     slopeGrove(AT.chutian, 0x88731bf, [
       [-16, 13, 7, 7.5], [20, 13, 9, 9.3], [-12, 30, 7, 6.9], [11, 30, 7, 5.1]
     ], 'pine');
+    // Keep the eastern entrance to the hill wooded without screening its twin towers.
+    const grove = seeded(0x37aa13);
+    function smallGrove(site, positions) {
+      for (const [x, z, size] of positions) {
+        const s = size ?? .24 + grove() * .17;
+        plant(grove() > .52 ? 'pine' : 'broadleaf', site.x + x, site.z + z,
+          s, s * .94, grove, { yaw: grove() * Math.PI * 2 });
+      }
+    }
+    smallGrove(cityAtlas.sites.get('chugate').base.position, [
+      [-4,-2], [-4.4,1.1], [-4,3], [-4,6], [-3,9], [-6.3,4], [-6,8], [-6.2,12,.55],
+      [-4.9,13], [-2.5,12], [2.7,11], [4,8], [4.9,10], [6,8], [7,9], [10,10],
+      [13,11], [15,10], [18,12], [18,14], [20,11], [22,13], [24,11], [27,10]
+    ]);
+    smallGrove(cityAtlas.sites.get('changchun').base.position, [
+      [-8.4,5], [-8.7,2], [-10.6,2.6], [-9.3,-2], [-7,-7], [-8.6,-8.4],
+      [-3,-9], [0,-9,.51], [4,-9.5], [8,-7], [10.1,-5,.44], [9.4,-2], [9.8,1]
+    ]);
+    smallGrove(hongshan.position, [
+      [-11,-4,.84], [-11,2,.65], [-10.8,6,.59], [-11.6,9,.44], [-11.1,13,.58],
+      [-11,16,.62], [11,4,.73], [11,7,.48], [12.6,9,.82], [11,11,.53], [11.4,16,.75]
+    ]);
     slopeGrove(AT.tv, 0x855733e, [
       [-19, -11, 8, 7.5], [-19, 13, 6, 7.0], [-36, 14, 8, 8.4], [-8, -15, 5, 5.8]
     ], 'pine');

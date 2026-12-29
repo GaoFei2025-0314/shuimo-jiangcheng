@@ -110,3 +110,33 @@ class ArchitectureCodecTests(unittest.TestCase):
             }
         self.assertEqual(tri_set(nv, ni), tri_set(verts, inds))
         self.assertTrue(math.isfinite(sum(nv)))
+
+class AtlasArchiveTests(unittest.TestCase):
+    """Partial Blender builds must leave all other geometry and views untouched."""
+
+    def test_update_one_model(self):
+        from tools.blender.atlas import read_archive, write_archive
+        from tempfile import TemporaryDirectory
+        from pathlib import Path
+        triangles = {"stone": ([0, 0, 0, 120, 0, 0, 0, 120, 0], [0, 1, 2], [57, 58, 59])}
+        with TemporaryDirectory() as tmp:
+            dest = Path(tmp) / "models.js"
+            entry = {**encode_architecture({"gude": triangles}),
+                     "plates": {"gude": "a", "gude-crown": "b"}, "details": {"gude-crown": "九塔"}}
+            other = {**encode_architecture({"hsbc": triangles}), "plates": {"hsbc": "c"}, "details": {}}
+            write_archive(dest, {"hsbc": other})
+            write_archive(dest, {"gude": entry})
+            saved = read_archive(dest)
+            self.assertEqual(saved["hsbc"], other)
+            self.assertEqual(saved["gude"], entry)
+            self.assertEqual(list(split_blocks(saved["gude"])), ["gude"])
+            self.assertEqual(list(saved), ["gude", "hsbc"])
+            # --keep-plates preserves all prior views while replacing the mesh.
+            write_archive(dest, {"gude": {**entry, "plates": {}, "data": "new"}})
+            self.assertEqual(read_archive(dest)["gude"], {**entry, "data": "new"})
+            # Removing a detail drops its photo. A missing new view fails before writing.
+            updated = {**entry, "plates": {"gude": "d"}, "details": {}}
+            write_archive(dest, {"gude": updated})
+            with self.assertRaises(ValueError):
+                write_archive(dest, {"gude": {**entry, "plates": {}}})
+            self.assertEqual(read_archive(dest), {"gude": updated, "hsbc": other})

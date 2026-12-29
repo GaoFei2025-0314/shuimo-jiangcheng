@@ -320,8 +320,8 @@ test('Baotong halls sit on their hillside terraces', async ({ page }) => {
       return bottom ? bottom.point.y - grade : null;
     }
     const terraces = [
-      { name: '山门', z: 22.55, across: 4.1, along: 1.45 },
-      { name: '大雄宝殿', z: 16.95, across: 5.2, along: 1.6 },
+      { name: '山门', z: 29.1, across: 4.1, along: 1.45 },
+      { name: '大雄宝殿', z: 18.1, across: 5.2, along: 1.6 },
       { name: '祖师殿', z: 11.48, across: 2.85, along: 1.08 }
     ].map(({ name, z, across, along }) => ({
       name,
@@ -329,7 +329,7 @@ test('Baotong halls sit on their hillside terraces', async ({ page }) => {
         [-along, along].map(offset => bottomGap(x, z + offset)))]
     }));
     // Between terraces, outside the stair width, the earlier footing must end.
-    const separations = [19.875, 13.81].flatMap(z => [-3.4, 3.4].map(x => bottomGap(x, z)));
+    const separations = [25.84, 13.54].flatMap(z => [-3.4, 3.4].map(x => bottomGap(x, z)));
     return { terraces, separations };
   });
   for (const { name, gaps } of result.terraces) {

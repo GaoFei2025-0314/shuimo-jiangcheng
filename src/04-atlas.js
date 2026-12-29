@@ -1,0 +1,409 @@
+  // 城市远景只保留屋脊、外轮廓、桥跨和索塔。尺寸与近景一样，均用局部米制坐标。
+  function atlasMassing(site) {
+    const { key, height: h, x: [x0, x1], z: [z0, z1] } = site;
+    const x = (x0 + x1) * .5, z = (z0 + z1) * .5, w = x1 - x0, d = z1 - z0;
+    const group = new THREE.Group(), layers = new Map();
+    const part = name => {
+      if (!layers.has(name)) layers.set(name, new Acc());
+      return layers.get(name);
+    };
+    const box = (mat, a, b, width, depth, low, high, yaw) =>
+      part(mat).box(width, high - low, depth, a, (low + high) * .5, b, yaw);
+    const sides = [-1, 1];
+    function roof(mat, a, b, width, depth, low, high, ratio = .27) {
+      const hip = new THREE.CylinderGeometry(Math.SQRT1_2 * ratio, Math.SQRT1_2, 1, 4, 1, false, Math.PI / 4);
+      part(mat).place(hip, a, (low + high) * .5, b, width, high - low, depth);
+    }
+    function hall(a, b, width, depth, high, tile = 'qcSlate', walls = 'vermilion') {
+      box(walls, a, b, width * .82, depth * .8, -.4, high * .74);
+      roof(tile, a, b, width, depth, high * .73, high);
+    }
+    function block(a, b, width, depth, high, mat = 'paleGranite', top = 'granite') {
+      box(mat, a, b, width * .98, depth * .98, -.5, high * .93);
+      box(top, a, b, width, depth, high * .93, high);
+    }
+    if (ATLAS_MODELS[key].shots) {
+      atlasSpan(key, part, box, h);
+    } else if (key === 'gude') {
+      block(0, 0, 35, 35, 12.1, 'stone', 'paleGranite');
+      block(0, 18.4, 8, 6.4, 9.7, 'stone');
+      for (const r of [14, 6.2, 0]) {
+        for (const i of r ? sides : [0]) for (const j of r ? sides : [0]) {
+          const high = r ? 21.7 : h;
+          part('stone').cyl(1.99, 4, i * r, 14, j * r);
+          part('paleGranite').cone(2.34, high - 16, i * r, 8 + high / 2, j * r, UP);
+        }
+      }
+    } else if (key === 'bagong') {
+      for (const i of sides) {
+        box('firedBrick', i * 11, 18, 10, 74, -.3, 16.7, -.27 * i);
+        box('firedBrick', i * 18, -32, 12, 39, -.3, 16.7, -.24 * i);
+      }
+      block(0, -49, 44, 11, 17.6, 'firedBrick');
+      block(0, -16, 41, 9, 17, 'firedBrick');
+      part('firedBrick').cyl(5, 18, 0, 9, 51);
+      part('qcSlate').cone(5, h - 18, 0, 9 + h / 2, 51, UP);
+    } else if (key === 'dazhimen') {
+      hall(0, 0, w, 15, 10.4, 'qcSlate', 'paleGranite');
+      for (const i of sides) for (const j of sides) {
+        hall(i * 6.74, j * 8.36, 6, 5.8, h, 'blueTile', 'paleGranite');
+      }
+    } else if (['hsbc', 'yokohama', 'hankouart', 'jianghanhotel'].includes(key)) {
+      const hotel = key === 'jianghanhotel';
+      const face = d * (key === 'hankouart' ? .79 : .93);
+      block(x, z - (d - face) / 2, .98 * w, face, .92 * h, hotel ? 'plaster' : 'paleGranite');
+      const n = key === 'hsbc' ? 10 : 8;
+      for (let i = 0; i < n; i++) {
+        box('jhTrim', x + w * .079 * (i - (n - 1) * .5), z0 + face, .027 * w, .11 * d, 0, .86 * h);
+      }
+      if (hotel) for (const i of sides) roof('qcSlate', i * w * .34, z, w * .23, d * .73, h * .91, h, .5);
+      else box('jhTrim', x, z0 + face, .8 * w, .13 * d, .86 * h, h);
+    } else if (key === 'pinghe') {
+      for (let i = 0; i < 4; i++) {
+        hall(x0 + w * (i + .5) / 4, z, w * .249, d * .95, i === 1 ? h : h * .78, 'tvSteel', 'firedBrick');
+      }
+    } else if (key === 'whulib' || key === 'whuadmin') {
+      const admin = key === 'whuadmin';
+      for (const i of sides) {
+        for (const j of sides) hall(x + i * w * .32, z + j * d * .26, .35 * w, d * .45, h * .5, 'patina', 'stone');
+      }
+      hall(0, 0, admin ? 31 : 24, admin ? 31 : 37, h * .79, 'patina', 'stone');
+      part('patina').cyl(6.2, h * .23, 0, h * .875, 0);
+    } else if (key === 'whugate') {
+      for (const i of [-1, -.43, .43, 1]) box('paleGranite', i * 5.82, 0, .95, 1.1, -.2, Math.abs(i) === 1 ? 6 : h);
+      box('patina', 0, 0, 13.1, 1.6, 4.2, 5.3);
+      box('stone', 0, 0, 6, 1.3, 5.3, 6.4);
+    } else if (key === 'greenland') {
+      for (const [a, b, r0, r1] of [[0, 155, 1, 1.04], [155, 315, 1.04, .98], [315, h, .98, .82]]) {
+        const shell = new THREE.CylinderGeometry(34 * r1, 34 * r0, b - a, 12);
+        const p = shell.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const t = 1 - .22 * Math.cos(3 * Math.atan2(p.getX(i), p.getZ(i)));
+          p.setXYZ(i, p.getX(i) * t, p.getY(i), p.getZ(i) * t);
+        }
+        shell.computeVertexNormals();
+        part('tvGlass').geo(shell, 0, (a + b) / 2, 0);
+      }
+      for (let i = 0; i < 3; i++) {
+        const a = (2 * i + 1) * Math.PI / 3;
+        part('tvSteel').beam(V(40 * Math.sin(a), 0, 40 * Math.cos(a)), V(34 * Math.sin(a), h, 34 * Math.cos(a)), 4);
+      }
+    } else if (key === 'wuhanstation') {
+      box('tvGlass', 0, 0, 441, 252, 0, 28);
+      for (const sign of sides) for (let i = 0; i < 4; i++) {
+        roof('tvWhite', sign * (101 + i * 37), 0, 44, 290 - i * 5, 26, 35, .61);
+      }
+      roof('paleGranite', 0, 0, 177, 312, 28, h, .25);
+      for (let i = -5; i <= 5; i++) box('granite', i * 45, 0, 13, d, 14, 20);
+    } else if (key === 'qinart') {
+      for (let i = -3; i <= 3; i++) {
+        const height = 10 + 13.55 * (.5 + Math.cos(i * 1.57) * .5);
+        box('tvWhite', i * 23, 0, 24, 127, -.1, height);
+      }
+      for (const i of sides) for (const j of sides) box('tvGlass', i * 46, j * 29, 19, 20, 9.8, 10.4);
+    } else if (key === 'zhangmuseum' || key === 'xinhaisouth') {
+      const mat = key === 'zhangmuseum' ? 'bridgeSteel' : 'firedBrick';
+      box('deepGlass', x, z, .63 * w, .68 * d, -.36, .67 * h);
+      roof(mat, x, z, w, d, .55 * h, h, .87);
+    } else if (key === 'ironworks') {
+      hall(-6, -27, w * .85, d * .32, .55 * h, 'granite', 'firedBrick');
+      hall(4, 25, w * .77, d * .39, .36 * h, 'tvSteel', 'firedBrick');
+      part('firedBrick').cyl(2.2, h, -27, h / 2, -27);
+    } else if (key === 'hanyangworks' || key === 'tanhualin') {
+      hall(x, z, w * .83, d * .92, h, key === 'hanyangworks' ? 'granite' : 'redPantile', 'firedBrick');
+    } else if (key === 'yubei') {
+      box('stone', x, z, w, d, -.23, .44);
+      for (const i of sides) for (const j of sides) {
+        box('timber', x + i * w * .27, z + j * d * .27, .34, .34, .4, h * .74);
+      }
+      box('granite', x, z, 1.3, .51, .41, h * .47);
+      roof('qcSlate', x, z, w, d, h * .62, h, .1);
+    } else if (key === 'luomei') {
+      hall(-13.8, 0, 22.94, 14.72, 9.59, 'qcSlate', 'vermilion');
+      hall(11.92, 0, 26.7, 14.91, 9.89, 'qcSlate', 'plaster');
+      hall(-1.7, .87, 9.04, 15.45, h, 'qcSlate', 'plaster');
+    } else if (key === 'baotong') {
+      box('paleGranite', 0, 4, 32, 36, -.16, 2.31);
+      box('stone', 0, 0, 30.6, 23.9, 2.3, 4.91);
+      hall(0, 0, 30.18, 23.48, h, 'towerTile', 'chuLacquer');
+      roof('towerTile', 0, 0, 33.84, 26.74, 11.34, 14.82);
+    } else if (key === 'yuji' || key === 'changchun') {
+      const n = key === 'yuji' ? 2 : 3;
+      for (let i = 0; i < n; i++) hall(x, z0 + (i + .5) * d / n, w * .76, d * .66 / n, h * (1 - .43 * i / n));
+      for (const i of sides) hall(x + i * w * .407, z, w * .184, d * .8, h * .4);
+    } else if (key === 'chugate' || key === 'qiyimen') {
+      if (key === 'chugate') {
+        // The low water gate is west of the twin towers, at the bend of the wall.
+        const path = [[-46,-5.3,8.8],[-26,1.3,6],[-12,0,9.2],[12,0,9.2],[39,-3,7.1],[53,-7,5.8],[62,-13.6,4]];
+        for (let i = 1; i < path.length; i++) {
+          const [a,b,low] = path[i-1], [p,q,high] = path[i];
+          box('brownAshlar', (a+p)/2, (b+q)/2, Math.hypot(p-a, q-b)+.84, 9, -.18, (low+high)/2, Math.atan2(b-q,p-a));
+        }
+        for (const i of sides) {
+          hall(i * 6.21, -.43, 7.2, 7.8, h, 'chuTile', 'chuLacquer');
+          roof('chuTile', i * 6.21, -.43, 9.94, 9.7, 14, 16);
+        }
+        hall(-46, -5.3, 8.5, 8.3, h * .73, 'chuTile', 'chuLacquer');
+      } else {
+        block(x, 0, w, d * .51, h * .39, 'brownAshlar');
+        hall(x, z, w * .61, d * .48, h);
+      }
+    } else if (key === 'chumarket') {
+      for (const i of sides) for (let j = 0; j < 7; j++) {
+        hall(i * 9, -84 + j * 28, 10, 27, j % 3 ? 6 : h, 'qcSlate', 'timber');
+      }
+    } else if (key === 'qinopera' || key === 'qinmusic' || key === 'hubeisouth') {
+      const tile = key === 'hubeisouth' ? 'qcSlate' : 'paleGranite';
+      block(x, z, w * .88, d * .86, h * .55, 'tvGlass');
+      roof(tile, x, z, w, d, h * .55, h * .77, .69);
+      block(x, z - d * .1, w * .33, d * .44, h, 'stone', tile);
+    } else {
+      hall(x, z, w * .97, d * .88, h);
+      if (key === 'baiyun') roof('qcSlate', x, z, w, d, h * .42, h * .62);
+    }
+    for (const [name, layer] of layers) {
+      const mesh = layer.mesh(architectureMaterials[name], false);
+      const p = mesh.geometry.attributes.position;
+      const light = new Uint8Array(p.count);
+      for (let i = 0; i < light.length; i++) light[i] = Math.min(255, Math.max(64, 135 + p.getY(i) / h * 120));
+      mesh.geometry.setAttribute('skyVisibility', new THREE.BufferAttribute(light, 1, true));
+      group.add(mesh);
+    }
+    return group;
+  }
+
+  const riverSections = {
+    second: [-1138, 718, 26.5, 41.12],
+    erqi: [-866, 866, 33.6, 42.8],
+    yangsigang: [-1315, 1315, 35.25, 56.09],
+    qingchuanbridge: [-151.465, 151.465, 19.54, 20.75],
+    jianghanbridge: [-161.185, 161.185, 34, 21.03]
+  };
+  function atlasSpan(key, part, box, h) {
+    const [a, b, width, y] = riverSections[key];
+    const sides = [-1, 1], half = width * .5;
+    const members = (mat, x, ...path) => {
+      for (let i = 1; i < path.length; i++) {
+        const [u, v] = path[i - 1], [z, height, t] = path[i];
+        part(mat).beam(V(x, v, u), V(x, height, z), t);
+      }
+    };
+    const piers = list => {
+      for (const station of list) box('granite', 0, station, width * .75, 5, 0, y - 2);
+    };
+    box('deck', 0, (a + b) / 2, width, b - a, y - 3, y);
+    if (key === 'second' || key === 'erqi') {
+      const tall = key === 'erqi';
+      piers(tall ? [-863, -776, 776, 863] : [-1135,-1018,-898,-778,-635,-505,-380,380,505,635,716]);
+      for (const at of tall ? [-616, 0, 616] : [-200, 200]) {
+        for (const s of sides) {
+          const foot = s * (tall ? 19 : 14.4);
+          if (tall) {
+            part('tvWhite').beam(V(12 * s, 0, at), V(foot, y, at), 8);
+            part('tvWhite').beam(V(foot, y, at), V(3.3 * s, 137, at), 7);
+            box('tvWhite', 3.3 * s, at, 6.3, 8, 136, h);
+          } else box('tvWhite', foot, at, 5.6, 8, 0, h);
+          for (const k of sides) for (let i = 0; i < 5; i++) {
+            const anchor = (at < 0 && k < 0 || at > 0 && k > 0) ? (tall ? 157 : 176) : (tall ? 305 : 197);
+            const z = at + k * anchor * (1 - .18 * i), top = h * (.96 - i * .055);
+            part('tvWhite').beam(V(tall ? 2.7 * s : foot, top, at), V(s * half * .92, y, z), 1.23);
+          }
+        }
+        box('paleGranite', 0, at, width + 4, 9, y - 6, y);
+        if (!tall) box('tvWhite', 0, at, width + 2, 6, 76, 82);
+      }
+    } else if (key === 'yangsigang') {
+      box('ochre', 0, 0, width, b - a, y - 13, y - 9);
+      for (const s of sides) {
+        const x = s * 17;
+        for (const k of sides) {
+          box('ochre', x, k * 850, 9, 13, 0, h);
+          members('ochre', x, [k * 850, h - 4], [k * 1315, 36, 3.5]);
+          box('granite', 0, k * 1315, 44, 36, 0, 44);
+        }
+        const cable = t => h - 4 - 160 * (1 - t * t);
+        const curve = [];
+        for (let i = -8; i <= 8; i++) {
+          const t = i / 8;
+          curve.push([850 * t, cable(t), 3.5]);
+          if (i > -8 && i < 8) members('ochre', x, [850 * t, cable(t)], [850 * t, y, 1.82]);
+        }
+        members('ochre', x, ...curve);
+        for (const u of [134, 209]) box('ochre', 0, s * 850, 35, 10, u - 4, u + 4);
+        piers([s * 965, s * 1098, s * 1222]);
+      }
+    } else if (key === 'qingchuanbridge') {
+      piers([-140, 140]);
+      for (const s of sides) {
+        const arch = [];
+        for (let i = -8; i <= 8; i++) {
+          const at = i * 17.5, top = y + 56 * (1 - (i / 8) ** 2);
+          arch.push([at, top, 4.6]);
+          if (i > -8 && i < 8) members('tvRed', s * 11, [at, y], [at, top, .73]);
+          if (s > 0 && Math.abs(i) <= 4) box('tvRed', 0, at, 22, 1.6, top, top + 1.6);
+        }
+        members('tvRed', s * 11, ...arch);
+      }
+    } else {
+      piers([-158, -128, -98, -43.685, 43.685, 98, 128, 158]);
+      for (const s of sides) box('bridgeSteel', 0, s * 43.685, 25, 19, y - 6, y - 2);
+    }
+  }
+
+  function buildAtlasSites() {
+    const sites = new Map(), spans = [];
+    for (const site of atlasLayout) {
+      const { key, x, z, height } = site;
+      let { at, yaw, scale } = site;
+      const court = ATLAS_MODELS[key].court;
+      if (court) {
+        // Replace the old miniature hall on its terrace. Use the same uniform
+        // transform as the pagoda study, without decking over the entrance.
+        at = hongshan.localToWorld(V(...court.slice(0, 3)));
+        yaw = hongshan.rotation.y;
+        scale = hongshan.scale.x * court[3];
+      }
+      const bridge = riverSections[key], base = new THREE.Group();
+      const world = (u, v) => ({
+        x: at.x + (Math.cos(yaw) * u + Math.sin(yaw) * v) * scale,
+        z: at.z + (Math.cos(yaw) * v - Math.sin(yaw) * u) * scale
+      });
+      // Place even the back corners above the terrain, and continue the footing down
+      // to the lowest sampled corner. The studio mesh itself stays in metres.
+      let floor = 0;
+      if (court) {
+        floor = at.y;
+        const support = new Acc();
+        support.box(33.3, .24, 36.5, 0, -.11, 4.15);
+        base.add(support.mesh(M.bankStone, false));
+      } else if (!bridge) {
+        let low = Infinity;
+        for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+          const p = world(THREE.MathUtils.lerp(...x, i / 8), THREE.MathUtils.lerp(...z, j / 8));
+          const y = plantingSurface(p.x, p.z) ?? 0;
+          floor = Math.max(floor, y);
+          low = Math.min(low, y);
+        }
+        floor += .055;
+        const support = new Acc();
+        const rise = (floor - low + .16) / scale;
+        support.box(x[1] - x[0] + .46, rise, z[1] - z[0] + .46, (x[0] + x[1]) / 2, -rise / 2, (z[0] + z[1]) / 2);
+        base.add(support.mesh(M.bankStone, false));
+      } else {
+        // The model ends at the last span. Continue a short sloping approach to land on each bank.
+        const [a, b, width, top] = bridge;
+        const approaches = new Acc(), supports = new Acc(), ends = [];
+        for (const edge of [a, b]) {
+          const run = Math.max(64, top * 4.6), v = edge + Math.sign(edge) * run;
+          const end = world(0, v);
+          const bottom = (terrainTop(end.x, end.z) + .035) / scale;
+          const slab = new THREE.BoxGeometry(width, 1.65, Math.hypot(run, top - bottom));
+          slab.rotateX(Math.atan2((top - bottom) * Math.sign(edge), run));
+          approaches.geo(slab, 0, (top + bottom) / 2 - .81, (v + edge) / 2);
+          for (const f of [.01, .34, .67]) {
+            const y = THREE.MathUtils.lerp(top, bottom, f) - 1;
+            supports.box(width * .62, y, 4, 0, y / 2, THREE.MathUtils.lerp(edge, v, f));
+          }
+          ends.push(end);
+        }
+        spans.push(ends);
+        base.add(approaches.mesh(M.bankStone, false), supports.mesh(M.bankStone, false));
+      }
+      base.userData.modelKey = key;
+      base.userData.atlasSite = true;
+      for (const mesh of base.children) mesh.userData.materialKey = 'BankStone';
+      const overview = atlasMassing(site);
+      base.add(overview);
+      place(base, at, scale, yaw, ATLAS_SITES[key].title, key, floor + .3);
+      base.updateMatrixWorld(true);
+      const bounds = new THREE.Box3(), slices = [];
+      // A single axis-aligned box over a diagonal bridge would include large areas of both banks.
+      const count = bridge ? 24 : 4;
+      for (let i = 0; i < count; i++) {
+        const box = new THREE.Box3(V(x[0], 0, THREE.MathUtils.lerp(...z, i / count)),
+          V(x[1], height, THREE.MathUtils.lerp(...z, (i + 1) / count))).applyMatrix4(base.matrixWorld);
+        slices.push(box);
+        bounds.union(box);
+      }
+      const [east, north, up] = ATLAS_MODELS[key].direction;
+      const eye = V(east, Math.max(bridge ? .24 : .40, up), -north).applyQuaternion(base.quaternion);
+      // Include the lower landing and switchback stairs on the north side of the campus.
+      if (key === 'whuadmin') {
+        const stairs = new THREE.Box3(V(-24, -3, z[1]), V(24, 1, z[1] + 16)).applyMatrix4(base.matrixWorld);
+        slices.push(stairs);
+        bounds.union(stairs);
+      }
+      const target = bounds.getCenter(V());
+      const angle = ATLAS_SITES[key].camera;
+      const pos = angle ? V().copy(orbit(target, target.y, 60, ...angle).pos)
+        : target.clone().addScaledVector(eye.normalize(), 60);
+      const radius = bounds.getSize(V()).length() * .5;
+      sites.set(key, { key, base, overview, view: { target, pos }, radius, bounds, slices, detail: null, pending: null });
+    }
+
+    buildGudeGrounds(sites.get('gude'));
+    buildStationGrounds(sites.get('wuhanstation'));
+    buildCampusGrounds(sites);
+    buildChuGrounds(sites);
+
+    // Keep at most the selected model and the nearest visible neighbour in memory.
+    // Release mesh buffers when leaving a district. Materials belong to the map.
+    let wanted = new Set();
+    function release(site) {
+      if (!site.detail) return;
+      site.base.remove(site.detail);
+      site.detail.traverse(child => {
+        if (child.isMesh) child.geometry.dispose();
+        if (child.isInstancedMesh) child.dispose();
+      });
+      site.detail = null;
+      site.base.add(site.overview);
+    }
+    function load(site) {
+      if (site.detail) return;
+      if (!site.pending) site.pending = unpackArchitecture(ATLAS_MODELS[site.key]).then(models => {
+        if (!wanted.has(site)) return;
+        const parts = models[site.key];
+        // Downsample the 95 horizontal sunshades per face only in the ink map.
+        // In the full-height composition their outlines otherwise fuse to solid black.
+        if (site.key === 'greenland') {
+          for (const part of parts) {
+            if (part.material === 'bridgeSteel' && part.transforms?.length > 12 * 100) {
+              part.transforms = part.transforms.filter((_, i) => Math.floor(i / 12) % 4 === 0);
+            }
+          }
+        }
+        site.detail = builtLandmark(site.key, parts);
+        site.base.remove(site.overview);
+        site.base.add(site.detail);
+        site.base.updateMatrixWorld(true);
+        sceneDirty = true;
+      }).catch(error => {
+        console.error('Atlas model failed', site.key, error);
+        app.fail('建筑模型未能载入，请重新加载。');
+      }).finally(() => { site.pending = null; });
+      return site.pending;
+    }
+    function focus(key, neighbour) {
+      const next = new Set();
+      if (sites.has(key)) next.add(sites.get(key));
+      if (neighbour) next.add(neighbour);
+      for (const entry of wanted) if (!next.has(entry)) release(entry);
+      wanted = next;
+      for (const entry of next) load(entry);
+      return sites.get(key)?.pending;
+    }
+    function approach(key, target, distance) {
+      let nearest, score = 1;
+      for (const site of sites.values()) {
+        if (site.key === key) continue;
+        // Measure from the facade, not the centre of a long street or bridge.
+        const range = site.bounds.distanceToPoint(target);
+        const proximity = (Math.min(site.radius, 18) + 7) / Math.max(.12 * distance, range);
+        if (proximity > score) { nearest = site; score = proximity; }
+      }
+      focus(key, nearest);
+    }
+    app.cleanups.push(() => focus(null));
+    return { sites, spans, focus, approach };
+  }

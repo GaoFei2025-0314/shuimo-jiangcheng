@@ -529,7 +529,7 @@
   moshanGate.position.copy(moshanStair.gate);
   scene.add(moshanGate);
   const hongshan   = place(builtLandmark('hongshan'), AT.hongshan, .74, 0, '洪山宝塔 · 宝通禅寺', 'hongshan');
-  summitGround(hongshan, 13.2, 14, 25.4, 11.3, -.43);
+  summitGround(hongshan, 13.2, 14, 31.8, 11.3, -.43);
   // 米制水塔等比放到原景点高度，突出楼梯间朝西南，石基压入地面少许。
   const watertower = place(builtLandmark('watertower'), AT.watertower,
     31.64 * .82 / 41.32, -Math.PI / 4, '汉口水塔', 'watertower', terrainTop(AT.watertower.x, AT.watertower.z) + .24);
@@ -600,7 +600,8 @@
     const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
     return [{ x: c.x - dx / L * half, z: c.z - dz / L * half }, { x: c.x + dx / L * half, z: c.z + dz / L * half }];
   };
-  const BRIDGES = [bridgeSpan(AT.bridge, bA, bB, bridgeDeckEnd * bridgeScale * bridgeLengthRatio), [yA, yB]];
+  const cityAtlas = buildAtlasSites();
+  const BRIDGES = [bridgeSpan(AT.bridge, bA, bB, bridgeDeckEnd * bridgeScale * bridgeLengthRatio), [yA, yB], ...cityAtlas.spans];
   const offBridge = (x, z, reserveApproach = true) => (!reserveApproach || (roadAt(x,z)?.distance ?? Infinity) > 8)
     && BRIDGES.every(([a, b]) => {
     const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
@@ -3222,7 +3223,7 @@
              [-59.58,75.26], [-37.73,58.08], [-72.17,112.68], [-76.14,123.58]],
       apartment: [[-240.52,24.59], [-242.97,11.21], [-40.09,71.99], [-228.64,-3.27]]
     };
-    const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
+    const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus) && !riverSections[g.userData.focus])
       .map(g => { g.updateMatrixWorld(true); return new THREE.Box3().setFromObject(g).expandByScalar(2.2); });
     // 核心区遮罩只裁 district() 中被新布局占用的网格屋舍；步行保护圈以 walk 镜头和手工贴合屋位为圆心。
     cityGround.landmarkBoxes = landmarks;

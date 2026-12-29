@@ -30,10 +30,11 @@
     guiyuan:    orbit(AT.guiyuan, 5, 135, 21, 29),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
+  for (const { key, view } of cityAtlas.sites.values()) VIEWS[key] = view;
   const townText = '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。';
   const pedestalText = townText + '沙盘外沿取武汉市界之形，放大三镇，江湖方位依实测。';
   const COPY_TEXT = {
-    home:    townText + '图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。',
+    home:    townText + '江湖方位依实测，楼塔放大，密集处略调间距。',
     core:    '龟蛇隔江对峙：蛇山踞武昌，上有黄鹤楼；龟山在汉阳，顶立电视塔。大桥自蛇山头跨向龟山东麓。',
     tower:   '从蛇山西麓拾级而上，经过胜像宝塔、三楚一楼牌坊和归鹤池，抵达主楼。楼高五十一点四米，西面顶层悬「黃鶴樓」匾。',
     bridge:  '全长一千六百七十点四米。正桥八墩九孔，每孔跨度一百二十八米。上层通汽车，下层走双线铁路，两端各有一对七层桥头堡。',
@@ -52,6 +53,7 @@
     guiyuan:    '始建于清顺治十五年（一六五八年），以五百罗汉堂闻名，武汉四大丛林之一。',
     qintai:     '相传春秋时俞伯牙在此鼓琴，钟子期听出「高山流水」，二人结为知音。台在龟山西麓，临月湖。'
   };
+  for (const [key, site] of Object.entries(ATLAS_SITES)) COPY_TEXT[key] = site.text;
   const COPY = Object.fromEntries(Object.entries(COPY_TEXT).map(([k, text]) => [k, [SITE_NAMES[k].title, text]]));
   const captureMode = /[?&]capture=1\b/.test(location.search);
   if (captureMode) document.body.setAttribute('data-capture', '');
@@ -109,7 +111,10 @@
   scene.updateMatrixWorld(true);
   const surveyRadius = Math.hypot(Math.max(-X0, X1), Math.max(-ZTOP, ZBOT));
   const viewBounds = {};
-  pickables.forEach(object => { viewBounds[object.userData.focus] = new THREE.Box3().setFromObject(object); });
+  for (const object of pickables) {
+    const key = object.userData.focus;
+    viewBounds[key] = cityAtlas.sites.get(key)?.bounds || new THREE.Box3().setFromObject(object);
+  }
   viewBounds.home = pickables.filter(object => object.userData.focus !== 'lake')
     .map(object => viewBounds[object.userData.focus]);
   // 从沙湖一带沿 70° 方位、42° 俯角看：江城在上、东湖在下，竖幅从题头到导览都有画。
@@ -233,8 +238,10 @@
     if (landscapeBridge) base = orbit(AT.bridge, 6.2, 174, 140, 7);
     if (portraitBridge) base = orbit(AT.bridge, 6.2, 174, -100, 8);
     if (!isFramed(key)) return base;
-    const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds : viewBounds[key];
-    let fill = .8;
+    const atlasSite = cityAtlas.sites.get(key);
+    const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds
+      : atlasSite ? atlasSite.slices : viewBounds[key];
+    let fill = atlasSite ? .96 : .8;
     if (portraitLake) fill = .96;
     if (key === 'chutian') fill = .98;
     if (key === 'xingyin') fill = layout.compact ? .98 : 1.28;
@@ -629,12 +636,13 @@
     moveCamera(viewFor(key), true);
     const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
     const btn = buttons.find(b => b.dataset.view === navKey);
-    const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
+    const firstInGroup = btn && btn.parentElement?.querySelector('button') === btn;
     (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   // 切换景点的状态部分：导览高亮、说明卡和网址。首帧前从 #view= 恢复时也用它，不动镜头。
   function selectView(key, mode = 'whole') {
     activeView = key; cameraMode = 'preset';
+    cityAtlas.focus(key);
     const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
     buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === navKey)));
     document.querySelectorAll('#nav .grp').forEach(g => g.toggleAttribute('data-active', !!g.querySelector('[aria-pressed="true"]')));
@@ -749,6 +757,9 @@
     bridge: [['bridge-detail','看桥头与桁架']]
   };
   for (const key of galleryKeys) {
+    if (ATLAS_MODELS[key]) {
+      details[key] = Object.entries(ATLAS_MODELS[key].details).map(([id, label]) => [id, '看' + label.split(' · ').at(-1)]);
+    }
     atlasSite.add(new Option(COPY[atlasView(key)][0], key));
   }
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
@@ -891,7 +902,8 @@
     craftButton.hidden = !craft;
     craftButton.textContent = nextCraft ? '看' + nextCraft.label : craftView ? '看全貌' : '';
     craftButton.setAttribute('aria-pressed', String(craftView));
-    atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌');
+    const caption = ATLAS_MODELS[key]?.details[plateKey];
+    atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (caption || (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌'));
     atlasPlate.src = printedUrls.get(cacheKey) || 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
     atlasPlate.dataset.plate = cacheKey;
     printPlate(plateKey, seasonCtrl.current).then(url => {
@@ -902,7 +914,7 @@
     detailButton.setAttribute('aria-pressed', String(detailView));
     document.getElementById('atlas-note').hidden = !(nameView && key === 'bridge');
     const siteText = COPY[atlasView(key)][1];
-    document.getElementById('atlas-caption-text').textContent = craftView ? craft.caption : siteText.split('。')[0] + '。';
+    document.getElementById('atlas-caption-text').textContent = caption || (craftView ? craft.caption : siteText.split('。')[0] + '。');
     nameButton.hidden = !inscription;
     nameButton.textContent = nameView ? '看全貌' : '看桥名';
     nameButton.setAttribute('aria-pressed', String(nameView));
@@ -1055,7 +1067,7 @@
       layoutSignature = ''; refreshLayout(false);
       if (layout.compact) {
         const btn = buttons.find(b => b.getAttribute('aria-pressed') === 'true');
-        const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
+        const firstInGroup = btn && btn.parentElement?.querySelector('button') === btn;
         (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
     }
@@ -2376,6 +2388,11 @@
     // Follow the target after OrbitControls has applied any damped pan.
     const focusDistance = camera.position.distanceTo(controls.target);
     const eqFocus = focusDistance * fovRatio;
+    if (sceneDirty && !flight && !capturing) {
+      if (cameraMode === 'manual' || !['core', 'home', 'lake'].includes(activeView)) {
+        cityAtlas.approach(activeView, controls.target, eqFocus);
+      } else cityAtlas.focus(activeView);
+    }
     // 只有全城是总览。两江与各景点都有画心：画心之外的街坊聚成团块、退向纸色，
     // 手动拉到很远时才恢复整城均匀的墨色。
     const broadPreset = activeView === 'home';
@@ -2451,6 +2468,7 @@
     document.removeEventListener('visibilitychange', onVisibilityChange);
   });
   enterScene();
+  await cityAtlas.focus(activeView);
   // ?debug 时把内部状态挂出来，供浏览器里核对；正常访问不暴露。就绪与否仍以 app.ready() 置的 window.__ready 为准
   if (/[?&]debug\b/.test(location.search)) window.__dbg = {
     get slowRaster() { return slowRaster; },

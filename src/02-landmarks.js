@@ -3,7 +3,7 @@
 
   // Blender meshes are embedded in the HTML so file:// and offline model loading share one path.
   const architectureTints = {
-    brownAshlar: ['#946f55', '#d3b496'],
+    brownAshlar: ['#946f55', '#d3b496'], weatheredAshlar: ['#675547', '#b69877'],
     blueTile: ['#425062', '#84919e'],
     paleGranite: ['#8f8473', '#dfdccb'],
     cobalt: ['#243549', '#536787'],
@@ -124,21 +124,26 @@
   };
   // Three south-facing gateways are viewed against the light from the cherry walk.
   const dormWalls = Object.fromEntries(['cityBrick', 'granite', 'stone'].map(key => [key, litLandmark(key)]));
+  const glassTowerFinishes = {
+    tvGlass: litLandmark('tvGlass', .33, ['#5b7e8e', '#c3d4d3']),
+    bridgeSteel: litLandmark('bridgeSteel', .27, ['#718995', '#d0dddd'])
+  };
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
   function decodeWords(data, Type) {
     return new Type(decodeBase64(data).buffer);
   }
-  function architectureParts(name, kind = name) {
-    return ARCHITECTURE[name].map(part => {
+  function architectureParts(name, kind = name, parts = ARCHITECTURE[name]) {
+    return parts.map(part => {
       const { material: key, level, transforms } = part;
       const geometry = architectureGeometry(name, part);
       let material = architectureMaterials[key];
       if (name === 'wuda' && dormWalls[key]) material = dormWalls[key];
       if (kind === 'apartment' && key === 'cityShade') material = apartmentWindow;
-      if ((name === 'bridge' || name === 'yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
-      if (bounceLandmarks.has(name) && landmarkFinishes[key]) material = landmarkFinishes[key];
+      if ((name === 'bridge' || name === 'yingwuzhou' || ATLAS_MODELS[name]?.shots) && bridgeFinishes[key]) material = bridgeFinishes[key];
+      if ((bounceLandmarks.has(name) || ATLAS_SITES[name]) && landmarkFinishes[key]) material = landmarkFinishes[key];
       if (name === 'tiemen' && passFinishes[key]) material = passFinishes[key];
+      if (name === 'greenland' && glassTowerFinishes[key]) material = glassTowerFinishes[key];
       return { geometry, material, key, level, transforms };
     });
   }
@@ -168,11 +173,11 @@
     };
     return detail;
   }
-  function builtLandmark(name) {
+  function builtLandmark(name, parts) {
     const group = new THREE.Group();
     group.userData.modelKey = name;
     const levels = { near: new THREE.Group(), far: new THREE.Group() };
-    architectureParts(name).forEach(({ geometry, material, key, level, transforms }) => {
+    architectureParts(name, name, parts).forEach(({ geometry, material, key, level, transforms }) => {
       const mesh = transforms ? instancedPart(geometry, material, transforms) : new THREE.Mesh(geometry, material);
       mesh.userData.materialKey = key;
       (level ? levels[level] : group).add(mesh);

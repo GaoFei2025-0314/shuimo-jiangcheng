@@ -1238,7 +1238,20 @@
   // 04-scene.js (centre, yaw, scale, local footprint); hill ground inside it is levelled to the
   // slope's own height at the centre, and the uphill ground falls to that terrace over a short bank.
   const BAOTONG_COURT = 2.97;
+  // Keep the measured anchor separate from the hand-drawn city's position.
+  const atlasLayout = Object.entries(ATLAS_SITES).map(([key, site]) => {
+    const measured = AT[key] = geo(...site.point);
+    const [dx, dz] = site.shift || [0, 0];
+    const at = { x: measured.x + dx, z: measured.z + dz };
+    const yaw = THREE.MathUtils.degToRad(180 - site.bearing);
+    const [x0, , z0, x1, height, z1] = ATLAS_MODELS[key].bounds;
+    return { key, at, yaw, scale: site.scale, x: [x0, x1], z: [z0, z1], height, level: site.terrace };
+  });
+
+  const SEAT_APRON = 1.6, SEAT_BANK = 7;
   const landmarkSeats = [
+    // Cut into the exaggerated hillside without covering an older summit or its stairs.
+    ...atlasLayout.filter(site => site.level !== undefined).map(site => ({ ...site, apron: 3, bank: 5, fill: site.level > LAND_Y ? 4 : 0 })),
     // The Yellow Crane Tower stands on Snake Hill's ridge, which keeps climbing east of it. Level
     // its stone terrace and both stair flights (tools/blender/tower.py: plinth 12.2, flights to
     // 15.4) and cut the eastern ridge back to that floor, so the plinth shows on every side.
@@ -1258,8 +1271,11 @@
     { at: AT.chutian, yaw: 0, scale: .82, x: [-14.3, 14.3], z: [-14.1, 12.5], drop: .64, apron: 1.2, bank: 5, fill: 13 },
     // Carry the stair shoulder down the south slope to the mountain path, clear of the lake.
     { at: AT.chutian, yaw: 0, scale: .82, x: [-6, 6], z: [12.5, 26.5], drop: .64, apron: .8, bank: 4, fill: 17 }
-  ].map(seat => ({ ...seat, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) }));
-  const SEAT_APRON = 1.6, SEAT_BANK = 7;
+  ].map(seat => {
+    const edge = Math.hypot(Math.max(...seat.x.map(Math.abs)), Math.max(...seat.z.map(Math.abs)));
+    const reach = edge * seat.scale + (seat.apron ?? SEAT_APRON) + Math.max(seat.bank ?? SEAT_BANK, seat.fill ?? 0);
+    return { ...seat, reach, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) };
+  });
   const hillRise = h => {
     const toe = THREE.MathUtils.smoothstep(h, .04, 1.45);
     return LAND_Y + (.03+h)*toe - .075*(1-toe);
@@ -1275,6 +1291,7 @@
   function cutForSeats(field, x, z, y) {
     for (const seat of landmarkSeats) {
       const dx = x-seat.at.x, dz = z-seat.at.z;
+      if (Math.abs(dx) > seat.reach || Math.abs(dz) > seat.reach) continue;
       const u = (seat.cos*dx-seat.sin*dz)/seat.scale, v = (seat.sin*dx+seat.cos*dz)/seat.scale;
       const outside = Math.hypot(Math.max(0, seat.x[0]-u, u-seat.x[1]), Math.max(0, seat.z[0]-v, v-seat.z[1]))*seat.scale;
       const apron = seat.apron ?? SEAT_APRON, bank = seat.bank ?? SEAT_BANK, fill = seat.fill ?? 0;

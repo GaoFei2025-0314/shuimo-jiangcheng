@@ -68,6 +68,7 @@ test('Luojia and Moshan slopes keep their landmark floors and meet the plain at 
     read('architecture-codec.js').split('  async function')[0],
     'const V = (...p) => new THREE.Vector3(...p), M = {}, scene = new THREE.Scene();',
     terrain.split('  const FLOW_H')[0],
+    read('architecture-sites.js'), read('architecture-atlas.gen.js'),
     terrain.slice(terrain.indexOf('  const VEX ='), terrain.indexOf('  // Restore Snake Hill')),
     'return { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField };'
   ].join('\n');

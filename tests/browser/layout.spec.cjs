@@ -440,7 +440,7 @@ test('compact atlas caption, landscape dock and open action menu avoid crowding 
   await page.setViewportSize({ width: 390, height: 844 });
   await ready(page);
   await page.locator('#atlas-open').click();
-  await expect(page.locator('#atlas-count')).toHaveText(/^\d+ \/ 15$/);
+  await expect(page.locator('#atlas-count')).toHaveText(/^\d+ \/ 51$/);
   const metrics = await page.evaluate(() => {
     const dialog = document.getElementById('atlas').getBoundingClientRect();
     const caption = document.getElementById('atlas-caption-text').getBoundingClientRect();

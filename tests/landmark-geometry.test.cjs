@@ -13,10 +13,12 @@ const { architectureGeometry, instancedPart, eachLandmarkCopy, placeTiemen } = c
   source('architecture-geometry') + '\nreturn { architectureGeometry, instancedPart, eachLandmarkCopy, placeTiemen }', ['THREE']
 )(THREE);
 
+const atlas = compileFunction(source('architecture-atlas.gen') + '\nreturn ATLAS_MODELS')();
+
 async function study(key) {
   const group = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  for (const part of (await models)[key]) {
+  for (const part of (await (atlas[key] ? unpack(atlas[key]) : models))[key]) {
     if (part.level === 'far') continue;
     const geo = architectureGeometry(key, part);
     const obj = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
@@ -289,4 +291,66 @@ test('the gallery pairs Tiemen with Qingchuan at one scale without changing the 
   const onMap = placeTiemen(new THREE.Group(), quay);
   assert.deepEqual(onMap.position.toArray(), [20, .028, 8]);
   for (const axis of ['x', 'y', 'z']) near(onMap.scale[axis] * quay[axis], .274, 1e-6);
+});
+
+test('every added site is independently decodable with a location and complete set of studio plates', async () => {
+  const sites = compileFunction(source('architecture-sites') + '\nreturn ATLAS_SITES')();
+  assert.equal(Object.keys(sites).length, 36);
+  assert.deepEqual(Object.keys(atlas).sort(), Object.keys(sites).sort());
+  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 36);
+  let size = 0;
+  for (const [key, record] of Object.entries(atlas)) {
+    const { point: [lon, lat], bearing, text } = sites[key];
+    assert.ok(lon > 114 && lon < 114.5 && lat > 30.4 && lat < 30.7 && bearing >= 0 && bearing < 360, key);
+    assert.ok(text.includes('。') && record.direction.every(Number.isFinite), key);
+    assert.deepEqual(Object.keys(record.plates).sort(), [key, ...Object.keys(record.details)].sort(), key);
+    assert.ok(Object.keys(record.details).length >= 2, key);
+    for (const [view, data] of Object.entries(record.plates)) {
+      const image = Buffer.from(data, 'base64');
+      assert.equal(image.readUInt16BE(), 0xffd8, view);
+      assert.equal(image.readUInt16BE(image.length - 2), 0xffd9, view);
+    }
+    const decoded = await unpack(record);
+    assert.deepEqual(Object.keys(decoded), [key]);
+    assert.ok(decoded[key].length > 1, key);
+    for (const part of decoded[key]) {
+      const g = architectureGeometry(key, part);
+      const p = g.attributes.position;
+      assert.ok(p.count > 0 && p.array.every(Number.isFinite), key);
+      assert.ok(!g.index || g.index.array.every(i => i < p.count), key);
+      assert.ok(!part.transforms || part.transforms.every(Number.isFinite), key);
+    }
+    size += record.data.length;
+  }
+  assert.ok(size < 1_600_000, 'compressed geometry alone, including base64: ' + size);
+});
+
+test('Gude keeps a square platform and the Chu entrance and street retain their scale', async () => {
+  const temple = await study('gude');
+  const body = temple.extent(p => p.z <= 17.51);
+  near(body.max.y, 25, .04);
+  near(body.max.x - body.min.x, 35, .04);
+  near(body.max.z - body.min.z, 35, .04);
+  const gate = (await study('chugate')).extent();
+  near(gate.max.y, 23.4, .05);
+  near(gate.max.x - gate.min.x, 117.3, .2);
+  const market = (await study('chumarket')).extent();
+  near(market.max.z - market.min.z, 200, .05);
+});
+
+test('new river crossings keep their metre-scale tower spacing and complete decks', async () => {
+  for (const [key, deck, height, towers] of [
+    ['second', 1856, 124.02, [-200, 200]], ['erqi', 1732, 209, [-616, 0, 616]],
+    ['yangsigang', 2630, 231.9, [-850, 850]], ['qingchuanbridge', 302.93, 79.93, []],
+    ['jianghanbridge', 322.37, 30.91, []]
+  ]) {
+    const {extent} = await study(key);
+    const all = extent(), road = extent((_, material) => material === 'deck');
+    near(all.max.y, height, .08);
+    near(road.max.z - road.min.z, deck, 1);
+    for (const z of towers) {
+      const top = extent(p => Math.abs(p.z - z) < 10 && p.y > .9 * height);
+      near((top.max.z + top.min.z) / 2, z, 1);
+    }
+  }
 });

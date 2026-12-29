@@ -55,7 +55,7 @@ test('the First Bridge gallery switches between the full span, a pier and the Wu
   expect(await page.evaluate(() => window.__testControls.maxZoom)).toBe(6);
 });
 
-test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 15 buildings', async ({ page }) => {
+test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 51 sites', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#unknown');
@@ -72,7 +72,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
   await page.locator('#gallery-grid').click();
   await expect(page.locator('#gallery-index')).toBeVisible();
   const options = page.locator('#gallery-list button[data-key]');
-  await expect(options).toHaveCount(15);
+  await expect(options).toHaveCount(51);
   const keys = await options.evaluateAll(buttons => buttons.map(b => b.dataset.key));
   await page.locator('#gallery-list button[data-key="bridge"]').click();
   await expect(page.locator('#gallery-index')).toBeHidden();
@@ -84,7 +84,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
     await page.locator('#gallery-next').click();
     await expect(page).not.toHaveURL(previous);
   }
-  expect(visited.size).toBe(15);
+  expect(visited.size).toBe(51);
   expect([...visited].sort()).toEqual(keys.sort());
   await expectGallery(page, 'bridge', '长江大桥');
   await page.locator('#gallery-prev').click();
@@ -122,4 +122,43 @@ test('drag interrupts the idle orbit, which resumes after a rest, and reset rest
   await expect(spin).toHaveAttribute('aria-pressed', 'false');
   await page.locator('#gallery-reset').click();
   await expect.poll(() => zoom(page)).toBeCloseTo(initialZoom, 5);
+});
+
+test('new sites can be filtered, inspected up close and found again on the map', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?gallery#gude');
+  await expectGallery(page, 'gude', '古德寺');
+  await page.locator('#gallery-grid').click();
+  await page.locator('#gallery-regions').getByRole('button', { name: '桥梁' }).click();
+  const options = page.locator('#gallery-list button:visible');
+  await expect(options).toHaveCount(7);
+  await page.locator('#gallery-list [data-key="erqi"]').click();
+  await expectGallery(page, 'erqi', '二七长江大桥');
+  await page.locator('#bridge-views [data-shot="pier"]').click();
+  expect(await zoom(page)).toBeGreaterThan(1);
+  await page.locator('#study-open').click();
+  const print = page.locator('#study-plate');
+  await expect(print).toHaveAttribute('alt', /全貌/);
+  await page.keyboard.press('ArrowRight');
+  await expect(print).not.toHaveAttribute('alt', /全貌/);
+  await print.evaluate(img => img.decode());
+  await page.keyboard.press('Escape');
+  await page.locator('#gallery-back').click();
+  await expect(page).toHaveURL(/#view=erqi$/);
+  await expect.poll(() => page.evaluate(() => window.__ready), STARTUP).toBe(true);
+  await expect(page.locator('#cardTitle')).toHaveText('二七长江大桥');
+  await page.locator('#gallery-open').click();
+  await expectGallery(page, 'erqi', '二七长江大桥');
+});
+
+test('only the latest request can mount a gallery model', async ({ page }) => {
+  await page.goto('/?gallery#gude');
+  await expectGallery(page, 'gude', '古德寺');
+  await page.evaluate(() => {
+    const next = document.querySelector('#gallery-next');
+    for (let i = 0; i < 4; i++) next.click();
+  });
+  await expectGallery(page, 'yokohama', '横滨正金银行');
+  await expect(page.locator('#stage')).toHaveAttribute('aria-busy', 'false');
+  await expect(page.locator('#gallery-back')).toHaveAttribute('href', /#view=yokohama$/);
 });
