@@ -21,6 +21,7 @@ DETAILS = (
     ("porch", "圆通宝殿 · 双层门楣与尖拱窗", (0, -16.4, 7.9), (-.18, -1, .05), 26.7),
     ("crown", "屋顶 · 四隅与中央五塔", (0, 0, 14.1), (.14, -1, 1.94), 49),
     ("rose", "北面 · 花窗与外廊", (-16.6, 4.17, 8.3), (-1, -.31, .028), 12.8),
+    ("vane", "中塔 · 风向标与四瓣铁花", (0, 0, 23.87), (.134, -1, .03), 4.22),
 )
 HALF = 16.42
 BAY = 3.585
@@ -368,6 +369,45 @@ def drum(site, web):
                   for a in ((j+.5)*tau/8 for j in range(8))])
 
 
+def weather_vane(iron, stone, tip, web):
+    """The main finial has a pierced quatrefoil, bearing cage and wind arrow."""
+    z = tip - 1.203
+    stone.lathe([(.26, tip-2.26), (.27, tip-2.203), (.14, tip-2.078),
+                 (.174, tip-2.013), (.096, tip-1.794), (.123, tip-1.768),
+                 (.111, tip-1.623), (.057, tip-1.562), (.021, tip-1.545)], sides=12)
+    iron.cylinder(0, 0, tip-1.592, tip, .018 if web else .012, 8)
+    ring(iron, 0, -.012, z, .263, .017, 16 if web else 40, .024)
+    iron.box((0, 0, z), (.816, .028, .021))
+    if not web:
+        for i in range(4):
+            a = pi * i / 2
+            points = [(.136 * cos(a) + .136 * cos(a + j*pi/14), .0,
+                       z + .136 * sin(a) + .136 * sin(a + j*pi/14)) for j in range(-10, 11)]
+            for p, q in zip(points, points[1:]):
+                iron.beam(p, q, .015)
+            for k in (-1, 1):
+                ring(iron, .314*cos(a)-k*.032*sin(a), -.009,
+                     z+.314*sin(a)+k*.032*cos(a), .019, .01, 9, .018)
+    iron.box((0, 0, z+.533), (.471, .025, .016))
+    ring(iron, 0, -.013, z+.533, .094, .016, 16, .026)
+    iron.beam((-.38, 0, z+.756), (.336, 0, z+.756), .022)
+    wall(iron, [(-.39, z+.81), (-.14, z+.776), (-.14, z+.734),
+                (-.39, z+.702), (-.331, z+.756)], -.016, .032)
+    wall(iron, [(.28, z+.771), (.358, z+.756), (.28, z+.736)], -.014, .028)
+    for sign in (-1, 1):
+        iron.beam((0, 0, z+.784), (.187*sign, 0, z+.997), .019)
+        if not web:
+            ring(iron, .153*sign, -.012, z+.95, .024, .011, 10, .024)
+    if not web:
+        iron.beam((0, -.109, z+.533), (0, .109, z+.533), .016)
+        ring(iron, 0, -.01, z+1.103, .045, .011, 8, .021)
+        # The south and north indicators survive in the axial photograph.
+        dial = Part("中塔 · 风向标方位", "ink", local_frame="micro")
+        raised_inscription(dial, "南", 0, -.021, z+.544, .16, .000149, .009, center_x=.239)
+        raised_inscription(dial, "北", 0, -.021, z+.522, .16, .000149, .009, center_x=-.239)
+        dial.finish()
+
+
 def pagodas(web):
     # The four central satellites stand much closer to the central tower
     # than to the opposing corners, visible in the aerial photograph.
@@ -413,7 +453,8 @@ def pagodas(web):
             for k in range(32):
                 a = k*tau / 32
                 edges.cylinder(r*1.047*sin(a), -r*1.047*cos(a), e+.241, e+.544, .053*r, 6)
-        b, h = e + .317, tip - 1.058 - (e+.317)
+        b = e + .317
+        h = tip - (2.241 if label == "中塔" else 1.058) - b
         tapers.lathe([(r*rr, b+h*z) for rr,z in (
             (1.012,0), (1.068,.052), (1.019,.097), (.988,.322), (.862,.558),
             (.676,.764), (.46,.894), (.282,.965), (.137,1))], sides=n)
@@ -434,12 +475,15 @@ def pagodas(web):
                     for s in (-1,1):
                         edges.beam((x+s*.246*cos(a),y+s*.246*sin(a),z+.143),
                                    (x,y,z+.391),.062)
-        spire.cylinder(0,0,tip-1.199,tip,.038 if web else .027,8)
-        edges.lathe([(.075,tip-1.088),(.18,tip-.909),(.118,tip-.803),(.023,tip-.704)],sides=10)
-        spire.box((0,0,tip-.307),(.807,.047,.044))
         if label == "中塔":
-            ring(spire,0,-.033,tip-.469,.305,.041,14,.065)
-            spire.box((0,0,tip-.693),(.791,.056,.052))
+            weather_vane(spire, edges, tip, web)
+        else:
+            spire.cylinder(0,0,tip-1.199,tip,.031 if web else .02,8)
+            edges.lathe([(.075,tip-1.088),(.18,tip-.909),(.118,tip-.803),(.023,tip-.704)],sides=10)
+            spire.box((0,0,tip-.307),(.798,.031,.027))
+            if not web:
+                for x in (-.367, 0, .367):
+                    spire.lathe([(.022,-.046),(.051,0),(.022,.046)],(x,0,tip-.307),sides=8)
         for part in (tapers, columns, edges, spire, cavities):
             part.instance([placement((x,y,0)) for x,y in centres])
 

@@ -331,6 +331,10 @@ test('Gude keeps a square platform and the Chu entrance and street retain their 
   near(body.max.y, 25, .04);
   near(body.max.x - body.min.x, 35, .04);
   near(body.max.z - body.min.z, 35, .04);
+  const vane = temple.extent((p, material) => material === 'ink' && p.y > 23.2);
+  near(vane.max.y, 25, .02);
+  assert.ok(vane.max.y - vane.min.y > 1.44 && vane.max.x - vane.min.x > .8);
+  assert.equal(atlas.gude.details['gude-vane'], '中塔 · 风向标与四瓣铁花');
   const gate = (await study('chugate')).extent();
   near(gate.max.y, 23.4, .05);
   near(gate.max.x - gate.min.x, 117.3, .2);
