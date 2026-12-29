@@ -262,8 +262,9 @@
   }
 
   /* 水纹图保存横向距离、岸带与沿江航程。两江汇合处让不同方向的笔触都变淡。 */
-  // Extend the atlas downstream at the existing texel density.
-  const FLOW_H = 512, FLOW_W = 640, WR = { x: -1000, z: -1300, w: 3000, h: 2200 };
+  // 保持原有水纹格距与采样中心，向西、向南延展到市界外，西南江口也有完整的岸线和水流。
+  const FLOW_H = 688, FLOW_W = 720;
+  const WR = { x: -1375, z: -1300, w: FLOW_W * (3000/640), h: FLOW_H * (2200/512) };
   function shoreDistances() {
     const distanceSq = new Float32Array(FLOW_W * FLOW_H).fill(shoreReach**2);
     const cellX = WR.w/FLOW_W, cellZ = WR.h/FLOW_H;
@@ -405,6 +406,7 @@
   };
   const waterU = Object.assign({
     ...weatherU, uPlainRadius: { value: 1 }, uBoats: { value: boatU }, uBoatWake: { value: boatWakeU },
+    ...pedestalU,
     ...coastU, uDrift: { value: driftTex },
     uQuaySpurs: { value: Array.from({length: 3}, () => new THREE.Vector4()) },
     uQuayOut: { value: new THREE.Vector2() },
@@ -419,7 +421,7 @@
       uniforms: waterU,
       vertexShader: `varying vec3 vW; varying float vD;
         void main(){ vec4 w = modelMatrix * vec4(position,1.); vW = w.xyz; vec4 mv = viewMatrix * w; vD = -mv.z; gl_Position = projectionMatrix * mv; }`,
-      fragmentShader: NOISE + (typeof PIGMENT_KM === 'string' ? PIGMENT_KM : '') + (typeof HEIGHT_MIST === 'string' ? HEIGHT_MIST : '') + plainWash + shoreWash + `
+      fragmentShader: NOISE + (typeof PIGMENT_KM === 'string' ? PIGMENT_KM : '') + (typeof HEIGHT_MIST === 'string' ? HEIGHT_MIST : '') + plainWash + pedestalClip + shoreWash + `
         uniform vec3 uFog, uInk, uPaper; uniform float uNear, uFar, uTime, uPlainRadius;
         uniform vec2 uWindDirection, uBoats[6]; uniform vec4 uBoatWake[6];
         uniform vec4 uCutwaterRow, uCutwaterFlow, uQuaySpurs[3];
@@ -572,6 +574,7 @@
         }
         void main(){
           vec2 p = vW.xz;
+          if(outsideCity(p)) discard;
           vec2 uv = (p - uRect.xy) / uRect.zw;
           vec4 f = texture2D(uFlow,flowUv(uv,0.));
           float inR = step(0., uv.x) * step(uv.x, 1.) * step(0., uv.y) * step(uv.y, 1.);
@@ -708,6 +711,13 @@
           }
           vec3 col = kmMix(base,uInk,wet*ink);
           col = mix(col,uPaper,wet*paperLight);
+          // 沙盘俯瞰时，城中湖与外围湖群共用花青底色，保留近景横笔和船迹。
+          if (uPedestal > .5 && lake > .001) {
+            float broad = smoothstep(710.,1650.,vD*uFovRatio);
+            float ripple = fbm(p*vec2(.012,.085));
+            vec3 water = mix(vec3(.55,.69,.70),vec3(.39,.55,.61),smoothstep(.04,.64,band));
+            col = mix(col,water+.17*smoothstep(.51,.74,ripple),broad*lake*wet*.64);
+          }
           if(lake<.05 && vD<420. && uCam.y<175.){
             float weight = wet*(1.-smoothstep(240.,420.,vD))*(1.-.38*smoothstep(30.,85.,uCam.y))*(1.-smoothstep(90.,175.,uCam.y));
             col=mix(col,vec3(.30,.40,.39),weight*.73*bridgeWash(p,uBridgeAxis[0],uBridgeBounds[0],uTrussInk));
@@ -732,8 +742,7 @@
           }
           col=mix(col,mix(uPaper,vec3(1.,.985,.93),.58),wet*foam*mix(.95,.40,lake));
           // 两江上游越过测绘纹理边界时，最后一段河墨渐收进同一层平原底色。
-          vec2 margin = min(p-uRect.xy, uRect.xy+uRect.zw-p);
-          float reach = smoothstep(0.,60.,min(margin.x,margin.y))*(1.-riverFade);
+          float reach = waterReach(p,uv)*(1.-riverFade);
           // Leave the flowing center visible even when the two banks are close together.
           float bankWash = uShoreView*(1.-(1.-lake)*smoothstep(.18,.54,band));
           col = washShore(mix(ground,col,reach),p,uv,uPaper,bankWash);
@@ -929,10 +938,11 @@
   const coastInk = coastLineMaterials.map(base => {
     const mat = base.clone();
     mat.onBeforeCompile = shader => {
+      Object.assign(shader.uniforms, pedestalU);
       shader.vertexShader = 'varying vec2 vBankXZ;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>', '#include <begin_vertex>\nvBankXZ = (modelMatrix * vec4(position, 1.)).xz;');
-      shader.fragmentShader = surveyMargin + 'varying vec2 vBankXZ;\n'+shader.fragmentShader.replace(
-        '#include <color_fragment>', `#include <color_fragment>\ndiffuseColor.a *= (1.-surveyMargin(vBankXZ))*(1.-smoothstep(${downstreamFade},vBankXZ.x));`);
+      shader.fragmentShader = surveyMargin + pedestalClip + 'varying vec2 vBankXZ;\n'+shader.fragmentShader.replace(
+        '#include <color_fragment>', `#include <color_fragment>\nif(outsideCity(vBankXZ)) discard;\ndiffuseColor.a *= (1.-surveyMargin(vBankXZ))*(1.-smoothstep(${downstreamFade},vBankXZ.x));`);
     };
     return mat;
   });
@@ -1477,6 +1487,7 @@
   }
 
   // 远山：层层淡出，烘托「烟波浩渺」
+  const distantRidgeMeshes = [];
   const ridgeFogFar = { value: 3400 };
   function ridgeNoise(t) {
     const i = Math.floor(t), f = t - i;
@@ -1520,6 +1531,443 @@
       ridge.position.set(x, -6, z);
       ridge.scale.y = height;
       ridge.userData.landscapeSurface = { group: '远山', name: '远岭 ' + Lr.z + ' · ' + (i+1), material: 'DistantRidge' };
+      distantRidgeMeshes.push(ridge);
       scene.add(ridge);
     }
   });
+
+  // 市界沙盘。裁剪和案几阴影共用带符号距离图，凹湾处不会像外扩多边形那样相互穿插。
+  function cityEdgeTexture(points) {
+    const size = 1024, band = 16;
+    const xs = points.map(p => p[0]), zs = points.map(p => p[1]);
+    const x0 = Math.min(...xs), z0 = Math.min(...zs);
+    const pixel = Math.max(Math.max(...xs) - x0, Math.max(...zs) - z0) / (size - 2*band - 4);
+    const rect = pedestalU.uEdgeRect.value;
+    rect.set(x0 - pixel*(band+2), z0 - pixel*(band+2), size*pixel, size*pixel);
+    const loop = points.map(([x,z]) => [(x-rect.x)/pixel-.5, (z-rect.y)/pixel-.5]);
+    const rows = Array.from({length:size}, () => []);
+    const data = new Uint8Array(size*size);
+    // 只在边界附近算线段距离；扫描线过奇数次时在市界内。
+    for (let i = 0; i < loop.length; i++) {
+      const [x,z] = loop[i], [u,v] = loop[(i+1)%loop.length];
+      const dx = u-x, dz = v-z, len2 = dx*dx+dz*dz;
+      for (let j = Math.ceil(Math.min(z,v)); j < Math.max(z,v); j++) rows[j].push(x + dx*(j-z)/dz);
+      for (let j = Math.ceil(Math.min(z,v)-band); j <= Math.max(z,v)+band; j++) {
+        for (let k = Math.ceil(Math.min(x,u)-band); k <= Math.max(x,u)+band; k++) {
+          const t = Math.max(0, Math.min(1, ((k-x)*dx + (j-z)*dz)/len2));
+          const a = k-x-dx*t, b = j-z-dz*t;
+          const ink = Math.round(127 * (1 - Math.sqrt(a*a + b*b)/band));
+          if (ink > data[j*size+k]) data[j*size+k] = ink;
+        }
+      }
+    }
+    rows.forEach((row,j) => {
+      row.sort((a,b) => a-b);
+      for (let i = 0; i < row.length; i+=2) {
+        for (let k = Math.ceil(row[i]); k < row[i+1]; k++) data[j*size+k] = 255 - data[j*size+k];
+      }
+    });
+    const format = typeof renderer !== 'undefined' && renderer.capabilities.isWebGL2 ? THREE.RedFormat : THREE.LuminanceFormat;
+    const tex = new THREE.DataTexture(data, size, size, format);
+    tex.magFilter = tex.minFilter = THREE.LinearFilter;
+    tex.needsUpdate = true;
+    return tex;
+  }
+
+  function buildPedestal() {
+    const group = new THREE.Group();
+    group.name = '立体沙盘底座';
+    group.visible = false;
+    const disposables = [];
+    const trackGeo = g => { disposables.push(g); return g; };
+    const trackMat = m => {
+      m.uniforms = m.uniforms || {};
+      m.uniforms.uPedestal = { value: 0 };
+      disposables.push(m);
+      return m;
+    };
+    const trackPlain = m => { disposables.push(m); return m; };
+    const muteRaycast = obj => { obj.raycast = function () {}; return obj; };
+
+    const BASE_Y = -55, PLINTH_MID_Y = -58, PLINTH_BOT_Y = -63, SHADOW_Y = -63.4;
+    // 主外环已按市域尺度去掉碎边，再做两轮切角，收圆地表、岩层与台脚的转折。
+    let corners = GEO.outline;
+    for (let pass = 0; pass < 2; pass++) {
+      corners = corners.flatMap(([x,z], i) => {
+        const [u,v] = corners[(i+1)%corners.length];
+        return [[.75*x+.25*u,.75*z+.25*v], [.25*x+.75*u,.25*z+.75*v]];
+      });
+    }
+    const count = corners.length;
+    const mask = cityEdgeTexture(corners);
+    pedestalU.uCityEdge.value = mask;
+    disposables.push(mask);
+    group.userData.frame = { points: corners, bottom: PLINTH_BOT_Y, top: 26 };
+    const edgeNormals = corners.map((a, i) => {
+      const b = corners[(i + 1) % count];
+      const dx = b[0] - a[0], dz = b[1] - a[1], len = Math.hypot(dx, dz) || 1;
+      return [dz / len, -dx / len];
+    });
+    const cornerMiters = corners.map((_, i) => {
+      const n0 = edgeNormals[(i + count - 1) % count], n1 = edgeNormals[i];
+      const denom = 1 + n0[0] * n1[0] + n0[1] * n1[1];
+      return [(n0[0] + n1[0]) / denom, (n0[1] + n1[1]) / denom];
+    });
+    const offsetCorners = d => corners.map((p, i) => [p[0] + cornerMiters[i][0] * d, p[1] + cornerMiters[i][1] * d]);
+
+    // 沿整条外环找岸线。一个江口可以跨越多个转弯，河床曲线只在两岸归零。
+    const samples = [], banks = [];
+    let length = 0;
+    for (const [i, a] of corners.entries()) {
+      const b = corners[(i+1)%count], [nx,nz] = edgeNormals[i];
+      const len = Math.hypot(b[0]-a[0], b[1]-a[1]);
+      const landAt = d => onLand(a[0]-nz*d, a[1]+nx*d);
+      const steps = Math.ceil(len / 10);
+      let land = landAt(0);
+      for (let k = 0; k < steps; k++) {
+        let lo = len*k/steps, hi = len*(k+1)/steps;
+        // 陆地直段只需保留转角，水下仍逐段细分，岸线二分探测不变。
+        if (k === 0 || !land) samples.push({ arc: length+lo, edge: i, offset: lo });
+        if (landAt(hi) === land) continue;
+        while (hi-lo > .001) {
+          const mid = (lo+hi)/2;
+          if (landAt(mid) === land) lo = mid;
+          else hi = mid;
+        }
+        const offset = (lo+hi)/2;
+        banks.push(length+offset);
+        samples.push({ arc: length+offset, edge: i, offset });
+        land = !land;
+      }
+      length += len;
+    }
+    // 城界起点在陆地上，交点依次成对。窄汉江也保留完整的 72 段缓弧。
+    const ring = [];
+    let nextBank = 0;
+    for (const [i, point] of samples.entries()) {
+      const {arc, edge, offset} = point;
+      if (arc === banks[nextBank]) nextBank++;
+      const water = nextBank % 2 === 1;
+      const start = banks[nextBank-1] ?? -Infinity, end = banks[nextBank] ?? Infinity;
+      const width = end-start, span = (samples[i+1]?.arc ?? length) - arc;
+      const [x0,z0] = corners[edge], [nx,nz] = edgeNormals[edge];
+      const steps = water ? Math.ceil(72*span/width) : 1;
+      const stops = Array.from({length:steps}, (_,k) => k*span/steps);
+      if (!water && span > 4) {
+        if (arc === start) stops.splice(1, 0, .35, 1.8);
+        if (samples[i+1]?.arc === end) stops.push(span-1.8, span-.35);
+      }
+      for (const d of stops) {
+        const x = x0-nz*(offset+d), z = z0+nx*(offset+d);
+        const [mx,mz] = offset+d === 0 ? cornerMiters[edge] : edgeNormals[edge];
+        const rim = water ? 0 : Math.min(1.8, arc+d-start, end-arc-d);
+        const t = water ? (arc+d-start)/width : 0;
+        const u = t + .28*t*(1-t);
+        const depth = water ? Math.min(7.25, width*.10) * Math.sin(Math.PI*u)**2 : 0;
+        const top = rim ? terrainTop(x,z)+.08 : -depth;
+        ring.push({ x, z, mx, mz, water, depth, top, rim });
+      }
+    }
+    const N = ring.length;
+
+    // 1. 沙盘顶缘压边
+    const rimVerts = [], rimIdx = [];
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N;
+      if (ring[i].water) continue;
+      const a = ring[i], b = ring[j];
+      const axIn = a.x - a.mx * a.rim, azIn = a.z - a.mz * a.rim;
+      const bxIn = b.x - b.mx * b.rim, bzIn = b.z - b.mz * b.rim;
+      const ayOut = a.top, byOut = b.top;
+      const ayIn = a.rim ? terrainTop(axIn, azIn) + .06 : 0;
+      const byIn = b.rim ? terrainTop(bxIn, bzIn) + .06 : 0;
+      const s = rimVerts.length / 3;
+      rimVerts.push(
+        a.x, ayOut, a.z,
+        b.x, byOut, b.z,
+        axIn, ayIn, azIn,
+        bxIn, byIn, bzIn
+      );
+      if (a.rim) rimIdx.push(s, s + 2, s + 1);
+      if (b.rim) rimIdx.push(s + 1, s + 2, s + 3);
+    }
+    if (rimIdx.length) {
+      const rimGeo = trackGeo(new THREE.BufferGeometry());
+      rimGeo.setAttribute('position', new THREE.Float32BufferAttribute(rimVerts, 3));
+      rimGeo.setIndex(rimIdx);
+      rimGeo.computeVertexNormals();
+      const rimMat = trackMat(inkMat(.22, true, ['#5e5f57', '#c5beac']));
+      const rimMesh = muteRaycast(new THREE.Mesh(rimGeo, rimMat));
+      rimMesh.name = '沙盘顶缘压边';
+      group.add(rimMesh);
+    }
+
+    // 岩层与水体共享河床边界。沿垂直方向传递同一列的水深，供层理和水色顺弧收笔。
+    function cutMaterial(mat) {
+      mat.vertexShader = 'attribute float bedDepth; varying float vBed;\n' +
+        mat.vertexShader.replace('vW = w.xyz;', 'vBed = bedDepth; vW = w.xyz;');
+      mat.fragmentShader = 'varying float vBed;\n' + mat.fragmentShader;
+      return trackMat(mat);
+    }
+
+    // 2. 沙盘岩层侧壁
+    const wallVerts = [], wallDepth = [], wallIdx = [];
+    for (let i = 0; i < N; i++) {
+      const j = (i + 1) % N;
+      const a = ring[i], b = ring[j];
+      const s = wallVerts.length / 3;
+      wallVerts.push(
+        a.x, a.top, a.z,
+        b.x, b.top, b.z,
+        a.x, BASE_Y, a.z,
+        b.x, BASE_Y, b.z
+      );
+      wallDepth.push(a.depth, b.depth, a.depth, b.depth);
+      wallIdx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2);
+    }
+    const wallGeo = trackGeo(new THREE.BufferGeometry());
+    wallGeo.setAttribute('position', new THREE.Float32BufferAttribute(wallVerts, 3));
+    wallGeo.setAttribute('bedDepth', new THREE.Float32BufferAttribute(wallDepth, 1));
+    wallGeo.setIndex(wallIdx);
+    wallGeo.computeVertexNormals();
+    const strataMat = cutMaterial(inkMat(.16, true, ['#484b47', '#b7ae9c']));
+    const strataAnchor = 'vec3 col = kmMix(uPaper, uInk, 1. - tone);';
+    if (strataMat.fragmentShader && strataMat.fragmentShader.includes(strataAnchor)) {
+      strataMat.fragmentShader = strataMat.fragmentShader.replace(strataAnchor, strataAnchor + `
+        {
+          float wave = sin(vW.x * .017 + vW.z * .013) * 1.15 + sin(vW.x * .053 - vW.z * .041) * .42;
+          float belowBed = max(0., -vW.y - vBed);
+          float drape = 1. - smoothstep(.0, 23., belowBed);
+          float sy = vW.y + wave + .62 * vBed * drape;
+          vec3 ochreSoil = vec3(.72, .64, .52);
+          vec3 shaleBand = vec3(.56, .54, .49);
+          vec3 bedrock   = vec3(.34, .37, .36);
+          float tMid = smoothstep(-10.2, -7.8, sy);
+          float tBot = smoothstep(-26.4, -23.6, sy);
+          vec3 geoCol = mix(bedrock, shaleBand, tBot);
+          geoCol = mix(geoCol, ochreSoil, tMid);
+          float ripple = sin(sy * 1.85 + fbm(vW.xz * .045) * 3.4) * .5 + .5;
+          float fineStrata = smoothstep(.78, .96, sin(sy * 4.2 + wave * 1.6) * .5 + .5);
+          geoCol *= .96 + .09 * ripple - .07 * fineStrata;
+          float sand = smoothstep(0., 1.2, vBed) * (1. - smoothstep(.1, 1.6, belowBed));
+          geoCol = mix(geoCol, vec3(.86, .80, .68), sand * .65);
+          float seamA = 1. - smoothstep(.0, .42, abs(sy + 9.0));
+          float seamB = 1. - smoothstep(.0, .48, abs(sy + 25.0));
+          float baseSeam = 1. - smoothstep(-44.0, -42.2, vW.y);
+          geoCol = kmMix(geoCol, uInk, clamp(.22 * seamA + .26 * seamB + .18 * baseSeam, 0., .55));
+          col = mix(col, kmMix(geoCol, uInk, (1. - tone) * .38), .84);
+        }`);
+    }
+    const wallMesh = muteRaycast(new THREE.Mesh(wallGeo, strataMat));
+    wallMesh.name = '沙盘岩层侧壁';
+    group.add(wallMesh);
+
+    // 3. 沙盘江河水体。两端收至水面，省去零面积三角；水线用随岸淡出的薄染。
+    const watVerts = [], watDepth = [], watIdx = [];
+    for (let i = 0; i < N; i++) {
+      const a = ring[i], b = ring[(i + 1) % N];
+      if (!a.water) continue;
+      const s = watVerts.length / 3;
+      watVerts.push(a.x, 0, a.z, b.x, 0, b.z, a.x, a.top, a.z, b.x, b.top, b.z);
+      watDepth.push(a.depth, b.depth, a.depth, b.depth);
+      if (a.depth > 0) watIdx.push(s, s + 1, s + 2);
+      if (b.depth > 0) watIdx.push(s + 1, s + 3, s + 2);
+    }
+    if (watIdx.length) {
+      const watGeo = trackGeo(new THREE.BufferGeometry());
+      watGeo.setAttribute('position', new THREE.Float32BufferAttribute(watVerts, 3));
+      watGeo.setAttribute('bedDepth', new THREE.Float32BufferAttribute(watDepth, 1));
+      watGeo.setIndex(watIdx);
+      watGeo.computeVertexNormals();
+      const watMat = cutMaterial(inkMat(.45, true, ['#496b78', '#c9d5d1']));
+      watMat.fragmentShader = watMat.fragmentShader.replace(strataAnchor, strataAnchor + `
+        {
+          float depth = clamp(-vW.y / max(.001, vBed), 0., 1.);
+          float body = smoothstep(.0, 5.5, vBed);
+          float wash = fbm(vec2((vW.x + vW.z) * .065, vW.y * 1.2 + vBed * .44));
+          float pigment = .15 + .42 * depth + .23 * body + .14 * (wash - .5);
+          float pool = smoothstep(.48, .97, depth + .09 * (wash - .5));
+          vec3 water = mix(vec3(.76, .83, .82), vec3(.28, .53, .63), pigment + .12 * pool);
+          float glint = (1. - smoothstep(.0, .48, -vW.y)) * (.35 + .65 * wash);
+          float ripple = 1. - smoothstep(.0, .28, abs(vW.y + .38 * vBed + .44 * (wash - .5)));
+          col = mix(water, uPaper, glint * .64 + ripple * wash * .21);
+          col = mix(vec3(.73, .70, .62), col, smoothstep(.0, 1.2, vBed));
+        }`);
+      const watMesh = muteRaycast(new THREE.Mesh(watGeo, watMat));
+      watMesh.name = '沙盘江河水体';
+      group.add(watMesh);
+    }
+
+    // 4a. 沙盘底座台脚
+    const p0 = corners, p1 = offsetCorners(3.5), p2 = offsetCorners(6);
+    const plinthVerts = [], plinthIdx = [];
+    const pushRingQuad = (a, ya, b, yb) => {
+      for (let i = 0; i < count; i++) {
+        const j = (i + 1) % count;
+        const s = plinthVerts.length / 3;
+        plinthVerts.push(
+          a[i][0], ya, a[i][1],
+          a[j][0], ya, a[j][1],
+          b[i][0], yb, b[i][1],
+          b[j][0], yb, b[j][1]
+        );
+        plinthIdx.push(s, s + 1, s + 2, s + 1, s + 3, s + 2);
+      }
+    };
+    pushRingQuad(p0, BASE_Y, p1, BASE_Y);
+    pushRingQuad(p1, BASE_Y, p1, PLINTH_MID_Y);
+    pushRingQuad(p1, PLINTH_MID_Y, p2, PLINTH_MID_Y);
+    pushRingQuad(p2, PLINTH_MID_Y, p2, PLINTH_BOT_Y);
+    const plinthGeo = trackGeo(new THREE.BufferGeometry());
+    plinthGeo.setAttribute('position', new THREE.Float32BufferAttribute(plinthVerts, 3));
+    plinthGeo.setIndex(plinthIdx);
+    plinthGeo.computeVertexNormals();
+    const plinthMat = trackMat(inkMat(.18, true, ['#343532', '#68645c']));
+    const plinthMesh = muteRaycast(new THREE.Mesh(plinthGeo, plinthMat));
+    plinthMesh.name = '沙盘底座台脚';
+    group.add(plinthMesh);
+
+    const seamVerts = [];
+    const addRingLine = (pts, y, dOff) => {
+      const exp = dOff ? pts.map((p, i) => [p[0] + cornerMiters[i][0] * dOff, p[1] + cornerMiters[i][1] * dOff]) : pts;
+      for (let i = 0; i < count; i++) {
+        const j = (i + 1) % count;
+        seamVerts.push(exp[i][0], y, exp[i][1], exp[j][0], y, exp[j][1]);
+      }
+    };
+    addRingLine(p1, BASE_Y, .08);
+    addRingLine(p2, PLINTH_MID_Y, .08);
+    addRingLine(p2, PLINTH_BOT_Y, .08);
+    const seamGeo = trackGeo(new THREE.BufferGeometry());
+    seamGeo.setAttribute('position', new THREE.Float32BufferAttribute(seamVerts, 3));
+    const seamMat = trackPlain(new THREE.LineBasicMaterial({ color: 0x2c302c, transparent: true, opacity: .48 }));
+    const seamLine = muteRaycast(new THREE.LineSegments(seamGeo, seamMat));
+    seamLine.name = '沙盘折缝墨线';
+    group.add(seamLine);
+
+    // 4b. 按同一市界柔化底影，凹处留白。
+    const rect = pedestalU.uEdgeRect.value;
+    const shGeo = trackGeo(new THREE.PlaneGeometry(rect.z, rect.w));
+    shGeo.rotateX(-Math.PI/2);
+    shGeo.translate(rect.x + rect.z/2, SHADOW_Y, rect.y + rect.w/2);
+    const shMat = trackPlain(new THREE.ShaderMaterial({
+      uniforms: { uCityEdge: pedestalU.uCityEdge },
+      vertexShader: 'varying vec2 vUV; void main(){ vUV = vec2(uv.x, 1.-uv.y); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }',
+      fragmentShader: `uniform sampler2D uCityEdge; varying vec2 vUV;
+        void main(){
+          float shade = texture2D(uCityEdge, vUV - vec2(.002,.003)).r;
+          gl_FragColor = vec4(.14,.15,.13, .26*smoothstep(.01,.58,shade));
+        }`,
+      transparent: true, depthWrite: false
+    }));
+    const shMesh = muteRaycast(new THREE.Mesh(shGeo, shMat));
+    shMesh.name = '沙盘案几底影';
+    group.add(shMesh);
+
+    app.cleanups.push(() => {
+      for (const item of disposables) item.dispose();
+    });
+    return group;
+  }
+  const pedestalGroup = buildPedestal();
+  scene.add(pedestalGroup);
+
+  // 市域的树丛和镜头共用山体三角面的落点。平地沿用三镇的地表，避免全域重复铺网。
+  function buildCountryside({width, height, x, z, step}, pixels) {
+    const bins = new Map(), vertices = [], positions = [], indices = [];
+    const grid = new Map(), stride = 3;
+    function vertex(k) {
+      if (!grid.has(k)) {
+        const point = [x+(k%width+.5)*step, LAND_Y-.08+Math.max(0,pixels[k*4]-6)*.60,
+                       z+(Math.floor(k/width)+.5)*step];
+        grid.set(k, vertices.length);
+        vertices.push(point);
+        positions.push(...point);
+      }
+      return grid.get(k);
+    }
+    function face(i,j,k) {
+      const a = vertex(i), b = vertex(j), c = vertex(k);
+      groundTriangle(bins, vertices[a], vertices[b], vertices[c]);
+      indices.push(a,b,c);
+    }
+    for (let j = 0; j+stride < height; j += stride) for (let i = 0; i+stride < width; i += stride) {
+      const a = j*width+i, b = a+stride, c = a+stride*width, d = c+stride;
+      const ha = pixels[4*a], hb = pixels[4*b], hc = pixels[4*c], hd = pixels[4*d];
+      if (Math.max(ha,hb,hc,hd) <= 6) continue;
+      if (Math.abs(ha-hd) < Math.abs(hb-hc)) {
+        face(a,c,d); face(a,d,b);
+      } else {
+        face(a,c,b); face(b,c,d);
+      }
+    }
+    const hills = new THREE.BufferGeometry();
+    hills.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+    hills.setIndex(indices);
+    hills.computeVertexNormals();
+    const ridges = new THREE.Mesh(hills, M.land);
+    ridges.name = '市域山岭';
+    ridges.raycast = () => {};
+
+    // WorldCover 树木覆盖率决定点苔疏密。单独的种子不影响三镇树木与房屋。
+    const crowns = [], tones = [], rect = pedestalU.uEdgeRect.value;
+    const mask = pedestalU.uCityEdge.value.image;
+    let seed = 420100;
+    const rand = () => (seed = (Math.imul(seed,1664525)+1013904223) >>> 0) / 4294967296;
+    for (let k = 0; k < width*height; k++) {
+      const density = pixels[4*k+2]/255;
+      if (density < .25 || pixels[4*k+1] > 20 || rand() > .51*density*density*density) continue;
+      const u = x+(k%width+rand())*step, v = z+(Math.floor(k/width)+rand())*step;
+      const col = Math.floor((u-rect.x)/rect.z*mask.width), row = Math.floor((v-rect.y)/rect.w*mask.height);
+      if (mask.data[row*mask.width+col] < 158) continue;
+      const tone = rand();
+      crowns.push(u, Math.max(LAND_Y,groundSampler(bins,u,v))+3+tone*4, v);
+      tones.push(tone);
+    }
+    const grove = new THREE.BufferGeometry();
+    grove.setAttribute('position', new THREE.Float32BufferAttribute(crowns,3));
+    grove.setAttribute('tone', new THREE.Float32BufferAttribute(tones,1));
+    const ink = new THREE.ShaderMaterial({
+      uniforms: { ...seasonU, ...fogU, uRasterHeight: { value: 1 } },
+      transparent: true, depthWrite: false,
+      vertexShader: `
+        uniform float uRasterHeight;
+        attribute float tone;
+        varying float vTone, vMist;
+        uniform float uNear, uFar;
+        void main(){
+          vTone = tone;
+          gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.);
+          float scale = .5 * projectionMatrix[1][1] * uRasterHeight / max(gl_Position.w,1.);
+          vMist = smoothstep(uNear,uFar,gl_Position.w);
+          gl_PointSize = clamp((10.+14.*tone)*scale,1.,64.);
+        }`,
+      fragmentShader: `
+        varying float vTone, vMist;
+        uniform float uAutumn, uSnow, uSpring;
+        void main(){
+          vec2 p = gl_PointCoord*2.-1.;
+          float pine = smoothstep(.44,.78,fract(vTone*9.));
+          p.x += .09*sin(vTone*52.)*(1.-p.y);
+          float tooth = .055*sin(23.*p.y+vTone*12.)+.065*cos(17.*p.x);
+          float roundTop = min(length(p*vec2(1.18,1.45)+vec2(0.,.21)),
+            length(vec2(abs(p.x)*1.35-.42,p.y*1.85))+.26);
+          float firTop = max(1.1*abs(p.x)-.4*p.y+.47,p.y+.35);
+          float r = mix(roundTop,firTop,pine)+tooth;
+          float trunk = (1.-smoothstep(.01,.095,abs(p.x)))*smoothstep(.08,.32,p.y)*(1.-smoothstep(.64,.85,p.y));
+          float opacity = max(1.-smoothstep(.62,.91,r),trunk);
+          vec3 leaf = mix(vec3(.21,.29,.25),vec3(.56,.55,.35),.38+.21*sin(28.*vTone)-.48*p.y-.2*p.x);
+          leaf = mix(leaf,vec3(.65,.36,.18),uAutumn*(.22+.65*vTone));
+          leaf += uSpring*vec3(.07,.12,.02);
+          leaf = mix(leaf,vec3(.87,.88,.86),uSnow*(.55-.48*p.y));
+          gl_FragColor = vec4(mix(leaf,vec3(.23,.20,.16),trunk),.68*opacity*(1.-vMist));
+        }`
+    });
+    const woods = new THREE.Points(grove,ink);
+    woods.name = '市域林丛';
+    woods.raycast = () => {};
+    woods.onBeforeRender = r => { ink.uniforms.uRasterHeight.value = r.getRenderTarget()?.height || r.domElement.height; };
+    pedestalGroup.add(ridges,woods);
+    app.cleanups.push(() => { hills.dispose(); grove.dispose(); ink.dispose(); });
+    return bins;
+  }

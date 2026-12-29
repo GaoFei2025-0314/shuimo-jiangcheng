@@ -1,5 +1,6 @@
 
   /* ═════════ 十二、镜头 ═════════ */
+  const countrysideGround = buildCountryside(COUNTRYSIDE, countryMap.image.data);
   function orbit(at, ty, dist, azDeg, elDeg) {
     const a = azDeg * Math.PI / 180, e = elDeg * Math.PI / 180;
     return {
@@ -29,8 +30,10 @@
     guiyuan:    orbit(AT.guiyuan, 5, 135, 21, 29),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
+  const townText = '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。';
+  const pedestalText = townText + '沙盘外沿取武汉市界之形，放大三镇，江湖方位依实测。';
   const COPY_TEXT = {
-    home:    '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。',
+    home:    townText + '图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。',
     core:    '龟蛇隔江对峙：蛇山踞武昌，上有黄鹤楼；龟山在汉阳，顶立电视塔。大桥自蛇山头跨向龟山东麓。',
     tower:   '从蛇山西麓拾级而上，经过胜像宝塔、三楚一楼牌坊和归鹤池，抵达主楼。楼高五十一点四米，西面顶层悬「黃鶴樓」匾。',
     bridge:  '全长一千六百七十点四米。正桥八墩九孔，每孔跨度一百二十八米。上层通汽车，下层走双线铁路，两端各有一对七层桥头堡。',
@@ -161,14 +164,36 @@
   const bridgeBounds = [...bridgeSlices.values()];
   viewBounds.chutian = [viewBounds.chutian, new THREE.Box3().setFromObject(moshanGate)];
   viewBounds.core = [viewBounds.tower, viewBounds.qc, viewBounds.tv, ...bridgeBounds];
-  const isFramed = key => layout.compact || (W < H && key === 'home') || (key !== 'home' && key !== 'lake');
+  const isFramed = key => layout.compact || ((W < H || baseMode === 'pedestal') && key === 'home') || (key !== 'home' && key !== 'lake');
   // 两江和黄鹤楼共用镜头（从江面手动回到西园时同一机位仍指向同一座建筑）；其余建筑景点用窄视角接近界画平行透视。
   const WIDE_VIEWS = new Set(['home', 'core', 'tower']);
   function mapFov(key) {
     if (!walkSelect.hidden) return W / H < .9 ? 52 : 38;
+    if (key === 'home' && baseMode === 'pedestal') return W < H ? 41 : 31;
     if (WIDE_VIEWS.has(key)) return W < H ? 60 : 50;
     if (key === 'lake' || (activeView === key && bridgeCloseView !== 'whole')) return W / H < .9 ? 52 : 38;
     return W / H < .9 ? 36 : 26;
+  }
+  // 沙盘前后纵深不对称，分别求投影左右、上下的极值，在安全区内对齐整条市界。
+  function pedestalHomeView() {
+    const back = V().copy(orbit({x:0,z:0}, 0, 1, W < H ? 0 : 28, W < H ? 67 : 36).pos);
+    const right = V(0,1,0).cross(back).normalize(), up = back.clone().cross(right);
+    const scale = Math.tan(mapFov('home') * Math.PI / 360) * .94 / H;
+    const tx = (safeRect.right - safeRect.left) * scale, ty = (safeRect.bottom - safeRect.top) * scale;
+    const {points, bottom, top} = pedestalGroup.userData.frame;
+    const v = V();
+    let l = -Infinity, r = -Infinity, b = -Infinity, t = -Infinity;
+    for (const [x,z] of points) for (const y of [bottom, top]) {
+      v.set(x,y,z);
+      const u = v.dot(right), h = v.dot(up), d = v.dot(back);
+      l = Math.max(l, d*tx-u); r = Math.max(r, d*tx+u);
+      b = Math.max(b, d*ty-h); t = Math.max(t, d*ty+h);
+    }
+    const target = right.multiplyScalar((r-l)/2).addScaledVector(up, (t-b)/2);
+    const pos = target.clone().addScaledVector(back, Math.max((r+l)/(2*tx), (t+b)/(2*ty)));
+    // 旋转轴留在盘面，近看时不会钻进底座。
+    target.addScaledVector(back, -target.y/back.y);
+    return {pos, target};
   }
   function viewFor(key) {
     const close = activeView === key && (bridgeCloseView === 'name' ? bridgeInscriptions[key]
@@ -181,6 +206,7 @@
       const distance = Math.max(pose.distance, close.width * H / (2 * W * Math.tan(halfFov)));
       return { target, pos: target.clone().addScaledVector(front, distance) };
     }
+    if (key === 'home' && baseMode === 'pedestal') return pedestalHomeView();
     // 竖屏让大桥沿对角线连接左上电视塔与右下黄鹤楼，窄屏仍按各地标边界退让。
     const portraitCore = W < H && key === 'core';
     let base = VIEWS[key];
@@ -349,6 +375,8 @@
     walkSelect.append(group);
   }
   let walkReturn, walkColdStart = false, walkHintTimer = null, walkHintFadeTimer = null;
+  let baseMode = 'scroll';
+  const baseToggle = document.getElementById('base-toggle');
   const seasonToggleEl = document.getElementById('season-toggle');
   const seasonMarkEl = document.getElementById('season-mark');
   const seasonMenuEl = document.getElementById('season-menu');
@@ -420,7 +448,7 @@
     cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
       : bridgeCloseView === 'name' && key === 'bridge'
       ? '武昌桥头栏杆上嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
-      : COPY[key][1];
+      : key === 'home' && baseMode === 'pedestal' ? pedestalText : COPY[key][1];
     if (bridgeWhole.hidden && document.activeElement === bridgeWhole) {
       buttons.find(b => b.dataset.view === key)?.focus({ preventScroll: true });
     }
@@ -429,12 +457,38 @@
     const hash = formatMapHash({
       view: activeView,
       walk: walkSelect.hidden ? null : walkSelect.value,
-      season: seasonCtrl.current
+      season: seasonCtrl.current,
+      base: baseMode
     });
     if (location.hash !== hash && !(hash === '' && location.hash === '')) {
       history.replaceState(null, '', location.pathname + location.search + hash);
     }
   }
+  function applyBaseState(nextBase, { refit = true, announce = false, animate = false } = {}) {
+    const target = nextBase === 'pedestal' ? 'pedestal' : 'scroll';
+    const changed = target !== baseMode;
+    baseMode = target;
+    const isPed = baseMode === 'pedestal';
+    pedestalU.uPedestal.value = isPed ? 1 : 0;
+    pedestalGroup.visible = isPed;
+    distantRidgeMeshes.forEach(m => { m.visible = !isPed; });
+    document.body.dataset.base = baseMode;
+    if (changed && activeView === 'home') cardText.textContent = isPed ? pedestalText : COPY.home[1];
+    baseToggle?.setAttribute('aria-pressed', String(isPed));
+    if (announce) seasonLiveEl.textContent = isPed ? '画卷已换作立体沙盘底座' : '画卷已换作宣纸长卷';
+    layoutSignature = '';
+    sceneDirty = true;
+    if (changed && refit && app.state === 'ready' && walkSelect.hidden && activeView === 'home' && cameraMode === 'preset') {
+      refreshLayout(false);
+      moveCamera(viewFor('home'), animate);
+    }
+  }
+  function toggleBase() {
+    if (!walkSelect.hidden) return;
+    applyBaseState(baseMode === 'pedestal' ? 'scroll' : 'pedestal', { refit: true, announce: true, animate: true });
+    syncUrlHash();
+  }
+  baseToggle?.addEventListener('click', toggleBase);
   function applySeasonState(nextKey, { immediate = false, announce = false } = {}) {
     if (!seasonCtrl.apply(nextKey, { immediate })) return false;
     syncSeasonUI(seasonCtrl.current, { announce });
@@ -537,6 +591,7 @@
   function restoreWalkFromHash(){
     const parsed = parseMapHash(location.hash, VIEWS, walkViews);
     applySeasonState(parsed.season, { announce: false });
+    applyBaseState(parsed.base, { refit: true, announce: false, animate: false });
     if (parsed.walk) {
       if (walkSelect.hidden || walkSelect.value !== parsed.walk) visitWalk(parsed.walk);
       else if (parsed.dirty) syncUrlHash();
@@ -615,6 +670,7 @@
     const k = event.key.toLowerCase();
     if (k === 'm') document.getElementById('sound').click();
     else if (k === 'n' && walkSelect.hidden) turnNorth();
+    else if (k === 'b' && walkSelect.hidden) toggleBase();
     else if (k === 'p' && walkSelect.hidden) document.getElementById('painting-toggle').click();
     else if (k === 's') {
       const step = event.shiftKey ? -1 : 1;
@@ -986,6 +1042,8 @@
   function enterScene() {
     const parsed = parseMapHash(location.hash, VIEWS, walkViews);
     applySeasonState(parsed.season, { immediate: true, announce: false });
+    applyBaseState(parsed.base, { refit: false, announce: false });
+    if (parsed.base === 'pedestal') refreshLayout(false);
     if (parsed.walk) {
       walkColdStart = true;
       visitWalk(parsed.walk);
@@ -1116,7 +1174,7 @@
     sun.style.transformOrigin = fit === 0 ? 'center' : '';
     // A continuous angle keeps the cloud banks in place through a complete camera orbit.
     const azimuth=controls.getAzimuthalAngle();
-    farHills.update({ horizonY, azimuth, fit, streetView: walkSelect.hidden ? streetView : 1, width: W, height: H, sunDiameter });
+    farHills.update({ horizonY, azimuth, fit, streetView: (walkSelect.hidden && baseMode !== 'pedestal') ? streetView : 1, width: W, height: H, sunDiameter });
     const preferredX = W * left / 100 + sunDiameter / 2;
     let slot = fit > 0 && sunSlot(preferredX, fit * disc, horizonY);
     // 极窄的天际线若被控件占满，缩小朱砂点，保留山脊与纸边间的余地。
@@ -1137,8 +1195,18 @@
     overlays.invalidate();
     sceneDirty = true; // 字体或控件可改变避让区域，即使安全区四边不动。
     const framed = !captureMode && isFramed(activeView);
+    // 横幅不足时将沙盘略向左移，给东侧伸出的市界与题诗印章之间留白。
+    if (framed && activeView === 'home' && baseMode === 'pedestal' && !layout.compact && W >= H) {
+      const poem = document.getElementById('poem');
+      if (!poem.hidden) {
+        const right = poem.getBoundingClientRect().left - 16;
+        const span = 1.7 * (safeRect.bottom - safeRect.top);
+        safeRect.left = Math.max(safeRect.left, Math.min(W-right, right-span));
+        safeRect.right = right;
+      }
+    }
     // 竖幅全城把三镇放在导览与题头之间，给横贯画幅的江面留出纵深。
-    const portraitOverview = activeView === 'home' && W < H;
+    const portraitOverview = activeView === 'home' && W < H && baseMode !== 'pedestal';
     const signature = [framed, portraitOverview, W, H, ...Object.values(safeRect)].join(',');
     if (signature === layoutSignature) return;
     layoutSignature = signature;
@@ -1148,7 +1216,7 @@
       camera.setViewOffset(W, H, W / 2 - cx, H / 2 - cy, W, H);
     } else camera.clearViewOffset();
     if (layout.compact || W < H) {
-      const home = W < H
+      const home = W < H && baseMode !== 'pedestal'
         ? fittedView(orbit({ x: 0, z: 0 }, 0, 1, 0, 18), surveyBounds, safeRect, W, H, mapFov('home'), .98)
         : viewFor('home');
       overviewDistance = Math.hypot(home.pos.x - home.target.x, home.pos.y - home.target.y, home.pos.z - home.target.z);
@@ -1272,20 +1340,25 @@
   }
   const landscapeBatches = new Set([...instanceGroups.values()].flatMap(group => group.batches));
   let hasCloseFoliage = false;
-  let previousHeight = 0;
-  function updateLandscapeVisibility() {
+  let previousHeight = 0, previousTreePixels = 0;
+  function updateLandscapeVisibility(eqFocus) {
     camera.updateMatrixWorld();
     clipMatrix.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     // Detail below one raster pixel cannot be seen in a temporary smaller drawing buffer.
     const rasterHeight=Math.min(H,renderer.domElement.height);
-    if (previousClip.equals(clipMatrix) && previousHeight === rasterHeight) return;
+    const lens = camera.projectionMatrix.elements;
+    const pixelsPerUnit = rasterHeight * lens[5];
+    // 总览以 1440 × 900 为树木细分参考画幅，宽屏按横向视角折算。走近后恢复实际分辨率。
+    const widePixels = Math.min(pixelsPerUnit, 1440*lens[0], 900*lens[5]);
+    const treePixels = THREE.MathUtils.lerp(pixelsPerUnit, widePixels, THREE.MathUtils.smoothstep(eqFocus,175,300));
+    if (previousClip.equals(clipMatrix) && previousHeight === rasterHeight && previousTreePixels === treePixels) return;
     previousClip.copy(clipMatrix);
     previousHeight = rasterHeight;
+    previousTreePixels = treePixels;
     viewVolume.setFromProjectionMatrix(clipMatrix);
     const clip = clipMatrix.elements;
-    const pixelsPerUnit = rasterHeight * camera.projectionMatrix.elements[5];
     // Drop leaf and branch subdivisions before switching to the distant silhouette.
-    const fullTreeScale = pixelsPerUnit / 68, midTreeScale = pixelsPerUnit / 24;
+    const fullTreeScale = treePixels / 68, midTreeScale = treePixels / 24;
     const viewDepth = p => clip[3]*p.x + clip[7]*p.y + clip[11]*p.z + clip[15];
     for (const { node, sphere, detailSize, detailDepth } of projectedDetails) {
       const depth = viewDepth(sphere.center) - sphere.radius;
@@ -1893,7 +1966,7 @@
       // 桌面横幅的两江主景加深一层淡墨，保留竖屏、街巷和离线取景的原墨量。
       const wideCore = activeView === 'core' && !layout.compact && W >= H && walkSelect.hidden && !captureMode;
       const wideTower = activeView === 'tower' && !layout.compact && W >= H && walkSelect.hidden && !captureMode;
-      u.uFocusInk.value = wideCore ? .78 : wideTower ? .73 : .58;
+      u.uFocusInk.value = wideCore ? .82 : wideTower ? .73 : .58;
       u.strength.value=street;
       u.aerial.value=aerial;
       u.kuwahara.value=effectiveMotion ? .55 : 1;
@@ -2137,6 +2210,7 @@
     if (capturing) {
       controls.enableDamping = false;
       if (cap.activeView) { activeView = cap.activeView; cameraMode = 'manual'; }
+      if (cap.base) applyBaseState(cap.base, { refit: false });
       if (cap.seasonBlend && SEASONS[cap.seasonBlend.from] && SEASONS[cap.seasonBlend.to]) {
         const fromS = SEASONS[cap.seasonBlend.from];
         const toS = SEASONS[cap.seasonBlend.to];
@@ -2203,7 +2277,8 @@
       b.g.userData.w1.rotation.z = f; b.g.userData.w0.rotation.z = -f;
     });
 
-    const ground = plantingSurface(camera.position.x, camera.position.z) ?? 0;
+    const ground = Math.max(plantingSurface(camera.position.x, camera.position.z) ?? 0,
+      baseMode === 'pedestal' ? groundSampler(countrysideGround, camera.position.x, camera.position.z) : -Infinity);
     let clearance = 7, laneCloseness = 0;
     if (cameraMode === 'manual' && camera.position.y < ground + clearance) {
       // Lower the camera floor gradually near a lookout so the steps and street can share the foreground.
@@ -2257,7 +2332,11 @@
     }
     // A high aerial view needs enough depth precision to separate the water and low banks.
     // Limit the near plane by both height and viewing distance when descending or zooming in.
-    const clipNear = THREE.MathUtils.clamp(.01 * Math.min(camera.position.y - floorY, dist), .5, 12);
+    const clearanceDepth = Math.min(camera.position.y - floorY, dist);
+    // 市界远景可退到万单位之外，近裁面跟随高度外推，避免江面穿过仅高 .75 的地表。
+    const clipNear = baseMode === 'pedestal'
+      ? Math.max(.5, .01 * clearanceDepth, .06 * (clearanceDepth - 1000))
+      : THREE.MathUtils.clamp(.01 * clearanceDepth, .5, 12);
     // The ridge is close behind the Red Chamber. Keep the brick facade clear and wash the farther slope.
     const atRedChamber = 1 - THREE.MathUtils.smoothstep(Math.hypot(
       controls.target.x-honglou.position.x, controls.target.z-honglou.position.z), 10, 32);
@@ -2270,6 +2349,10 @@
     fogU.uNear.value = THREE.MathUtils.lerp(near,22,streetView) / fogGain;
     fogU.uFar.value = THREE.MathUtils.lerp(cityNear + Math.max(420, eqDist * 2.3), dist + 77, courtyard);
     fogU.uFar.value = THREE.MathUtils.lerp(fogU.uFar.value,293,streetView) / fogGain;
+    if (baseMode === 'pedestal' && streetView < .01) {
+      fogU.uNear.value *= 1.85;
+      fogU.uFar.value *= 2.25;
+    }
     // 近岭比城区更远，保留其山腹墨色；窄视角拉远机位时同步外推远雾端。
     ridgeFogFar.value = THREE.MathUtils.lerp(Math.max(fogU.uFar.value, 3400 + dist * (1 - fovRatio)), fogU.uFar.value, streetView);
     scene.fog.near = fogU.uNear.value; scene.fog.far = fogU.uFar.value;
@@ -2339,7 +2422,7 @@
         (moving || paintDirty || now-lastPaintAt>=idleInterval))) {
       if (resolutionDirty) renderer.setDrawingBufferSize(W,H,ratio);
       prepareBridgeReflections();
-      updateLandscapeVisibility();
+      updateLandscapeVisibility(eqFocus);
       inkPrinter ||= inkPrint();
       inkPrinter.render(streetView*.68, 1-streetView, motionQuality);
       lastPaintAt=now;
@@ -2374,6 +2457,7 @@
     get pixelRatio() { return renderer.getPixelRatio(); },
     get printMSAA() { return inkPrinter?.multisample ?? false; },
     get shaderWarmupState() { return shaderWarmupState; },
+    get base() { return baseMode; }, setBase: applyBaseState, pedestalGroup,
     farHills, season: seasonCtrl, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
     LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
     CORE_AREAS, CORE_BOXES, CORE_WALK_POINTS, coreAreaAt, inGuard, STREETS

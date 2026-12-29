@@ -1,7 +1,12 @@
   // 三叠远岫共用纸色，轮廓和干笔细纹各自沿同一个周期采样。
   let pendingFarHillsSeason = null;
-  function createFarHills(element) {
+  function createFarHills(element, horizon) {
     const width = 2400, height = 260, turn = 2 * Math.PI;
+    const horizonData = horizon ?? (typeof GEO !== 'undefined' ? GEO.horizon : null);
+    const horizonBytes = horizonData?.q && horizonData?.bins === 360
+      ? (typeof decodeBase64 === 'function' ? decodeBase64(horizonData.q) : Uint8Array.from(atob(horizonData.q), c => c.charCodeAt(0)))
+      : null;
+    const useHorizon = Boolean(horizonBytes && horizonBytes.length >= 1080);
     element.replaceChildren();
     const footAlpha = Uint8ClampedArray.from({length: height}, (_, y) =>
       255 * (1 - THREE.MathUtils.smoothstep(y, height * .58, height - 1)));
@@ -28,14 +33,33 @@
         }
         return THREE.MathUtils.lerp(sample(cell), sample(cell + 1), f * f * (3 - 2 * f));
       }
+      const ringOffset = (2 - layer) * 360;
       for (let x = 0; x < width; x++) {
-        // 长卷主次峰包络：三段错落的主山脉之间留出低平山口，破除等高锯齿感。
-        const macro = .5 + .5 * noise(x, 3, 9 + layer * 2);
-        const env = .34 + .96 * Math.pow(macro, 1.45);
-        const asym = .4 * noise(x + 90, 5, 11 + layer);
-        const raw = 88 - 16 * (env - .5) + env * ((23 + 9 * layer) * noise(x, 6, 1) + 15 * noise(x, 17, 2) + 7 * asym)
-          + (5 + 2 * env) * noise(x, 39, 3) + 2.6 * noise(x, 89, 4) + 1.2 * noise(x, 361, 5);
-        crest[x] = THREE.MathUtils.clamp(raw, 34, 138);
+        if (useHorizon) {
+          // 周期 Catmull-Rom 插值采样 360° 真实远山仰角包络（layer=0 最远环，layer=2 最近环）。
+          const deg = ((x / width - 0.15) * 360 + 360) % 360;
+          const i1 = Math.floor(deg) % 360, f = deg - Math.floor(deg);
+          const p0 = horizonBytes[ringOffset + (i1 + 359) % 360] / 255;
+          const p1 = horizonBytes[ringOffset + i1] / 255;
+          const p2 = horizonBytes[ringOffset + (i1 + 1) % 360] / 255;
+          const p3 = horizonBytes[ringOffset + (i1 + 2) % 360] / 255;
+          const f2 = f * f, f3 = f2 * f;
+          const hNorm = THREE.MathUtils.clamp(
+            0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (-p0 + 3 * p1 - 3 * p2 + p3) * f3),
+            0, 1
+          );
+          const raw = 126 - hNorm * (66 + 7 * (2 - layer))
+            + (4 + 4.5 * hNorm) * noise(x, 39, 3) + 2.2 * noise(x, 89, 4) + 1.1 * noise(x, 361, 5);
+          crest[x] = THREE.MathUtils.clamp(raw, 36, 136);
+        } else {
+          // 长卷主次峰包络：三段错落的主山脉之间留出低平山口，破除等高锯齿感。
+          const macro = .5 + .5 * noise(x, 3, 9 + layer * 2);
+          const env = .34 + .96 * Math.pow(macro, 1.45);
+          const asym = .4 * noise(x + 90, 5, 11 + layer);
+          const raw = 88 - 16 * (env - .5) + env * ((23 + 9 * layer) * noise(x, 6, 1) + 15 * noise(x, 17, 2) + 7 * asym)
+            + (5 + 2 * env) * noise(x, 39, 3) + 2.6 * noise(x, 89, 4) + 1.2 * noise(x, 361, 5);
+          crest[x] = THREE.MathUtils.clamp(raw, 34, 138);
+        }
         dryBuf[x] = .42 + .58 * (.5 + .5 * noise(x, 811, 6));
         cloudYBuf[x] = crest[x] + 24 + 19 * noise(x, 5, 13);
         cloudMaskBuf[x] = layer > 0 ? Math.max(0, noise(x, 4, 17) + .30) : Math.max(0, noise(x, 3, 21) * .55);

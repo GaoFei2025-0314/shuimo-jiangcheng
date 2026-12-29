@@ -28,6 +28,18 @@
   };
   const AT = {}; Object.keys(SITE).forEach(k => AT[k] = geo(SITE[k][0], SITE[k][1]));
 
+  // 地表、江面和岸线勾墨共用沙盘边界；纹理红通道的中值为轮廓线。
+  const pedestalU = {
+    uPedestal: { value: 0 }, uCityEdge: { value: null }, uEdgeRect: { value: new THREE.Vector4() }
+  };
+  const pedestalClip = `
+    uniform float uPedestal;
+    uniform sampler2D uCityEdge;
+    uniform vec4 uEdgeRect;
+    float cityEdge(vec2 p) { return texture2D(uCityEdge, (p-uEdgeRect.xy) / uEdgeRect.zw).r; }
+    bool outsideCity(vec2 p) { return uPedestal > .5 && cityEdge(p) < .5; }
+  `;
+
   const stage = document.getElementById('stage');
   // 场景已在水墨离屏缓冲做多重采样，最终画布只贴一张铺满视口的纸。
   const renderer = new THREE.WebGLRenderer({ antialias: false, alpha: true, powerPreference: 'high-performance' });
@@ -86,9 +98,22 @@
   `;
   const fogU = { uFog: { value: PAPER }, uNear: { value: 300 }, uFar: { value: 1800 } };
   const textureLoader=new THREE.TextureLoader();
-  const [fabricAtlas,windowAtlas,laneEarth,laneFoliage,laneMoss,ARCHITECTURE] = await Promise.all([
+  async function unpackCountryside({width, height, data}) {
+    const stream = new Blob([decodeBase64(data)]).stream().pipeThrough(new DecompressionStream('deflate'));
+    const bands = new Uint8Array(await new Response(stream).arrayBuffer());
+    const size = width*height;
+    if (bands.length !== size*4) throw new Error('市域栅格尺寸不符');
+    const pixels = new Uint8Array(bands.length);
+    for (let b = 0; b < 4; b++) for (let i = 0; i < size; i++) pixels[i*4+b] = bands[b*size+i];
+    const map = new THREE.DataTexture(pixels,width,height,THREE.RGBAFormat);
+    map.magFilter = map.minFilter = THREE.LinearFilter;
+    map.needsUpdate = true;
+    app.cleanups.push(()=>map.dispose());
+    return map;
+  }
+  const [fabricAtlas,windowAtlas,laneEarth,laneFoliage,laneMoss,ARCHITECTURE,countryMap] = await Promise.all([
     ...[laneMaterialImage,laneWindowImage,laneEarthImage,laneFoliageImage,laneMossImage].map(url=>textureLoader.loadAsync(url)),
-    unpackArchitecture(PACKED_ARCHITECTURE)
+    unpackArchitecture(PACKED_ARCHITECTURE), unpackCountryside(COUNTRYSIDE)
   ]);
   laneEarth.wrapS=laneEarth.wrapT=THREE.MirroredRepeatWrapping;
   for (const atlas of [fabricAtlas,windowAtlas,laneEarth,laneFoliage,laneMoss]) {
@@ -339,6 +364,12 @@
     vec2 flowUv(vec2 uv,float tile){
       return clamp(uv,.0015,.9985)*vec2(1.,.5)+vec2(0.,tile);
     }
+    float waterReach(vec2 p, vec2 uv){
+      vec2 margin = min(uv,1.-uv)*uRect.zw;
+      // 长卷仍在原有的西、南测绘边缘收笔，只有沙盘把水墨接到市界。
+      if (uPedestal < .5) margin = min(margin, vec2(p.x+1000.,900.-p.y));
+      return smoothstep(0.,60.,min(margin.x,margin.y));
+    }
     vec3 washShore(vec3 color,vec2 p,vec2 uv,vec3 paper,float strength){
       if(strength<=0. || min(uv.x,uv.y)<=0. || max(uv.x,uv.y)>=1.) return color;
       float shore = (texture2D(uFlow,flowUv(uv,.5)).r*2.-1.)*${shoreReach}.;
@@ -352,12 +383,11 @@
       float shoal = smoothstep(4.,6.,edge)*(1.-smoothstep(7.,12.,edge));
       vec3 pigment = mix(paper,vec3(.44,.54,.50),.23+.085*wetInk+.045*grain-.026*shoal);
       // The ink runs out with the river and leaves the texture's clamped edges clear.
-      vec2 margin = min(uv,1.-uv)*uRect.zw;
-      float reach = smoothstep(0.,60.,min(margin.x,margin.y))*(1.-smoothstep(${downstreamFade},p.x));
+      float reach = waterReach(p,uv)*(1.-smoothstep(${downstreamFade},p.x));
       return mix(color,pigment,wash*strength*reach);
     }
   `;
-  const inkFrag = NOISE + PIGMENT_KM + HEIGHT_MIST + plainWash + `
+  const inkFrag = NOISE + PIGMENT_KM + HEIGHT_MIST + plainWash + pedestalClip + `
     #ifdef SHORE_WASH
       ${shoreWash}
     #endif
@@ -407,6 +437,8 @@
     #endif
     #ifdef COURT_EARTH
       uniform sampler2D uLaneEarth;
+      uniform sampler2D uCountry;
+      uniform vec4 uCountryRect;
     #endif
     #ifdef HILL_CUN
       uniform sampler2D uHillTam;
@@ -452,6 +484,7 @@
     varying vec3 vN; varying vec3 vW; varying float vD; varying vec3 vC;
     void main(){
       float near = 1.0;
+      if(outsideCity(vW.xz)) discard;
       float vSpan = vD * uFovRatio;
       if(uFade.y > .5){                                   // 镜头穿过时，屋舍化入宣纸
         near = smoothstep(uFade.x, uFade.y, distance(vW, uCam));
@@ -580,6 +613,47 @@
       #ifdef COURT_EARTH
         float marginFade = surveyMargin(vW.xz);
         col = mix(col, plainWash(uFog,vW.xz), marginFade);
+        // 市域栅格的四通道为相对起伏、水体、林地与农田。近景三镇保持原有的精细地表。
+        if (uPedestal > .5) {
+          vec2 p = vW.xz;
+          vec2 coord = (p-uCountryRect.xy)/uCountryRect.zw;
+          vec4 land = texture2D(uCountry,coord);
+          float paperEdge = 1. - smoothstep(.5,.95,cityEdge(p));
+          float brush = fbm(p*.028);
+          col = mix(col, vec3(.49,.54,.49), paperEdge*(.1+.25*brush));
+          if (dot(land,vec4(1.)) > .002) {
+            // 平畴沿田埂交错留白，远景只留大块干湿浓淡。
+            vec2 lines = vec2(dot(p,vec2(.026,.010)),dot(p,vec2(-.007,.032))) + fbm(p*.005)*2.;
+            vec2 gap = abs(fract(lines)-.5);
+            float cell = hash(floor(lines));
+            float bund = 1.-smoothstep(.01,.035+min(.16,fwidth(lines.x)),min(gap.x,gap.y));
+            vec3 stubble = mix(vec3(.84,.78,.61),vec3(.62,.60,.46),cell);
+            col = mix(col,stubble,sqrt(land.a)*(.42+.33*brush+.24*bund));
+            // 用高程差引导披麻皴，背光和林冠洇为一体。
+            vec2 ds = vec2(10.)/uCountryRect.zw;
+            vec2 slope = vec2(texture2D(uCountry,coord-vec2(ds.x,0.)).r-texture2D(uCountry,coord+vec2(ds.x,0.)).r,
+                              texture2D(uCountry,coord-vec2(0.,ds.y)).r-texture2D(uCountry,coord+vec2(0.,ds.y)).r);
+            vec3 face = normalize(vec3(slope.x*8.,1.,slope.y*8.));
+            float light = dot(face,normalize(uLight));
+            float rock = smoothstep(.01,.32,land.r);
+            float split = fbm(vec2(.12*p.x-.065*p.y,.019*p.y)+brush*2.);
+            vec3 ridge = mix(vec3(.33,.40,.40),vec3(.89,.86,.75),smoothstep(-.4,1.,light));
+            col = mix(col,ridge*(.84+.29*split),rock*.92);
+            float grove = smoothstep(.02,.83,land.b);
+            vec3 trees = mix(vec3(.29,.36,.31), vec3(.62,.62,.43), .32+.68*light);
+            trees = mix(trees,vec3(.63,.41,.23),uAutumn*(.3+.56*brush));
+            trees += uSpring*vec3(.054,.082,.02);
+            col = mix(col,trees,grove*(.55+.28*brush+.17*split));
+            // 湿岸、浅滩与湖心沿实测水线逐层加深。水波留出横白。
+            float water = smoothstep(.10,.74,land.g);
+            float shore = 1.-smoothstep(.0,.25,abs(land.g-.29));
+            float swell = fbm(p*vec2(.012,.085) + .45*brush);
+            vec3 lakeWash = mix(vec3(.68,.78,.77),vec3(.42,.59,.65),.28+.55*brush+.26*land.g);
+            lakeWash += .14*smoothstep(.52,.74,swell)+.1*(swell-.45);
+            col = mix(col,lakeWash,water*.73);
+            col = mix(col,vec3(.26,.38,.40),shore*(.25+.40*brush));
+          }
+        }
         // 微地形台地轻柔坡面晕染：三镇低地岗垄隆起处赋予淡暖赭/青灰层次，俯瞰可见地势高下。
         float microSlope = smoothstep(.02, .16, length(n.xz)) * smoothstep(.78, 1.35, vW.y) * (1. - marginFade);
         if (microSlope > .001) {
@@ -600,16 +674,18 @@
             col = mix(col, mix(uFog, vec3(.63, .69, .67), .36), openLand * marsh * .26);
             col = mix(col, mix(uFog, vec3(.74, .71, .62), .34), openLand * soilPatch * (1. - marsh) * .22);
             float fields = smoothstep(.46, .70, fbm(vW.xz * .011 + vec2(4.7, 9.2))) * smoothstep(340., 560., length(vW.xz));
-            if (fields > .01 && vSpan < 540.) {
+            if (fields > .01 && vSpan < 760.) {
               vec2 warp = vec2(fbm(vW.xz * .012), fbm(vW.xz * .012 + vec2(5.3, 2.9))) * 2.3;
               vec2 pGrid = vec2(dot(vW.xz, vec2(.036, .015)), dot(vW.xz, vec2(-.013, .046))) + warp;
               vec2 aa = clamp(fwidth(pGrid), .008, .25);
               float bundX = 1. - smoothstep(.010, .024 + aa.x, abs(fract(pGrid.x) - .5));
               float bundY = 1. - smoothstep(.010, .024 + aa.y, abs(fract(pGrid.y) - .5));
               float dry = smoothstep(.38, .76, vnoise(vW.xz * .22));
-              float bund = max(bundX, bundY * .65) * dry * fields * smoothstep(90., 180., vSpan) * (1. - smoothstep(260., 540., vSpan));
+              float bund = max(bundX, bundY * .65) * dry * fields * smoothstep(90., 180., vSpan) * (1. - smoothstep(360., 760., vSpan));
               col = mix(col, vec3(.46, .50, .48), openLand * bund * .12);
             }
+            float pond = smoothstep(.65, .82, fbm(vW.xz * .017 + vec2(11.4, 3.7))) * marsh;
+            col = mix(col, mix(uFog, vec3(.55, .64, .63), .26), openLand * pond * .14);
           }
         }
         float toLane=min(length(vW.xz-vec2(-215.,39.)),length(vW.xz-vec2(-65.,81.)));
@@ -1079,7 +1155,7 @@
       extensions: { derivatives: true },
       uniforms: Object.assign({ uTone: { value: tone || 0 }, uFade: { value: new THREE.Vector2(fade ? fade[0] : 0, fade ? fade[1] : 0) },
           uRim: { value: o.rim ? 1 : 0 }, uCun: { value: o.cun ? 1 : 0 }, uFoot: { value: o.foot ? 1 : 0 } },
-        fogU, camU, sharedInk, seasonU,
+        fogU, camU, sharedInk, seasonU, pedestalU,
         tint ? { uInk: { value: new THREE.Color(tint[0]) }, uPaper: { value: new THREE.Color(tint[1]) } } : {})
     });
   }
@@ -1099,6 +1175,9 @@
   }
   M.land.defines.COURT_EARTH=1;
   M.land.uniforms.uLaneEarth={value:laneEarth};
+  M.land.uniforms.uCountry={value:countryMap};
+  M.land.uniforms.uCountryRect={value:new THREE.Vector4(COUNTRYSIDE.x,COUNTRYSIDE.z,
+    COUNTRYSIDE.width*COUNTRYSIDE.step, COUNTRYSIDE.height*COUNTRYSIDE.step)};
   M.hill.defines.HILL_CUN=1;
   M.hill.uniforms.uHillTam={value:hillTam};
   const lineMat  = new THREE.LineBasicMaterial({ color: 0x343d36, fog: true, transparent: true, opacity: .42 });

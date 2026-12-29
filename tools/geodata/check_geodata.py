@@ -177,6 +177,32 @@ def main():
                 if j in (0, mc['nz'] - 1) or i in (0, mc['nx'] - 1)] if len(mq) == mc['nx'] * mc['nz'] else []
         check(bool(mrim) and max(mrim) * mc['scale'] <= .25, '微地形外圈起伏 ≤0.25 米（实际 %.2f）' % (max(mrim, default=0) * mc['scale']))
 
+    print('武汉市域沙盘')
+    outline = G.get('outline', [])
+    check(len(outline) >= 3, 'GEO.outline 包含市界外环')
+    if len(outline) >= 3:
+        xs, zs = zip(*outline)
+        ratio = (max(xs) - min(xs)) / max(1, max(zs) - min(zs))
+        check(.82 < ratio < .89, '东西与南北跨度比接近 0.86（%.3f）' % ratio)
+        edges = list(zip(outline, outline[1:] + outline[:1]))
+        area = sum(x*v - z*u for (x,z), (u,v) in edges) / 2
+        check(5.8e6 < area < 6.2e6, '主外环方向与缩放面积正确（%.0f）' % area)
+        check(all(a != b for a, b in edges) and not self_intersects(outline), '市界无零长边和自交')
+
+    print('远山天际线')
+    check('horizon' in G, 'GEO.horizon 在列')
+    if 'horizon' in G:
+        hz = G['horizon']
+        hq = base64.b64decode(hz['q'])
+        check(hz.get('bins') == 360, '天际线方位分桶为 360（实际 %r）' % (hz.get('bins'),))
+        check(len(hz.get('rings', [])) == 3, '天际线环带数为 3（实际 %d）' % len(hz.get('rings', [])))
+        check(len(hq) == 3 * 360, '天际线字节长度为 1080（实际 %d）' % len(hq))
+        if len(hq) == 3 * 360:
+            ne_mean = sum(hq[720:840]) / 120.0
+            w_mean = sum(hq[720 + 240:720 + 300]) / 60.0
+            check(ne_mean > w_mean + 25.0,
+                  '外环东北/东山弧均值大于西侧江汉平原 + 25（%.1f vs %.1f）' % (ne_mean, w_mean))
+
     print()
     if FAILED:
         print('不通过 %d 条：' % len(FAILED))

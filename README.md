@@ -89,7 +89,8 @@ npm run build
 src/
   00-shell.html      地图与展厅的页面骨架、样式和控件
   00-boot.js         内联依赖检查、就绪状态与失败恢复
-  geodata.gen.js     由 tools/geodata/extract.py 生成的河道、湖、山数据（勿手改；拼在 01-core.js 之前）
+  geodata.gen.js     由 tools/geodata/extract.py 生成的河道、湖、山和沙盘外轮廓数据（勿手改；拼在 01-core.js 之前）
+  countryside.gen.js 由 tools/geodata/countryside.py 生成的市域沙盘高程、水体、林地和耕地栅格
   01-core.js         经纬度投影、水墨 Shader、几何累加器、通用构件
   architecture.gen.js  Blender 导出的建筑几何，包含材质分块表和 deflate 数据
   architecture-codec.js  将内嵌建筑数据一次性还原为类型化数组
@@ -218,6 +219,10 @@ runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/streets.py", run_name="
 | 东湖听涛 · 行吟阁 | 114.37112 | 30.56733 | OSM 建筑轮廓中心 |
 | 东湖磨山 · 楚天台 | 114.40500 | 30.55450 | 原纬度 30.5445 为笔误；与 DEM 实测磨山峰顶相距约 45 米 |
 
+**立体沙盘**　点「沙盘」或按 B 后切到「全城」即可看到武汉市域外形，也可直接打开 `#view=home&base=pedestal`。外框采用 [DataV.GeoAtlas 武汉市边界](https://geo.datav.aliyun.com/areas_v3/bound/420100.json) 的主外环，按弧长圆滑后等比缩放以容纳中心城区。两块分离小面省略。框内沿用原有地标、水系和地形坐标，外框和河床深度仅作艺术示意。
+
+沙盘外围按市界比例取样，每公里 26.5 个场景单位。Copernicus GLO-30 的地表高程驱动山岭起伏，水体掩膜提供湖群和河港。林木疏密与田块范围取自 [ESA WorldCover 2021](https://esa-worldcover.org/en/data-access) 的树木和耕地分类。四个波段重采样至约 226 米一格，压缩后随页面离线分发。山高作了夸张，林丛和田埂为示意。三镇保留放大的 13 米一单位的精细模型，交界处剔除重复的江湖并淡出外围细节，支流不保证贯通。该图用于赏景，不适合量距或判读水文。
+
 长江与汉水的中泓线、半宽，以及各湖岸线，均由 Copernicus GLO-30 的水体掩膜提取：
 在掩膜里走最小代价路径取河心，半宽取离岸距离；湖取高斯圆滑后的 0.5 等值线
 （东湖 σ=300 米，小湖 σ=90 米），去掉 30 米格网抖出的碎边。山体形状取自 DSM
@@ -264,6 +269,8 @@ runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/streets.py", run_name="
 
 ## 数据与许可
 
+林地与耕地改编自 Zanaga et al. (2022), [ESA WorldCover 10 m 2021 v200](https://doi.org/10.5281/zenodo.7254221)，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)。© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium.
+
 地形与水系：Copernicus DEM GLO-30。衍生品按许可须附以下措辞（页面右下角署名可展开查看）：
 
 > produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space
@@ -280,9 +287,14 @@ runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/streets.py", run_name="
 python3 -m venv .venv-geo && .venv-geo/bin/pip install -r tools/geodata/requirements.txt
 .venv-geo/bin/python tools/geodata/download.py      # → output/dem-wuhan/ 九个格位，DEM 与水体掩膜各一份，共 18 个 GeoTIFF
 .venv-geo/bin/python tools/geodata/prepare.py       # → 拼接裁剪成两张 GeoTIFF
+mkdir -p output/wuhan-outline
+curl -fL https://geo.datav.aliyun.com/areas_v3/bound/420100.json -o output/wuhan-outline/420100.json
 .venv-geo/bin/python tools/geodata/extract.py       # → src/geodata.gen.js
 .venv-geo/bin/python tools/geodata/check_geodata.py # → 校验
+.venv-geo/bin/python tools/geodata/countryside.py --fetch-cover  # → src/countryside.gen.js
 ```
+
+首次运行 `--fetch-cover` 时，脚本按武汉范围读取 WorldCover 的四幅概览，缓存在 `output/wuhan-countryside/`。此后可省略该参数，用缓存离线生成。修改市界或主城区水系后应重新生成两个数据文件，再运行 `npm run test:quick`。
 
 ## 资料来源
 

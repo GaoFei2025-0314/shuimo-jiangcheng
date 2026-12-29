@@ -148,10 +148,21 @@ test('Blender buildings sit on the land and both bridge approaches fit a narrow 
     scene.updateMatrixWorld(true);
     camera.updateMatrixWorld(true);
     const houses = scene.children.filter(node => node.isInstancedMesh && node.name.startsWith('City / '));
-    const land = scene.children.find(node => node.geometry?.type === 'ExtrudeGeometry');
-    const ground = new THREE.Box3().setFromObject(land).max.y;
+    const terrainMeshes = scene.children.filter(node =>
+      node.geometry?.type === 'ExtrudeGeometry' ||
+      ['三镇陆地', '三镇河岸', '山林'].includes(node.userData.landscapeSurface?.group)
+    );
+    const downRay = new THREE.Raycaster();
     const matrix = new THREE.Matrix4();
-    const bases = houses.map(node => matrix.fromArray(node.userData.authoredMatrices).elements[13]);
+    const groundErrors = houses.map(node => {
+      matrix.fromArray(node.userData.authoredMatrices);
+      const hx = matrix.elements[12], hy = matrix.elements[13], hz = matrix.elements[14];
+      downRay.set(new THREE.Vector3(hx, 80, hz), new THREE.Vector3(0, -1, 0));
+      const hits = [];
+      for (const tm of terrainMeshes) THREE.Mesh.prototype.raycast.call(tm, downRay, hits);
+      const ground = hits.length ? Math.max(...hits.map(h => h.point.y)) : 0.75;
+      return Math.abs(hy - ground);
+    });
     const bridge = scene.children.find(node => node.userData.focus === 'bridge');
     const bounds = new THREE.Box2();
     const copy = new THREE.Matrix4();
@@ -170,7 +181,7 @@ test('Blender buildings sit on the land and both bridge approaches fit a narrow 
     });
     return {
       types: [...new Set(houses.map(node => node.name.slice(7)))].sort(),
-      groundErrors: bases.map(y => Math.abs(y - ground)),
+      groundErrors,
       outside: Math.max(-bounds.min.x, bounds.max.x, -bounds.min.y, bounds.max.y)
     };
   });

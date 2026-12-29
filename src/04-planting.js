@@ -171,12 +171,14 @@
     const roots = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     const transform = new THREE.Object3D();
     const plantedVariants = new WeakMap();
+    const pinnedVariants = new WeakSet();
     function plant(species, x, z, spread, height, rng, bed = null) {
       const model = treeTypes[species], radius = model.radius * spread;
       // 手工定位的树穴让枝叶伸过步道，树干仍须避开屋基与路缘。
       const gap = bed ? .85 : radius + 2.4;
       const [cx, cz] = cell(x, z);
       if (BRIDGES.some(([a, b]) => distanceTo(x, z, a, b) < 12 + radius) ||
+          distanceTo(x, z, { x: 8, z: 40.56 }, { x: -30, z: 7.2 }) < radius + 1.2 ||
           (roadAt(x,z)?.distance ?? Infinity) < approachHalfWidth + radius + .45 ||
           landmarkGrids.some(b => x + gap > b.min.x && x - gap < b.max.x
                               && z + gap > b.min.z && z - gap < b.max.z) ||
@@ -191,7 +193,7 @@
         for (const tree of trunks.get(keyAt(i, j)) ?? []) {
           const distance = Math.hypot(x - tree.x, z - tree.z);
           if (distance < (radius + tree.radius) * (bed ? .45 : .64)) return false;
-          if (tree.species === species && distance < 9) costs[tree.variant] += 1 / (1 + distance * distance);
+          if (tree.species === species && distance < 9) costs[tree.variant] += 1 + 1 / (1 + distance * distance);
         }
       }
       const elevation = plantingSurface(x, z);
@@ -210,6 +212,7 @@
       const variant = bed?.variant ?? chooseVariant(costs, x, z);
       model.instances.push(matrix);
       plantedVariants.set(matrix, variant);
+      if (bed?.variant != null) pinnedVariants.add(matrix);
       groundContacts.push({x,z, rx:.55+radius*.44, rz:.45+radius*.25,c:.78,s:.626,tree:true});
       const key = keyAt(cx, cz);
       if (!trunks.has(key)) trunks.set(key, []);
@@ -770,6 +773,37 @@
       }
     }
     plantOuterGroves();
+
+    // 多轮邻域着色松弛：压低 9 单位内同树种相邻重复对，保留樱园手工指定变体。
+    for (const model of Object.values(treeTypes)) {
+      const n = model.instances.length, k = model.variants.length;
+      if (n < 2 || k < 2) continue;
+      const adj = Array.from({ length: n }, () => []), grid = new Map();
+      for (let i = 0; i < n; i++) {
+        const ei = model.instances[i].elements, xi = ei[12], zi = ei[14];
+        const [cx, cz] = cell(xi, zi);
+        for (let ux = cx - 1; ux <= cx + 1; ux++) for (let uz = cz - 1; uz <= cz + 1; uz++) {
+          for (const j of grid.get(keyAt(ux, uz)) ?? []) {
+            const ej = model.instances[j].elements, d = Math.hypot(xi - ej[12], zi - ej[14]);
+            if (d < 9) { adj[i].push([j, d]); adj[j].push([i, d]); }
+          }
+        }
+        const key = keyAt(cx, cz);
+        if (!grid.has(key)) grid.set(key, []);
+        grid.get(key).push(i);
+      }
+      for (let pass = 0; pass < 3; pass++) {
+        for (let i = 0; i < n; i++) {
+          const m = model.instances[i];
+          if (pinnedVariants.has(m) || !adj[i].length) continue;
+          const costs = Array.from({ length: k }, () => 0);
+          for (const [j, d] of adj[i]) {
+            costs[plantedVariants.get(model.instances[j])] += 1 + 1 / (1 + d * d);
+          }
+          plantedVariants.set(m, chooseVariant(costs, m.elements[12], m.elements[14]));
+        }
+      }
+    }
 
     const paperTargets=[[-226,40],[-216.88,42.4],[-50.7,79.2],[-78.8,80.9],[-212,31]];
     const activePaperTrees=paperTargets.map(([x,z])=>V(x,z,0));

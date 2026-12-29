@@ -54,6 +54,8 @@ MICRO_SCALE_M = 0.04
 EXTRA_RELIEF_M = 12.0    # 补收的小山：高出局部基面 12 米、面积 0.08 平方公里以上
 EXTRA_KM2 = .08
 PLAIN_TRUE_M = 23.0      # 武汉平原实际地面：去建筑后陆地中位 23.1 米（设计文档「可行性结论」）
+HORIZON_RINGS_KM = ((8.0, 22.0), (22.0, 42.0), (42.0, 68.0))
+HORIZON_BINS = 360
 # 有权威海拔的山：峰值改用此值。蛇山在 DSM 中已不成形，按山脊线人工补回
 NAMED = {
     '蛇山':   {'ref': (114.3050, 30.5460), 'peak_m': 85.0},
@@ -581,11 +583,89 @@ def micro_relief(dem, wbm, hills_taken, g):
     }
 
 
+def horizon_rings(dem_dir):
+    """围绕黄鹤楼提取三环 360° 真实远山天际线仰角包络（uint8，共 3×360=1080 字节）。"""
+    bounds = (O[0] - 0.80, O[1] - 0.66, O[0] + 0.80, O[1] + 0.66)
+    with rasterio.open(dem_dir / 'wuhan-glo30-elevation.tif') as ds:
+        w = from_bounds(*bounds, ds.transform)
+        win_h, win_w = int(round(w.height)), int(round(w.width))
+        out_h, out_w = win_h // 2, win_w // 2
+        dem = ds.read(1, window=w, out_shape=(out_h, out_w)).astype(np.float32)
+        tr_win = ds.window_transform(w)
+        tr = tr_win * tr_win.scale(win_w / out_w, win_h / out_h)
+    with rasterio.open(dem_dir / 'wuhan-glo30-water-mask.tif') as ds:
+        w_wbm = from_bounds(*bounds, ds.transform)
+        wbm = ds.read(1, window=w_wbm, out_shape=(out_h, out_w))
+        tr_wbm = ds.window_transform(w_wbm)
+    assert dem.shape == wbm.shape == (out_h, out_w), (dem.shape, wbm.shape, (out_h, out_w))
+    assert tr_win.almost_equals(tr_wbm, precision=1e-9), ('远山高程与水体掩膜格网未对齐', tr_win, tr_wbm)
+
+    dem_clean = np.where((wbm == 0) & np.isfinite(dem) & (dem >= PLAIN_TRUE_M), dem, PLAIN_TRUE_M).astype(np.float32)
+    dem_smooth = ndimage.gaussian_filter(dem_clean, sigma=4.0, mode='nearest')
+
+    rr, cc = np.mgrid[0:out_h, 0:out_w]
+    lon, lat = tr * (cc + 0.5, rr + 0.5)
+    e_m = (lon - O[0]) * M_LON
+    n_m = (lat - O[1]) * M_LAT
+    dist_m = np.hypot(e_m, n_m)
+    deg = (np.degrees(np.arctan2(e_m, n_m)) + 360.0) % 360.0
+    bin_idx = np.floor(deg).astype(np.int32) % HORIZON_BINS
+    ang = np.arctan2(np.maximum(0.0, dem_smooth - PLAIN_TRUE_M), np.maximum(dist_m, 1.0))
+
+    chunks = []
+    for r0_km, r1_km in HORIZON_RINGS_KM:
+        mask = (dist_m >= r0_km * 1000.0) & (dist_m < r1_km * 1000.0)
+        b_ring = bin_idx[mask]
+        a_ring = ang[mask]
+        prof = np.zeros(HORIZON_BINS, dtype=np.float32)
+        for b in range(HORIZON_BINS):
+            vals = a_ring[b_ring == b]
+            if vals.size:
+                prof[b] = float(np.percentile(vals, 98))
+        prof = ndimage.gaussian_filter1d(prof, sigma=2.2, mode='wrap')
+        scale = max(float(np.percentile(prof, 99.5)), 1e-4)
+        norm = np.clip(prof / scale, 0.0, 1.0) ** 0.72
+        chunks.append(np.round(norm * 255.0).astype(np.uint8))
+
+    raw_bytes = np.concatenate(chunks).tobytes()
+    return {
+        'rings': [[int(r0), int(r1)] for r0, r1 in HORIZON_RINGS_KM],
+        'bins': HORIZON_BINS,
+        'q': base64.b64encode(raw_bytes).decode('ascii'),
+    }
+
+
+CITY_SCALE = 26.5          # 市域沙盘的场景单位 / 千米
+CITY_CENTER = (-90, 510)   # 市域投影中黄鹤楼所在的位置
+
+
+def city_outline(path):
+    """武汉市域主外环，按弧长平滑，统一缩放成容纳现有三镇与湖群的沙盘轮廓。"""
+    feature = json.loads(path.read_text(encoding='utf-8'))['features'][0]
+    if feature['properties']['adcode'] != 420100 or feature['geometry']['type'] != 'MultiPolygon':
+        raise ValueError('需要 DataV 武汉市 420100 的 MultiPolygon 边界')
+    ring = max((poly[0] for poly in feature['geometry']['coordinates']), key=len)
+    # 在平面上等距取样，避免边界原始点疏密改变圆角的尺度。
+    xz = (np.asarray(ring) - O) * [M_LON / 1000, -M_LAT / 1000]
+    if np.sum(xz[:-1, 0] * xz[1:, 1] - xz[1:, 0] * xz[:-1, 1]) < 0:
+        xz = xz[::-1]
+    arc = np.r_[0, np.cumsum(np.linalg.norm(np.diff(xz, axis=0), axis=1))]
+    at = np.linspace(0, arc[-1], round(arc[-1] * 10), endpoint=False)
+    samples = np.column_stack([np.interp(at, arc, axis) for axis in xz.T])
+    curve = ndimage.gaussian_filter1d(samples, 36, axis=0, mode='wrap')
+    # 市界作外框，独立于城内 1:1 投影。东湖、墨水湖和北侧湖岸均留出压边余量。
+    frame = curve * CITY_SCALE + CITY_CENTER
+    points = measure.approximate_polygon(np.vstack((frame, frame[0])), tolerance=1.6)
+    return np.rint(points[:-1]).astype(int).tolist()
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dem-dir', default=str(ROOT / 'output' / 'dem-wuhan'))
+    ap.add_argument('--boundary', type=Path, default=ROOT / 'output' / 'wuhan-outline' / '420100.json')
     ap.add_argument('--out', default=str(ROOT / 'src' / 'geodata.gen.js'))
     a = ap.parse_args()
+    outline = city_outline(a.boundary)
     dem, wbm, g = read(Path(a.dem_dir))
     print('工作窗口 %d×%d 像素，单像素 %.1f×%.1f 米' % (g.w, g.h, g.px_e, g.px_n))
 
@@ -615,12 +695,19 @@ def main():
     print('  微地形 %d×%d  最大 %.2f 米  P90 %.2f 米' % (
         micro['nx'], micro['nz'], float(mq.max()) * micro['scale'], float(np.percentile(mq, 90)) * micro['scale']))
 
+    horizon = horizon_rings(Path(a.dem_dir))
+    hq = np.frombuffer(base64.b64decode(horizon['q']), dtype=np.uint8)
+    print('  远山天际线 %d×%d  外环东北/东均值 %.1f vs 西侧均值 %.1f' % (
+        len(horizon['rings']), horizon['bins'], float(hq[720:840].mean()), float(hq[720 + 240:720 + 300].mean())))
+
     geo = {'yangtze': yz, 'hanshui': han,
            'lakes': [{'name': L['name'], 'pts': L['pts']} for L in lakes],
            'lakeBoat': orbit,
            'hills': [{k: v for k, v in h.items() if k != 'measured'} for h in hs],
-           'micro': micro}
+           'micro': micro,
+           'horizon': horizon, 'outline': outline}
     head = ('  /* 由 tools/geodata/extract.py 生成，勿手改。\n'
+            '     沙盘外框取自 DataV.GeoAtlas 武汉市主外环 https://geo.datav.aliyun.com/areas_v3/bound/420100.json\n'
             '     Copernicus DEM GLO-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018\n'
             '     provided under COPERNICUS by the European Union and ESA; all rights reserved. */\n')
     js = head + '  const GEO = ' + json.dumps(geo, ensure_ascii=False, separators=(',', ':')) + ';\n'

@@ -79,36 +79,52 @@ test('parseMapHash and formatMapHash normalize URLs, omit defaults, and block pr
   assert.equal(formatMapHash({ view: 'wuda', season: 'spring' }), '#view=wuda&season=spring');
   assert.equal(formatMapHash({ walk: 'wuda-arch', view: 'tower', season: 'snow' }), '#walk=wuda-arch&season=snow');
   assert.equal(formatMapHash({ view: 'core', season: '__proto__' }), '');
+  assert.equal(formatMapHash({ view: 'core', season: 'plain', base: 'pedestal' }), '#base=pedestal');
+  assert.equal(formatMapHash({ view: 'home', season: 'autumn', base: 'pedestal' }), '#view=home&season=autumn&base=pedestal');
+  assert.equal(formatMapHash({ base: 'scroll' }), '');
+  assert.equal(formatMapHash({ base: '__proto__' }), '');
 
   assert.deepEqual(parseMapHash('', validViews, validWalks), {
-    view: null, walk: null, season: 'plain', canonical: '', dirty: false
+    view: null, walk: null, season: 'plain', base: 'scroll', canonical: '', dirty: false
   });
   assert.deepEqual(parseMapHash('#', validViews, validWalks), {
-    view: null, walk: null, season: 'plain', canonical: '', dirty: false
+    view: null, walk: null, season: 'plain', base: 'scroll', canonical: '', dirty: false
   });
   assert.deepEqual(parseMapHash('#view=tower', validViews, validWalks), {
-    view: 'tower', walk: null, season: 'plain', canonical: '#view=tower', dirty: false
+    view: 'tower', walk: null, season: 'plain', base: 'scroll', canonical: '#view=tower', dirty: false
   });
   assert.deepEqual(parseMapHash('#walk=hy-in', validViews, validWalks), {
-    view: null, walk: 'hy-in', season: 'plain', canonical: '#walk=hy-in', dirty: false
+    view: null, walk: 'hy-in', season: 'plain', base: 'scroll', canonical: '#walk=hy-in', dirty: false
   });
   assert.deepEqual(parseMapHash('#view=wuda&season=spring', validViews, validWalks), {
-    view: 'wuda', walk: null, season: 'spring', canonical: '#view=wuda&season=spring', dirty: false
+    view: 'wuda', walk: null, season: 'spring', base: 'scroll', canonical: '#view=wuda&season=spring', dirty: false
   });
   assert.deepEqual(parseMapHash('#season=Spring', validViews, validWalks), {
-    view: null, walk: null, season: 'spring', canonical: '#season=spring', dirty: true
+    view: null, walk: null, season: 'spring', base: 'scroll', canonical: '#season=spring', dirty: true
   });
   assert.deepEqual(parseMapHash('#season=plain', validViews, validWalks), {
-    view: null, walk: null, season: 'plain', canonical: '', dirty: true
+    view: null, walk: null, season: 'plain', base: 'scroll', canonical: '', dirty: true
   });
   assert.deepEqual(parseMapHash('#season=__proto__', validViews, validWalks), {
-    view: null, walk: null, season: 'plain', canonical: '', dirty: true
+    view: null, walk: null, season: 'plain', base: 'scroll', canonical: '', dirty: true
   });
   assert.deepEqual(parseMapHash('#view=constructor&season=snow', validViews, validWalks), {
-    view: null, walk: null, season: 'snow', canonical: '#season=snow', dirty: true
+    view: null, walk: null, season: 'snow', base: 'scroll', canonical: '#season=snow', dirty: true
   });
   assert.deepEqual(parseMapHash('#walk=toString&view=valueOf&season=hasOwnProperty', validViews, validWalks), {
-    view: null, walk: null, season: 'plain', canonical: '', dirty: true
+    view: null, walk: null, season: 'plain', base: 'scroll', canonical: '', dirty: true
+  });
+  assert.deepEqual(parseMapHash('#base=pedestal', validViews, validWalks), {
+    view: null, walk: null, season: 'plain', base: 'pedestal', canonical: '#base=pedestal', dirty: false
+  });
+  assert.deepEqual(parseMapHash('#base=Pedestal', validViews, validWalks), {
+    view: null, walk: null, season: 'plain', base: 'pedestal', canonical: '#base=pedestal', dirty: true
+  });
+  assert.deepEqual(parseMapHash('#base=scroll', validViews, validWalks), {
+    view: null, walk: null, season: 'plain', base: 'scroll', canonical: '', dirty: true
+  });
+  assert.deepEqual(parseMapHash('#base=__proto__', validViews, validWalks), {
+    view: null, walk: null, season: 'plain', base: 'scroll', canonical: '', dirty: true
   });
 });
 
@@ -446,5 +462,62 @@ test('printPlate on plain scroll produces pixel-identical RGBA output to the mas
     ref[o + 2] = bOut + (pB - bOut) * ground + grain;
   }
   assert.deepEqual(Array.from(headPixels), Array.from(ref), 'plain printPlate matches master pixel-for-pixel');
+});
+
+test('farHills consumes real GEO.horizon seamlessly across 0/2399 and stays within PAPER RGB (242, 239, 230)', () => {
+  const { GEO } = compileFunction(`${readSrc('geodata.gen.js')}\nreturn { GEO };`)();
+  assert.ok(GEO.horizon && GEO.horizon.bins === 360 && GEO.horizon.rings.length === 3, 'GEO.horizon exists');
+  const renderedPixels = [];
+  const mockUrl = {
+    createObjectURL: () => 'blob:horizon-test',
+    revokeObjectURL() {}
+  };
+  const mockDocument = {
+    createElement(tag) {
+      if (tag === 'canvas') {
+        return {
+          width: 0,
+          height: 0,
+          getContext() {
+            return {
+              createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }),
+              putImageData(img) { renderedPixels.push({ w: img.width ?? 2400, data: img.data }); }
+            };
+          },
+          toBlob(cb) { cb({ size: 1 }); }
+        };
+      }
+      return { className: '', dataset: {}, style: {} };
+    }
+  };
+  const element = {
+    style: {},
+    children: [],
+    replaceChildren() { this.children = []; },
+    append(node) { this.children.push(node); }
+  };
+  const createFarHills = compileFunction(
+    `${readSrc('05-far-hills.js')}\nreturn createFarHills;`,
+    ['THREE', 'document', 'URL', 'GEO', 'decodeBase64']
+  )(THREE, mockDocument, mockUrl, GEO, s => Uint8Array.from(Buffer.from(s, 'base64')));
+
+  const hills = createFarHills(element);
+  assert.equal(renderedPixels.length, 3, 'builds 3 horizon bands');
+  const width = 2400, height = 260;
+  for (const { data } of renderedPixels) {
+    let minY0 = height, minYEnd = height;
+    for (let y = 0; y < height; y++) {
+      if (minY0 === height && data[(y * width + 0) * 4 + 3] > 0) minY0 = y;
+      if (minYEnd === height && data[(y * width + (width - 1)) * 4 + 3] > 0) minYEnd = y;
+      for (let x = 0; x < width; x++) {
+        const i = (y * width + x) * 4;
+        if (data[i + 3] === 0) continue;
+        assert.ok(data[i] <= 242 && data[i + 1] <= 239 && data[i + 2] <= 230,
+          `horizon pixel (${data[i]},${data[i + 1]},${data[i + 2]}) exceeds PAPER`);
+      }
+    }
+    assert.ok(Math.abs(minY0 - minYEnd) <= 4, `crest wraps smoothly at 0/2399 (${minY0} vs ${minYEnd})`);
+  }
+  hills.dispose();
 });
 
