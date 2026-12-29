@@ -64,6 +64,7 @@ INSCRIPTIONS = {
     'jianghanhotel': ('江汉饭店',),
     'yangsigang': ('杨泗港长江大桥',),
     'baotongHall': ('慈航普渡', '名甲海內'),
+    'whmuseum': ('武漢博物館',),
     'wuchangstation': ('武昌', '售票处'),
     'whscience': ('武汉科学技术馆', '武汉港', '方毅题'),
     'shanghaichurch': ('天主堂',),
