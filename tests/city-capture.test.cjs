@@ -1,0 +1,140 @@
+const { test } = require('node:test');
+const assert = require('node:assert/strict');
+const { mkdtempSync, readFileSync, rmSync } = require('node:fs');
+const { tmpdir } = require('node:os');
+const { join } = require('node:path');
+const { compileFunction } = require('node:vm');
+const { gunzipSync } = require('node:zlib');
+const THREE = require('three');
+const { capture, walkViews, validate, writeCapture } = require('../tools/blender/capture-city.cjs');
+
+const sites = compileFunction(readFileSync(join(__dirname, '../src/architecture-sites.js'), 'utf8') + '\nreturn ATLAS_SITES;')();
+const legacy = ['tower', 'bridge', 'qc', 'tv', 'customs', 'chutian', 'watertower', 'yingwuzhou',
+  'honglou', 'lake', 'hongshan', 'qintai', 'wuda', 'museum', 'guiyuan'];
+const geometry = new THREE.BoxGeometry(1, 1, 1);
+function mesh(materialKey) {
+  const item = new THREE.Mesh(geometry);
+  item.userData.materialKey = materialKey;
+  return item;
+}
+
+function map(expanded) {
+  const scene = new THREE.Scene();
+  const water = new THREE.ShaderMaterial({ uniforms: { uBoats: { value: [] } } });
+  scene.add(new THREE.Mesh(geometry, water));
+  for (const key of legacy) {
+    const root = new THREE.Group();
+    root.userData = { modelKey: key, name: key };
+    scene.add(root);
+  }
+  if (!expanded) return scene;
+  for (const [key, site] of Object.entries(sites)) {
+    const base = new THREE.Group();
+    base.userData = { modelKey: key, name: site.title, atlasSite: true };
+    base.scale.setScalar(site.scale);
+    base.position.set(2, 3, 4);
+    base.add(mesh('BankStone'));
+    if (site.region === '桥梁') base.add(mesh('BankStone'));
+    base.add(new THREE.Group().add(mesh('proxy'))); // The nested skyline model must stay out of the capture.
+    scene.add(base);
+  }
+  for (const key of ['gude', 'wuhanstation', 'chu', 'whu', 'whu', 'whu']) {
+    const ground = new THREE.Group();
+    ground.name = key + ' ' + scene.children.length;
+    ground.userData.atlasGround = key;
+    ground.add(mesh(key === 'gude' ? 'PaperFoliage' : 'Path'));
+    scene.add(ground);
+  }
+  return scene;
+}
+
+// Run both callbacks exactly as a debug tab would receive them, without a browser.
+function snapshot(scene) {
+  const river = { s: [] };
+  const dbg = { scene, YZ: river, HAN: river, LAKES: [[[0, 0], [1, 0], [1, 1]]], vessels: [] };
+  const city = compileFunction('return (' + capture + ')()', ['THREE', 'window'])(THREE, { __dbg: dbg });
+  // Unrelated context required by the original capture format.
+  for (const name of ['lane', 'arcade', 'wharf', 'apartment', 'highrise', 'slab_tower', 'terrace_tower']) city.lots[name] = [];
+  for (const species of ['pine', 'redwood', 'broadleaf', 'willow', 'cherry'])
+    city.vegetation[species] = { species, parts: { wood: {}, foliage: {} } };
+  for (let i = 0; i < 3; i++) city.meshes.push({ material: 'Land', name: 'Riverbank' });
+  city.meshes.push({ material: 'DistantRidge' });
+  city.parkAssets = ['park_cranes', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa'].map(key => ({ key }));
+  city.greenway = [[0, 0], [1, 0]];
+  city.atmosphere.push({});
+  return city;
+}
+
+async function views() {
+  const location = { hash: '' };
+  const camera = new THREE.PerspectiveCamera(), controls = { target: new THREE.Vector3() };
+  const select = { dispatchEvent() { location.hash = '#walk=' + this.value; camera.position.x++; } };
+  return compileFunction('return (' + walkViews + ')()', ['window', 'document', 'location', 'requestAnimationFrame'])(
+    { __dbg: { camera, controls } }, { getElementById: () => select }, location, fn => fn());
+}
+
+test('a legacy capture accepts the 15 independent landmarks only', () => {
+  const city = snapshot(map(false));
+  assert.equal(Object.keys(city.landmarks).length, 15);
+  validate(city);
+  city.landmarks.tiemen = city.landmarks.qc;
+  delete city.landmarks.qc;
+  assert.throws(() => validate(city), /missing \[qc\].*unexpected \[tiemen\]/);
+});
+
+test('the microtopography layer neither substitutes for nor duplicates a riverbank', () => {
+  const city = snapshot(map(false));
+  city.meshes.push({ name: '三镇微地形台地', material: 'Land' });
+  validate(city);
+  city.meshes.splice(city.meshes.findIndex(m => m.name === 'Riverbank'), 1);
+  assert.throws(() => validate(city), /Missing districts/);
+});
+
+test('capture rejects duplicate roots and unmarked support meshes before writing any data', () => {
+  const scene = map(true);
+  const root = scene.children.find(node => node.userData.modelKey === 'gude');
+  const duplicate = root.clone();
+  scene.add(duplicate);
+  assert.throws(() => snapshot(scene), /Duplicate landmark: gude/);
+  scene.remove(duplicate);
+  delete root.children[0].userData.materialKey;
+  assert.throws(() => snapshot(scene), /Missing context material/);
+});
+
+test('all atlas sites, bridge approaches and courtyards survive the gzip round trip', async t => {
+  const city = snapshot(map(true));
+  city.walkViews = await views();
+  const dir = mkdtempSync(join(tmpdir(), 'city-capture-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const path = writeCapture(city, join(dir, 'capture.json.gz'));
+  const data = readFileSync(path);
+  const saved = JSON.parse(gunzipSync(data));
+  validate(saved);
+  const bridges = Object.values(sites).filter(site => site.region === '桥梁');
+  assert.deepEqual(Object.keys(saved.landmarks).sort(), [...legacy, ...Object.keys(sites)].sort());
+  assert.equal(saved.meshes.filter(item => item.atlasSite).length, Object.keys(sites).length + bridges.length);
+  assert.equal(saved.atlasGrounds.whu, 3);
+  assert.ok(!saved.meshes.some(item => item.material === 'proxy'));
+  assert.ok(saved.meshes.find(item => item.atlasGround === 'gude').colors);
+  assert.deepEqual(saved.meshes.find(item => item.atlasSite === 'wuhanstation').matrix, saved.landmarks.wuhanstation.matrix);
+  assert.equal(saved.walkViews['wc-above'].eye[0], 6);
+
+  delete city.landmarks.wuhanstation;
+  assert.throws(() => writeCapture(city, path), /missing \[wuhanstation\]/);
+  assert.deepEqual(readFileSync(path), data);
+});
+
+test('partial bridge, campus and walking captures cannot pass as a complete map', async () => {
+  const city = snapshot(map(true));
+  assert.throws(() => validate(city), /Walking views/);
+  city.walkViews = await views();
+  const without = mesh => ({ ...city, meshes: city.meshes.filter(item => item !== mesh) });
+  const bridge = city.meshes.find(item => item.atlasSite === 'second');
+  assert.throws(() => validate(without(bridge)), /Incomplete foundation or approach: second/);
+  const campus = without(city.meshes.find(item => item.atlasGround === 'whu'));
+  assert.throws(() => validate(campus), /Incomplete grounds: whu/);
+  campus.atlasGrounds = { ...city.atlasGrounds, whu: 2 };
+  assert.throws(() => validate(campus), /Incomplete campus/);
+  city.landmarks.gude.matrix[3] = NaN;
+  assert.throws(() => validate(city), /Invalid landmark transform: gude/);
+});

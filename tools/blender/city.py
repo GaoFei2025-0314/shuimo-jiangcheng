@@ -1,5 +1,6 @@
 """Assemble the actual captured map as an editable Blender scene and render the two rivers."""
 import base64
+from collections import Counter
 import gzip
 import importlib
 import json
@@ -17,12 +18,13 @@ HERE = Path(__file__).resolve().parent
 OUT = HERE.parents[1] / "output" / "architecture"
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(HERE))
+import atlas
 import landmarks
 import mesh
 import neighborhood
 import tower_park
 
-for module in (mesh, landmarks, neighborhood, tower_park):
+for module in (mesh, landmarks, neighborhood, tower_park, atlas):
     importlib.reload(module)
 
 AXES = Matrix.Rotation(math.pi / 2, 4, 'X')  # Three Y-up to Blender Z-up.
@@ -460,6 +462,58 @@ def city_trees(captured, parent, paper_roots):
             obj = bpy.data.objects.new(f"{name} {i:04}", paper_data if paper_data and root in paper_roots else data)
             dest.objects.link(obj)
             obj.matrix_world = placement(matrix)
+
+
+def validate_landmarks(capture):
+    """Accept a complete legacy map or a complete atlas, even for hand-supplied captures."""
+    # Tiemen is a child of Qingchuan Pavilion, not a separately placed map root.
+    original = set(landmarks.BUILDERS) - {"tiemen"}
+    sites = Counter(item["atlasSite"] for item in capture["meshes"] if "atlasSite" in item)
+    grounds = Counter(item["atlasGround"] for item in capture["meshes"] if "atlasGround" in item)
+    records = capture["landmarks"]
+    expanded = "atlasGrounds" in capture or bool(sites or grounds) or len(records) != len(original)
+    expected = original.union(atlas.KEYS) if expanded else original
+    if set(records) != expected:
+        raise ValueError(f"Missing landmarks {sorted(expected - records.keys())}, "
+                         f"unexpected {sorted(records.keys() - expected)}")
+    for key, record in records.items():
+        matrix = record.get("matrix", ())
+        if not record.get("name") or len(matrix) != 16 or not all(map(math.isfinite, matrix)):
+            raise ValueError(f"Invalid landmark transform: {key}")
+    if not expanded:
+        return
+    supports = {key: 2 if key in atlas.BRIDGES else 1 for key in atlas.KEYS}
+    if dict(sites) != supports:
+        raise ValueError(f"Incomplete foundations or approaches: {dict(sites)}")
+    if set(grounds) != {"gude", "wuhanstation", "chu", "whu"} or dict(grounds) != capture.get("atlasGrounds"):
+        raise ValueError(f"Incomplete site grounds: {dict(grounds)}")
+    campus = {item["group"] for item in capture["meshes"] if item.get("atlasGround") == "whu"}
+    if len(campus) != 3:
+        raise ValueError(f"Incomplete campus grounds: {len(campus)}/3")
+    for item in capture["meshes"]:
+        if "atlasSite" not in item and "atlasGround" not in item:
+            continue
+        points, triangles = geometry_arrays(item)
+        if (not item.get("material") or not item.get("group") or not item.get("name") or
+                not len(triangles) or item["index"] == "" or
+                len(item["matrix"]) != 16 or not all(map(math.isfinite, item["matrix"])) or
+                not np.isfinite(points).all() or triangles.max() >= len(points)):
+            raise ValueError(f"Invalid site geometry: {item.get('name')}")
+        if item["material"] == "PaperFoliage" and (
+                len(base64.b64decode(item.get("uv", ""))) != 8 * len(points) or
+                len(base64.b64decode(item.get("colors", ""))) != 12 * len(points)):
+            raise ValueError(f"Incomplete leaf geometry: {item['name']}")
+
+
+def landmark_builders(capture):
+    validate_landmarks(capture)
+    builders = dict(landmarks.BUILDERS)
+    if "atlasGrounds" in capture:
+        builders.update({key: atlas.study(key).build for key in atlas.KEYS})
+    if "baotong" in capture["landmarks"]:
+        # The rebuilt hall occupies the same terrace as the old massing.
+        builders["hongshan"] = lambda: landmarks.hongshan.build(include_hall=False)
+    return builders
 
 
 def place_building(scene, builder, data, dest):
@@ -1105,6 +1159,7 @@ def export_park(scene, camera, corners):
 def build():
     with gzip.open(OUT / "city-capture.json.gz", "rt", encoding="utf-8") as stream:
         capture = json.load(stream)
+    builders = landmark_builders(capture)
     window = bpy.context.window
     previous = window.scene
     previous_collections = set(bpy.data.collections)
@@ -1145,7 +1200,10 @@ def build():
         legacy_timber = not any(item["material"] == "AgedWood" for item in capture["meshes"])
         tile_materials = local_roof_tiles()
         for item in capture["meshes"]:
-            material = (tile_materials if "实体青瓦" in item["name"] else mats)[item["material"]]
+            if item.get("atlasGround") and item["material"] in mesh.PALETTE:
+                material = mesh.material(item["material"])
+            else:
+                material = (tile_materials if "实体青瓦" in item["name"] else mats)[item["material"]]
             if item["group"] in ("汉阳滨水街巷生活", "汉阳茶棚后街坊", "武昌滨水街巷生活") and (item["material"] == "Ink" or (legacy_timber and item["material"] == "BoatAccent")):
                 if material not in timber_materials:
                     timber = material.copy()
@@ -1187,7 +1245,7 @@ def build():
         city_trees(capture["vegetation"], group("武汉草木"), paper_roots)
         landmark_roots = {}
         for key, record in capture["landmarks"].items():
-            landmark_roots[key] = place_building(scene, landmarks.BUILDERS[key], record, group(record["name"]))
+            landmark_roots[key] = place_building(scene, builders[key], record, group(record["name"]))
         pier_contact_wash(river_material, landmark_roots)
         park_roots = []
         for record in capture.get("parkAssets", []):
