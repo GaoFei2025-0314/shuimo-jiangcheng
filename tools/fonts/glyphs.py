@@ -44,6 +44,8 @@ INSCRIPTIONS = {
     'tiemen': ('鐵門關',),
     # Additional landmarks. Keep old outlines at their original tolerances.
     'dazhimen': ('京漢火車站',),
+    'wuhanstation': ('武汉站',),
+    'xinhaisouth': ('辛亥革命博物馆',),
     'chugate': ('楚城',),
     'chumarket': ('楚市', '今楚日月城'),
     'second': ('武汉长江二桥',),
