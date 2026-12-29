@@ -494,7 +494,9 @@ def save_project(scene, filepath):
     with tempfile.TemporaryDirectory(prefix="wuhan-blend-") as tmp:
         source = Path(tmp) / "scene.blend"
         bpy.data.libraries.write(str(source), {scene})
-        subprocess.run([bpy.app.binary_path, "--background", "--factory-startup", "--python-exit-code", "1",
+        # The macOS launcher checks Metal availability before starting the isolated writer.
+        blender = str(Path.home() / ".local/bin/blender") if sys.platform == "darwin" else bpy.app.binary_path
+        subprocess.run([blender, "--background", "--factory-startup", "--python-exit-code", "1",
                         "--python", __file__, "--", str(source), str(filepath)],
                        check=True, stdout=subprocess.DEVNULL)
 
