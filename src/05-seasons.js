@@ -35,12 +35,14 @@
     })
   });
 
-  function formatMapHash({ view, walk, season } = {}) {
+  function formatMapHash({ view, walk, season, base } = {}) {
     const params = new URLSearchParams();
     if (walk) params.set('walk', walk);
     else if (view && view !== 'core') params.set('view', view);
     const s = typeof season === 'string' ? season.trim().toLowerCase() : '';
     if (s && s !== 'plain' && Object.hasOwn(SEASONS, s)) params.set('season', s);
+    const b = typeof base === 'string' ? base.trim().toLowerCase() : '';
+    if (b === 'pedestal') params.set('base', 'pedestal');
     const serialized = params.toString();
     return serialized ? '#' + serialized : '';
   }
@@ -52,13 +54,15 @@
       Boolean(candidate && table && (table instanceof Set ? table.has(candidate) : Object.hasOwn(table, candidate)));
     const rawSeason = (params.get('season') || '').trim().toLowerCase();
     const season = rawSeason && Object.hasOwn(SEASONS, rawSeason) ? rawSeason : 'plain';
+    const rawBase = (params.get('base') || '').trim().toLowerCase();
+    const base = rawBase === 'pedestal' ? 'pedestal' : 'scroll';
     const rawWalk = params.get('walk');
     const walk = hasOwnKey(validWalks, rawWalk) ? rawWalk : null;
     const rawView = params.get('view');
     const view = !walk && hasOwnKey(validViews, rawView) ? rawView : null;
-    const canonical = formatMapHash({ view: view || 'core', walk, season });
+    const canonical = formatMapHash({ view: view || 'core', walk, season, base });
     const dirty = Boolean(raw && raw !== '#' && raw !== canonical);
-    return { view, walk, season, canonical, dirty };
+    return { view, walk, season, base, canonical, dirty };
   }
 
   function createSeasonController({ onDirty, isReducedMotion, farHills: hillsOverride } = {}) {

@@ -9,6 +9,10 @@ module.exports = defineConfig({
   workers: 2,
   reporter: [['list'], ['html', { outputFolder: 'output/playwright/report', open: 'never' }]],
   use: { baseURL: 'http://127.0.0.1:8765', viewport: { width: 1440, height: 900 }, screenshot: 'only-on-failure', trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { browserName: 'chromium' } }, { name: 'webkit', use: { browserName: 'webkit' } }],
+  projects: [
+    // On macOS, SwiftShader can block the first WebGL readback past the startup deadline.
+    { name: 'chromium', use: { browserName: 'chromium', launchOptions: { args: process.platform === 'darwin' ? ['--enable-gpu'] : [] } } },
+    { name: 'webkit', use: { browserName: 'webkit' } }
+  ],
   webServer: { command: 'npm run build && node tests/server.cjs', url: 'http://127.0.0.1:8765', reuseExistingServer: false }
 });

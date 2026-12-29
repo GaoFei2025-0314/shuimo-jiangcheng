@@ -30,6 +30,11 @@
       '汉口': V(-700, 1, -1500), '汉阳': V(-1320, 1, 900), '武昌': V(1280, 1, 1550),
       '东湖': V(lakeC.x, 1, lakeC.z)
     };
+    // 市界的西北、东南均比测绘矩形窄，三镇题字收回各自岸内。
+    const pedestalAnchors = {
+      '汉口': V(-20, 1, -935), '汉阳': V(-660, 1, 208), '武昌': V(175, 1, 745),
+      '东湖': overviewAnchors['东湖']
+    };
     const LABELS = [
       ['汉口', 114.2820, 30.5990, 'town', 26],
       ['汉阳', 114.2610, 30.5430, 'town', 18],
@@ -48,7 +53,7 @@
       const p = geo(L[1], L[2]);
       const h = HILL[L[0]];                               // 山名题在该山最高处之上 7 个单位，随实测山高
       const y = L[3] === 'hill' ? (h ? LAND_Y + h.f.a.reduce((m, v) => Math.max(m, v), 0) : terrainTop(p.x, p.z)) + 7 : L[4];
-      return { el, v: new THREE.Vector3(p.x, y, p.z), kind: L[3], overview: overviewAnchors[L[0]] };
+      return { el, v: new THREE.Vector3(p.x, y, p.z), kind: L[3], overview: overviewAnchors[L[0]], pedestal: pedestalAnchors[L[0]] };
     });
     /* 地标竖牌 */
     const markBox = document.getElementById('marks');
@@ -164,11 +169,12 @@
       const landmarks = activeView === 'home' ? [] : townObstacles.map(box => projectedRect(box, w, h)).filter(Boolean);
       const broadView = activeView === 'home' || activeView === 'core' || activeView === 'lake';
       const fogCull = !broadView && Number.isFinite(fogFar);
-      const overview = activeView === 'home' && w < h
+      const pedestal = baseMode === 'pedestal';
+      const overview = activeView === 'home' && (w < h || pedestal)
         ? THREE.MathUtils.smoothstep(camera.position.distanceTo(controls.target), 2800, 4200) : 0;
       LABELS.forEach(L => {
         labelPoint.copy(L.v);
-        if (L.overview) labelPoint.lerp(L.overview, overview);
+        if (L.overview) labelPoint.lerp(pedestal ? L.pedestal : L.overview, overview);
         const r = screenRect(L, true, labelPoint), d = camera.position.distanceTo(labelPoint), range = RANGE[L.kind];
         const cityOpacity = THREE.MathUtils.smoothstep(d, range[0] * .55, range[0]) * (1 - THREE.MathUtils.smoothstep(d, range[1], range[1] * 1.35));
         const fogFactor = fogCull ? 1 - THREE.MathUtils.smoothstep(d, fogFar * .72, fogFar * .90) : 1;

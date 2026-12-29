@@ -556,3 +556,32 @@ test('reduced motion shows the finished map at once', async ({ page }) => {
   await expect(page.locator('#stage')).toHaveCSS('mask-image', 'none');
   expect(await page.locator('#far-hills').evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0);
 });
+
+test('pedestal toggle switches between scroll and #base=pedestal cleanly', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openMap(page);
+  const toggle = page.locator('#base-toggle');
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  expect(await page.evaluate(() => window.__dbg.pedestalGroup.visible)).toBe(false);
+  expect(await hillsOpacity(page)).toBeGreaterThan(.5);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/#base=pedestal$/);
+  expect(await page.evaluate(() => window.__dbg.base)).toBe('pedestal');
+  expect(await page.evaluate(() => window.__dbg.pedestalGroup.visible)).toBe(true);
+  await expect.poll(() => hillsOpacity(page)).toBe(0);
+
+  await toggle.click();
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false');
+  await expect(page).not.toHaveURL(/base=/);
+  expect(await page.evaluate(() => window.__dbg.pedestalGroup.visible)).toBe(false);
+  await expect.poll(() => hillsOpacity(page)).toBeGreaterThan(.5);
+
+  await page.goto('/?debug#view=home&base=pedestal');
+  await expect.poll(() => page.evaluate(() => Boolean(window.__ready && window.__dbg)), STARTUP).toBe(true);
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true');
+  await expect(page).toHaveURL(/#view=home&base=pedestal$/);
+  expect(await page.evaluate(() => window.__dbg.pedestalGroup.visible)).toBe(true);
+  expect(await hillsOpacity(page)).toBe(0);
+});
