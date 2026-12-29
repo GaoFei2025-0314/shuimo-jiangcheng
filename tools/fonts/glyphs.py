@@ -43,10 +43,13 @@ INSCRIPTIONS = {
     'guiyuan': ('藏經閣', '歸元禪寺', '應如是觀', '歸元古剎', '羅漢堂',),
     'tiemen': ('鐵門關',),
     # Additional landmarks. Keep old outlines at their original tolerances.
+    'dazhimen': ('京漢火車站',),
     'chugate': ('楚城',),
     'chumarket': ('楚市', '今楚日月城'),
     'second': ('武汉长江二桥',),
     'gude': ('佛',),
+    'hankouart': ('武汉美术馆', '金城銀行'),
+    'jianghanhotel': ('江汉饭店',),
     'yangsigang': ('杨泗港长江大桥',),
 }
 TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
