@@ -221,7 +221,7 @@ def neighborhood_uv(mesh, key):
                 pane.uv[loop].vector = ((cell%2)*.5+.005+.49*u, (cell//2)*.5+.005+.49*v)
 
 
-def brick_courses(mat):
+def brick_courses(mat, width=.26, height=.086, mortar=.0035, relief=.003):
     """World-space masonry stays aligned across projecting piers and recessed bays."""
     tree = mat.node_tree
     shader = tree.nodes.get("Principled BSDF")
@@ -241,11 +241,11 @@ def brick_courses(mat):
     rgb = mat.diffuse_color[:3]
     for name, gain in (("Color1", .86), ("Color2", 1.12), ("Mortar", 1.34)):
         courses.inputs[name].default_value = (*[c * gain for c in rgb], 1)
-    for name, value in (("Scale", 1), ("Brick Width", .26), ("Row Height", .086),
-                        ("Mortar Size", .0035), ("Mortar Smooth", .57)):
+    for name, value in (("Scale", 1), ("Brick Width", width), ("Row Height", height),
+                        ("Mortar Size", mortar), ("Mortar Smooth", .57)):
         courses.inputs[name].default_value = value
     bump = tree.nodes.new("ShaderNodeBump")
-    bump.inputs["Distance"].default_value = .003
+    bump.inputs["Distance"].default_value = relief
     bump.inputs["Strength"].default_value = .38
     bump.invert = True
     tree.links.new(courses.outputs["Fac"], bump.inputs["Height"])
