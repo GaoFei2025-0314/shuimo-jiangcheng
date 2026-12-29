@@ -18,7 +18,7 @@ REFERENCE = (54.2, 180, (0, -.805, 0))
 DIRECTION = (-.385, -1, .475)
 DETAILS = (
     ("clock", "京漢火車站 · 鹰饰与站钟", (0, -9.6, 7.78), (.085, -1, .096), 16.94),
-    ("copper", "站房四角铜顶与老虎窗", (5.1, 0, 11.4), (.43, -1, .59), 42.31),
+    ("copper", "站房四角绿顶与老虎窗", (5.1, 0, 11.4), (.43, -1, .59), 42.31),
 )
 BACKDROP = (.787, .735, .654, 1)
 EXPOSURE = -.155
@@ -32,11 +32,11 @@ END = 27.1
 
 
 def balustrade(label, length, z, poses, web):
-    """The low pierced parapet has weathered copper spindles between stone posts."""
+    """The low pierced parapet has green metal spindles between stone posts."""
     kit = Assembly(label)
     rails = kit.part("石栏", "jhTrim")
     shadow = kit.part("压顶", "ink")
-    spindles = kit.part("青铜栏杆", "glaze")
+    spindles = kit.part("瓶式栏杆", "glaze")
     slab(shadow, 0, 0, length, .308, z - .073, z + .071)
     slab(rails, 0, 0, length, .24, z + .51, z + .606)
     n = max(1, round(length / 2.25))
@@ -89,8 +89,8 @@ def wings(web):
     masonry(kit, mid, reach, 14.46, 4.78, web)
     masonry(kit, x, w, 15.34, 9.16, web)
     pitched(kit, "候车室", mid, 0, reach - .31, 13.97, 4.87, 3.066, 5.38, web, across=False)
-    patina = kit.part("绿铜折坡", "patina")
-    ridge = kit.part("铜脊", "glaze")
+    patina = kit.part("绿色铁皮折坡", "patina")
+    ridge = kit.part("金属脊", "glaze")
     _course(patina, [(9.19, 6.55, 13.83), (9.63, 6.41, 13.78),
                      (12.29, 4.81, 13.55), (12.347, 5, 13.8), (12.397, 5, 13.8),
                      (13.057, .135, 9.32)], x)
@@ -149,8 +149,8 @@ def towers(web):
     wall = kit.part("方塔", "jhGranite")
     trim = kit.part("层叠石檐", "jhTrim")
     dark = kit.part("圆窗", "deepGlass")
-    copper = kit.part("四面攒尖铜盔", "patina")
-    edge = kit.part("铜脊", "glaze")
+    cap_sheet = kit.part("四面攒尖绿顶", "patina")
+    edge = kit.part("金属脊", "glaze")
     poses = [placement((sx * TOWER_X, sy * TOWER_Y, 0), pi if sy > 0 else 0)
              for sy in (-1, 1) for sx in (-1, 1)]
     slab(wall, 0, 0, 3.136, 3.13, .025, 13.034)
@@ -185,7 +185,7 @@ def towers(web):
         profile = [profile[0], profile[1], (17.251, 1.12), profile[2], (17.956, .972),
                    profile[3], (18.454, .74), *profile[4:]]
     rim = ((-.82, -1), (.82, -1), (1, -.82), (1, .82), (.82, 1), (-.82, 1), (-1, .82), (-1, -.82))
-    loft(copper, [[(a * r, b * r, z) for a, b in rim] for z, r in profile])
+    loft(cap_sheet, [[(a * r, b * r, z) for a, b in rim] for z, r in profile])
     if not web:
         for a, b in rim:
             path = [(a * r, b * r, z) for z, r in profile]
@@ -210,7 +210,7 @@ def towers(web):
 
 def clock(site, web):
     case = site.part("站钟 · 石龛", "jhTrim")
-    rim = site.part("站钟 · 铜圈", "patina")
+    rim = site.part("站钟 · 金属外圈", "patina")
     dial = site.part("站钟 · 盘面", "enamelWhite")
     ink = site.part("站钟 · 时标", "plaqueInk")
     hands = site.part("站钟 · 指针", "bronze")
@@ -300,7 +300,7 @@ def station_portal(site, web):
     clock(site, web)
     crest(site, web)
     iron = site.part("雨棚 · 铸铁牛腿与撑柱", "plaqueInk")
-    awning = site.part("雨棚 · 咬口铜板", "glaze")
+    awning = site.part("雨棚 · 咬口金属板", "glaze")
     awning.beam((0, -8.917, 4.715), (0, -11.925, 4.211), 10.772, .123)
     iron.box((0, -11.899, 4.155), (10.963, .138, .132))
     for x in (-4.545, -1.586, 1.586, 4.545):
