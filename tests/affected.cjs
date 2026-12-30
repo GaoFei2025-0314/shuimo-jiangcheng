@@ -32,7 +32,7 @@ const RULES = [
   [/^src\/(04-streets\.js|streets\.gen\.js)$/, STREETS],
   [/^src\/(04-bridge-roads\.js|04-districts\.js)$/, ['visual-study', 'landmark-grounds', 'street-blocks', 'model-budget', 'variety']],
   [/^src\/(04-landmark-grounds\.js|04-tower-park\.js)$/, ['landmark-grounds', 'visual-study']],
-  [/^src\/04-(atlas|(gude|campus|station|chu|transit|hankou)-grounds)\.js$/, [...MODELS, 'overlays', 'street-blocks', 'variety']],
+  [/^src\/04-(atlas|(gude|campus|station|chu|transit|hankou|expo|eastlake)-grounds)\.js$/, [...MODELS, 'overlays', 'street-blocks', 'variety']],
   [/^src\/04-scene\.js$/, ['visual-study', 'landmark-grounds', 'street-blocks', 'overlays', 'art-direction']],
   [/^src\/05-far-hills\.js$/, ['far-hills', 'seasons-walks']],
   [/^src\/05-seasons\.js$/, ['seasons-walks', 'interaction', 'art-direction']],

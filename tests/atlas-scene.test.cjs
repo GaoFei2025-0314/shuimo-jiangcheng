@@ -20,10 +20,11 @@ function mapSites() {
   const material = new THREE.MeshBasicMaterial();
   const source = [
     read('geodata.gen'), read('01-core').split('  const stage =')[0],
+    part('01-core', 'function attachHillFlow(', 'const groundContacts ='),
     read('architecture-sites'), read('architecture-atlas.gen'), read('architecture-codec'),
     read('architecture-geometry'),
-    part('01-core', 'const dummy = new THREE.Object3D()', 'let seed = 7;'),
-    'const M = new Proxy({}, { get: () => material }), architectureMaterials = M, inkMat = () => material;',
+    read('01-core').slice(read('01-core').indexOf('const dummy = new THREE.Object3D()')),
+    'const M = new Proxy({}, { get: () => material }), architectureMaterials = M, inkMat = () => material, vergeWash = () => material;',
     'const bridgeFinishes = {}, landmarkFinishes = {}, glassTowerFinishes = {};',
     'const scene = new THREE.Scene(), laneFoliage = new THREE.Texture(), app = { cleanups: [], fail(e) { throw Error(e); } };',
     'let sceneDirty = false;',
@@ -34,7 +35,7 @@ function mapSites() {
     "const hongshan = place(new THREE.Group(), AT.hongshan, .74, 0, '洪山宝塔', 'hongshan');",
     part('04-planting', 'function seeded(', 'async function buildVegetation('),
     part('05-runtime', 'function orbit(', 'const wudaAt'),
-    ...['gude', 'station', 'campus', 'chu', 'transit', 'hankou'].map(name => read('04-' + name + '-grounds')),
+    ...['gude', 'station', 'campus', 'chu', 'transit', 'hankou', 'expo', 'eastlake'].map(name => read('04-' + name + '-grounds')),
     read('04-atlas'),
     'return { ...buildAtlasSites(), onLand, ATLAS_MODELS, ATLAS_SITES, atlasLayout, hongshan, app, scene };'
   ].join('\n');
@@ -56,6 +57,13 @@ test('the city gives every exhibit a grounded, navigable location and releases s
       const ends = spans[span++];
       assert.equal(ends.length, 2);
       for (const p of ends) assert.ok(onLand(p.x, p.z), key + ' approach stops in the water');
+    } else if (key === 'zhonghua') {
+      for (const u of [-45, 0, 45]) for (const v of [-8, 8]) {
+        const p = base.localToWorld(new THREE.Vector3(u, 0, v));
+        assert.ok(!onLand(p.x, p.z), 'the pontoon must float free of the bank');
+      }
+      const end = base.localToWorld(new THREE.Vector3(-18, 0, 62));
+      assert.ok(onLand(end.x, end.z), 'the covered pier needs a dry landing');
     } else if (court) {
       const seat = hongshan.localToWorld(new THREE.Vector3().fromArray(court));
       assert.ok(seat.distanceTo(base.position) < 1e-6 && base.scale.x === hongshan.scale.x * court[3]);
@@ -66,6 +74,11 @@ test('the city gives every exhibit a grounded, navigable location and releases s
       }
     }
   }
+  const halls = sites.get('whiec').base, conference = sites.get('whicc').base;
+  const centre = halls.localToWorld(new THREE.Vector3(0, 0, -290));
+  assert.ok(centre.distanceTo(conference.position) < 1e-5, 'the conference centre seats in the open end of the hall ring');
+  assert.ok(halls.scale.equals(conference.scale));
+  assert.ok(Math.abs(halls.quaternion.dot(conference.quaternion)) < 1e-6);
   for (const root of scene.children.filter(o => o.userData.atlasSite || o.userData.atlasGround)) {
     root.traverse(node => {
       if (node.isMesh) assert.ok(node.geometry.attributes.position.array.every(Number.isFinite), root.name);

@@ -33,8 +33,8 @@ class HandoffTests(unittest.TestCase):
 
         sites = catalogue()
         self.assertEqual(tuple(sites), (*KEYS, *ORIGINAL))
-        self.assertEqual(len(sites), 67)
+        self.assertEqual(len(sites), 77)
         self.assertEqual(len(set(s["title"] for s in sites.values())), len(sites))
-        self.assertEqual(sum(s["region"] == "桥梁" for s in sites.values()), 11)
+        self.assertEqual(sum(s["region"] == "桥梁" for s in sites.values()), 13)
         self.assertEqual(sites["qc"]["title"], "晴川阁 · 铁门关")
         self.assertEqual(sites["lake"]["title"], "东湖 · 行吟阁")

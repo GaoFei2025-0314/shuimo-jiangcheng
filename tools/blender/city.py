@@ -485,7 +485,7 @@ def validate_landmarks(capture):
     supports = {key: 2 if key in atlas.BRIDGES else 1 for key in atlas.KEYS}
     if dict(sites) != supports:
         raise ValueError(f"Incomplete foundations or approaches: {dict(sites)}")
-    precincts = {"gude": 1, "wuhanstation": 1, "chu": 1, "whu": 3, "transit": 2, "hankou": 6}
+    precincts = {"gude": 1, "wuhanstation": 1, "chu": 1, "whu": 3, "transit": 2, "hankou": 9, "expo": 1, "eastlake": 2}
     if grounds.keys() != precincts.keys() or dict(grounds) != capture.get("atlasGrounds"):
         raise ValueError(f"Incomplete site grounds: {dict(grounds)}")
     for key, count in precincts.items():
@@ -943,7 +943,7 @@ def lighting(scene, camera_group):
     # Preserve the intimate two-river opening and add a lens spanning all visitable sites.
     overview = cam.copy()
     overview.data = lens.copy()
-    overview.name = overview.data.name = "全城十五景"
+    overview.name = overview.data.name = "全城地标鸟瞰"
     camera_group.objects.link(overview)
     rotation = (-Vector((.15, -1, .92)).normalized()).to_track_quat('-Z', 'Y')
     right, up, back = (rotation @ Vector(v) for v in ((1,0,0), (0,1,0), (0,0,1)))

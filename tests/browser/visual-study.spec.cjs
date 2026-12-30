@@ -199,8 +199,8 @@ test('each atlas plate opens for its own model, with two architectural detail vi
   const select = dialog.getByRole('combobox'), image = dialog.getByRole('img');
   const keys = await select.locator('option').evaluateAll(opts => opts.map(o => o.value));
   const sceneKeys = await page.evaluate(() => window.__testScene.children.map(o => o.userData.modelKey).filter(Boolean));
-  expect(keys.sort()).toEqual(sceneKeys.sort());
-  expect(keys).toHaveLength(67);
+  expect([...keys].sort()).toEqual([...sceneKeys].sort());
+  expect(keys).toHaveLength(77);
   // The album pages turn with the side buttons and the arrow keys, captioned by the selected site.
   await expect(select).toHaveValue('tower');
   await dialog.getByRole('button', { name: '下一处景点' }).click();
@@ -235,7 +235,7 @@ test('each atlas plate opens for its own model, with two architectural detail vi
     await expect(image).toHaveAttribute('src', /^blob:/);
     await image.evaluate(image => image.decode());
     expect(await image.evaluate(image => image.naturalWidth)).toBeGreaterThanOrEqual(1000);
-    if (['tower', 'bridge', 'lake', 'hongshan', 'qintai', 'wuda', 'museum', 'guiyuan', 'honglou'].includes(key)) {
+    if (['tower', 'bridge', 'yingwuzhou', 'lake', 'hongshan', 'qintai', 'wuda', 'museum', 'guiyuan', 'honglou'].includes(key)) {
       const before = await image.getAttribute('alt');
       await dialog.locator('#atlas-detail').click();
       await expect(image).toHaveAttribute('src', /^blob:/);
@@ -308,7 +308,7 @@ test('the tower detail button turns through the four top-floor plaques and back'
   await expect(detail).toHaveAttribute('aria-pressed', 'false');
 
   const park = dialog.locator('#atlas-craft');
-  for (const view of ['胜像宝塔', '塔座与覆莲', '三楚一楼', '牌坊背面', '瞰川亭', '揽虹亭']) {
+  for (const view of ['胜像宝塔', '塔座与覆莲', '三楚一楼', '牌坊背面', '瞰川亭', '揽虹亭', '黄鹤归来', '双鹤背面', '龟蛇底座']) {
     await expect(park).toHaveText('看' + view);
     await park.click();
     await expect(image).toHaveAttribute('alt', '黄鹤楼 · ' + view);

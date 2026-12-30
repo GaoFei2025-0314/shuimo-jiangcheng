@@ -282,13 +282,16 @@
       const p = chutian.localToWorld(V(x, 0, z));
       plant(z > 10 ? 'pine' : 'broadleaf', p.x, p.z, size, size, moshan, { yaw: moshan() * Math.PI * 2 });
     }
-    // Trees follow the two sides of the descent without crossing the line of the gate.
+    // Lower the east row where the stair passes the pagoda, preserving the seed sequence.
+    const pagoda = cityAtlas.sites.get('sakurapagoda').base.position;
     for (const sign of [-1, 1]) {
       for (let i = 0; i < 33; i++) {
         const z = 30 + i * 2.47 + moshan() * 1.6;
         const offset = i % 2 === 0 ? 11.8 : 6.25;
         const p = chutian.localToWorld(V(sign * (offset + moshan() * 2.4), 0, z));
-        const size = .95 + moshan() * .54;
+        const gap = Math.hypot(p.x - pagoda.x, p.z - pagoda.z);
+        const canopy = sign < 0 ? 1 : .39 + .61 * THREE.MathUtils.smoothstep(gap, 6, 18);
+        const size = (.95 + moshan() * .54) * canopy;
         plant(moshan() < .38 ? 'pine' : 'broadleaf', p.x, p.z, size, size * .95, moshan,
           { yaw: moshan() * Math.PI * 2 });
       }

@@ -366,8 +366,8 @@
     }
     float waterReach(vec2 p, vec2 uv){
       vec2 margin = min(uv,1.-uv)*uRect.zw;
-      // 长卷仍在原有的西、南测绘边缘收笔，只有沙盘把水墨接到市界。
-      if (uPedestal < .5) margin = min(margin, vec2(p.x+1000.,900.-p.y));
+      // 长丰桥横跨 x ≈ -1003 的汉江，向西留一段上游河道再淡入纸面。
+      if (uPedestal < .5) margin = min(margin, vec2(p.x+1180.,900.-p.y));
       return smoothstep(0.,60.,min(margin.x,margin.y));
     }
     vec3 washShore(vec3 color,vec2 p,vec2 uv,vec3 paper,float strength){

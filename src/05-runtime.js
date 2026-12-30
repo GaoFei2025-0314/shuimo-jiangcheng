@@ -750,19 +750,6 @@
   }
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
-  const westCourt = [
-    { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
-    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' },
-    { plate: 'park_paifang', label: '三楚一楼', caption: '四根朱柱分出三间，西面额题「三楚一樓」。' },
-    { plate: 'park_paifang-reverse', label: '牌坊背面', caption: '从主楼回望，牌坊东面题「江山入畫」。' },
-    { plate: 'park_pavilion', label: '瞰川亭', caption: '南侧瞰川亭坐南朝北，八根朱柱围合出开敞的亭心。' },
-    { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' }
-  ];
-  const passPlates = [
-    { plate: 'tiemen', label: '铁门关', caption: '铁门关横跨洗马长街，通高二十六米。关楼立在三座拱门上，中央关体向前突出。' },
-    { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
-    { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
-  ];
   function craftPlates(key) {
     if (key === 'tower') return westCourt;
     if (key === 'qc') return passPlates;

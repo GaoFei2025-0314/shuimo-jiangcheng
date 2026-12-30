@@ -24,6 +24,79 @@
     }
     if (ATLAS_MODELS[key].shots) {
       atlasSpan(key, part, box, h);
+    } else if (key === 'floodmonument') {
+      block(0, 1, 41, 36, 4.9);
+      box('paleGranite', 0, 0, 14.2, 6, 4.85, h - 3.6);
+      box('cityWall', 0, 0, 15.4, 7.2, h - 5.1, h - 2.4);
+      part('jhRed').place(new THREE.CylinderGeometry(1, 1, 1, 12).rotateX(Math.PI / 2),
+        0, 20.4, 3.09, 3.8, 3.8, .42);
+      box('jhRed', 0, 0, 3.6, 2.4, h - 2.4, h);
+    } else if (key === 'minsheng') {
+      block(x, z, w, d, 23, 'tvGlass');
+      box('tvGlass', 0, 0, 43, 43, 0, 249.3);
+      for (const s of sides) for (const t of sides) box('tvSteel', s * 20.5, t * 20.5, 2, 2, 1, 249.3);
+      for (let i = 0; i < 6; i++) {
+        const a = 43 - i * 6.1;
+        box('tvSteel', 0, 0, a, a, 249.3 + i * 9, 258.3 + i * 9);
+      }
+      box('bridgeSteel', 0, 0, 1.53, 1.53, 303, h);
+    } else if (key === 'corporateavenue') {
+      block(x, z, w, d, 13.2, 'tvGlass');
+      for (const side of sides) {
+        const top = side < 0 ? h : 248.91, cut = side < 0 ? 356.89 : 238.19;
+        const shell = new THREE.BoxGeometry(1, 1, 1, 1, 6, 1);
+        const p = shell.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const edge = side * p.getX(i) > 0;
+          const y = (p.getY(i) + .5) * (edge ? top : cut);
+          const taper = side < 0 ? .000128 * (y - 19) ** 2 : .000325 * (y - 93) ** 2;
+          p.setXYZ(i, side * (edge ? 41.7 - taper : -26), y, 36.65 * p.getZ(i) + (side < 0 ? -1.61 : 2.94));
+        }
+        shell.computeVertexNormals();
+        part(side < 0 ? 'tvGlass' : 'tvSteel').geo(shell, 0, 0, 0);
+      }
+    } else if (key === 'whiec') {
+      for (const s of sides) for (let i = 0; i < 6; i++) {
+        const a = s * THREE.MathUtils.degToRad(30 + i * 20), sx = Math.sin(a), sz = Math.cos(a);
+        box('tvWhite', sx * 279, sz * 279, 93, 171, 0, 31.8, a);
+        box('tvGlass', sx * 285, sz * 285, 77, 129, 31.8, 33.8, a);
+      }
+      part('tvGlass').cyl(68, h - 4, 0, (h - 4) / 2, 0);
+      part('tvWhite').cyl(74, 4, 0, h - 2, 0);
+    } else if (key === 'whicc') {
+      block(0, 39, 432, 255, 7.1);
+      for (const s of sides) for (let i = 0; i < 6; i++) {
+        const rise = 98 - 69 * (i / 5) ** 1.3;
+        const dx = 37 + i * 31, dz = 116 - 71 * (dx / 207) ** 1.7;
+        box('tvGlass', s * dx, dz, 33, 47, 7, rise, s * .38);
+        box('tvWhite', s * dx, dz, 33, 51, rise - 2, rise + 1, s * .38);
+      }
+      part('tvSteel').cyl(24, 16, 0, 77, 117);
+      for (const s of sides) part('tvWhite').place(new THREE.CylinderGeometry(.58, 1, 1, 12),
+        s * 36, 25, -41, 44, 40, 102);
+    } else if (key === 'sakurapagoda') {
+      block(0, 0, 16.54, 16.54, 1.33);
+      for (let i = 0; i < 5; i++) {
+        const bottom = 1.3 + 4.51 * i, width = 11.18 - .83 * i;
+        box('vermilion', 0, 0, width * .57, width * .57, bottom, bottom + 3.884);
+        roof(i === 4 ? 'plaqueGold' : 'glaze', 0, 0, width, width, bottom + 3.67, bottom + 4.96, .49);
+      }
+      part('plaqueGold').cone(.86, h - 24, 0, (h + 24) / 2, 0, UP);
+    } else if (key === 'changtian') {
+      hall(0, 0, 34.27, 15.49, h, 'glaze', 'cityWall');
+      for (const s of sides) {
+        hall(s * w * .32, 0, w * .29, 5.9, 4.82, 'glaze', 'cityWall');
+        hall(s * 35.66, 0, 10.11, 10.11, 7.6, 'glaze', 'cityWall');
+      }
+    } else if (key === 'zhonghua') {
+      box('tvSteel', 0, 0, 90, 16, -.45, .86);
+      box('ochre', 0, 0, 73, 10.6, .85, 6.91);
+      for (const s of sides) for (const y of [2, 5.1]) box('tvGlass', 0, s * 5.29, 64, .18, y, y + 1.36);
+      box('tvWhite', 0, 0, 80.51, 14.56, 9.27, 9.82);
+      for (let i = -8; i <= 8; i++) for (const s of sides) box('tvWhite', 4 * i, s * 5.7, .32, .35, 6.6, 9.42);
+      box('bridgeSteel', -18, 26.5, 6.8, 39, .54, .88);
+      box('paleGranite', -18, 26.5, 7.42, 39, 4, 4.26);
+      for (const s of sides) for (let i = 0; i <= 7; i++) box('tvWhite', -18 + 3.2 * s, 7.6 + i * 5.42, .24, .24, .78, 4.05);
     } else if (key === 'gude') {
       block(0, 0, 35, 35, 12.1, 'stone', 'paleGranite');
       block(0, 18.4, 8, 6.4, 9.7, 'stone');
@@ -331,7 +404,9 @@
     baishazhou: [-539, 539, 26.5, 38.9],
     tianxingzhou: [-546, 546, 27, 54.85],
     gutian: [-341, 341, 41, 20.85],
-    yuehu: [-254, 246, 52.94, 24.25]
+    yuehu: [-254, 246, 52.94, 24.25],
+    zhiyinspan: [-283.1, 283.1, 26, 20.4],
+    changfeng: [-186, 186, 31.9, 21.5]
   };
   function atlasSpan(key, part, box, h) {
     const [a, b, width, y] = riverSections[key];
@@ -443,6 +518,33 @@
         for (const u of [134, 209]) box('ochre', 0, s * 850, 35, 10, u - 4, u + 4);
         piers([s * 965, s * 1098, s * 1222]);
       }
+    } else if (key === 'zhiyinspan') {
+      for (const side of sides) {
+        piers([67.5, 151.45, 184.35, 217.25, 250.15, 281.62].map(u => u * side));
+        for (const s of sides) {
+          const haunch = new THREE.BoxGeometry(17.34, 4.68, 51.5);
+          const p = haunch.attributes.position;
+          for (let i = 0; i < p.count; i++) {
+            if (s * p.getZ(i) > 0 && p.getY(i) < 0) p.setY(i, 2.28);
+          }
+          haunch.computeVertexNormals();
+          part('tvWhite').geo(haunch, 0, y - 4.76, side * 67.5 + s * 25.75);
+        }
+      }
+    } else if (key === 'changfeng') {
+      for (const side of sides) {
+        box('granite', 0, 125.5 * side, 34.8, 12, 0, 6);
+        piers([183.7 * side]);
+        const arch = [];
+        for (let i = -10; i <= 10; i++) {
+          const station = i * 12.55, height = 51 - 45 * (i / 10) ** 2;
+          arch.push([station, height, 4.5]);
+          if (Math.abs(i) <= 7) members('paleGranite', side * 14.49, [station, y], [station, height, .6]);
+          if (side > 0 && Math.abs(i) <= 6 && !(i % 2)) box('archBlue', 0, station, 29, 1.7, height - .9, height + .9);
+        }
+        members('archBlue', side * 14.49, ...arch);
+        for (const s of sides) members('archBlue', side * 14.49, [125.5 * s, 6], [151 * s, 15, 2.33], [186 * s, y - 2, 2.33]);
+      }
     } else if (key === 'qingchuanbridge') {
       piers([-140, 140]);
       for (const s of sides) {
@@ -463,6 +565,30 @@
 
   function buildAtlasSites() {
     const sites = new Map(), spans = [];
+    const isExpo = key => key === 'whiec' || key === 'whicc';
+    // Sample both platforms before placing the first one. A common level
+    // keeps the adjoining aprons flush, including over the small hill inland.
+    const terrain = new Map();
+    let expoLevel = 0;
+    for (const { key, x, z, at, yaw, scale } of atlasLayout) {
+      if (riverSections[key] || ATLAS_MODELS[key].court || key === 'zhonghua') continue;
+      let low = Infinity, high = 0;
+      const sample = (u, v) => {
+        const east = at.x + (Math.cos(yaw) * u + Math.sin(yaw) * v) * scale;
+        const south = at.z + (Math.cos(yaw) * v - Math.sin(yaw) * u) * scale;
+        const y = plantingSurface(east, south) ?? 0;
+        high = Math.max(high, y);
+        low = Math.min(low, y);
+      };
+      for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
+        sample(THREE.MathUtils.lerp(...x, i / 8), THREE.MathUtils.lerp(...z, j / 8));
+      }
+      if (isExpo(key)) {
+        for (const [u, v] of expoOutline(key)) sample(u, v);
+        expoLevel = Math.max(expoLevel, high);
+      }
+      terrain.set(key, { low, high });
+    }
     for (const site of atlasLayout) {
       const { key, x, z, height } = site;
       let { at, yaw, scale } = site;
@@ -487,18 +613,30 @@
         const support = new Acc();
         support.box(33.3, .24, 36.5, 0, -.11, 4.15);
         base.add(support.mesh(M.bankStone, false));
+      } else if (key === 'zhonghua') {
+        // Keep the vessel on the river. Only the short link beyond the gangway
+        // climbs from its 0.886 m deck to the embankment.
+        floor = .021;
+        const landing = new Acc(), pier = world(-18, 62);
+        const bank = (terrainTop(pier.x, pier.z) + .048 - floor) / scale;
+        const ramp = new THREE.BoxGeometry(7.31, .51, Math.hypot(12.21, bank - .886));
+        ramp.rotateX(Math.atan2(.886 - bank, 12.21));
+        landing.geo(ramp, -18, (bank + .886) / 2 - .247, 51.96);
+        landing.box(9.65, bank + .62, 8.41, -18, (bank - .62) / 2, 62);
+        for (const s of [-1, 1]) landing.box(.54, 1.48, .54, -18 + s * 3.04, .032, 45.66);
+        base.add(landing.mesh(M.bankStone, false));
       } else if (!bridge) {
-        let low = Infinity;
-        for (let i = 0; i <= 8; i++) for (let j = 0; j <= 8; j++) {
-          const p = world(THREE.MathUtils.lerp(...x, i / 8), THREE.MathUtils.lerp(...z, j / 8));
-          const y = plantingSurface(p.x, p.z) ?? 0;
-          floor = Math.max(floor, y);
-          low = Math.min(low, y);
-        }
-        floor += .055;
+        const { low, high } = terrain.get(key);
+        floor = (isExpo(key) ? expoLevel : high) + .055;
         const support = new Acc();
         const rise = (floor - low + .16) / scale;
-        support.box(x[1] - x[0] + .46, rise, z[1] - z[0] + .46, (x[0] + x[1]) / 2, -rise / 2, (z[0] + z[1]) / 2);
+        const cx = (x[0] + x[1]) / 2, cz = (z[0] + z[1]) / 2;
+        const width = x[1] - x[0] + .46, depth = z[1] - z[0] + .46;
+        if (isExpo(key)) buildExpoFooting(key, support, rise);
+        else if (key === 'chugate') buildChuFooting(support, rise);
+        else if (key === 'opticsvalley' || key === 'whsports') {
+          support.place(new THREE.CylinderGeometry(.5, .5, 1, 64), cx, -rise / 2, cz, width, rise, depth);
+        } else support.box(width, rise, depth, cx, -rise / 2, cz);
         base.add(support.mesh(M.bankStone, false));
       } else {
         // The model ends at the last span. Continue a short sloping approach to land on each bank.
@@ -561,6 +699,8 @@
     buildChuGrounds(sites);
     buildTransitGrounds(sites);
     buildHankouGrounds(sites);
+    buildExpoGrounds(sites);
+    buildEastlakeGrounds(sites);
 
     // Keep at most the selected model and the nearest visible neighbour in memory.
     // Release mesh buffers when leaving a district. Materials belong to the map.
@@ -603,7 +743,9 @@
     function focus(key, neighbour) {
       const next = new Set();
       if (sites.has(key)) next.add(sites.get(key));
-      if (neighbour) next.add(neighbour);
+      // The two halves share an apron, and each appears in the other's foreground.
+      if (isExpo(key)) next.add(sites.get(key === 'whiec' ? 'whicc' : 'whiec'));
+      else if (neighbour) next.add(neighbour);
       for (const entry of wanted) if (!next.has(entry)) release(entry);
       wanted = next;
       for (const entry of next) load(entry);

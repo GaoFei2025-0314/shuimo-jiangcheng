@@ -16,8 +16,36 @@
     customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
     watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
     tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']],
-    bridge: [['bridge-detail','看桥头与桁架']]
+    bridge: [['bridge-detail','看桥头与桁架']],
+    yingwuzhou: [['yingwuzhou-tower','看江中主塔']]
   };
+  const westCourt = [
+    { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
+    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' },
+    { plate: 'park_paifang', label: '三楚一楼', caption: '四根朱柱分出三间，西面额题「三楚一樓」。' },
+    { plate: 'park_paifang-reverse', label: '牌坊背面', caption: '从主楼回望，牌坊东面题「江山入畫」。' },
+    { plate: 'park_pavilion', label: '瞰川亭', caption: '南侧瞰川亭坐南朝北，八根朱柱围合出开敞的亭心。' },
+    { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' },
+    { plate: 'park_cranes', label: '黄鹤归来', caption: '归鹤池里，一高一低两只铜鹤立在龟背上。' },
+    { plate: 'park_cranes-back', label: '双鹤背面', caption: '转到背面，可以沿着垂下的尾羽看到盘在龟甲上的蛇身。' },
+    { plate: 'park_cranes-base', label: '龟蛇底座', caption: '高鹤一足前屈，脚爪按住昂起的蛇头。' }
+  ];
+  const passPlates = [
+    { plate: 'tiemen', label: '铁门关', caption: '铁门关横跨洗马长街，通高二十六米。关楼立在三座拱门上，中央关体向前突出。' },
+    { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
+    { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
+  ];
+  function plateTitles(key) {
+    if (ATLAS_MODELS[key]) return ATLAS_MODELS[key].details;
+    const sections = Object.fromEntries((originalDetails[key] || []).map(([id, action]) => [id, action.slice(1)]));
+    if (key === 'tower' || key === 'qc') {
+      const extra = key === 'tower' ? westCourt : passPlates;
+      for (const { plate, label } of extra) sections[plate] = label;
+    }
+    if (key === 'bridge') return { ...sections, 'bridge-name': '石刻桥名', 'bridge-craft': '铸铁栏花' };
+    if (key === 'yingwuzhou') return { 'yingwuzhou-detail': '横梁桥名', 'yingwuzhou-craft': '主缆与吊杆', ...sections };
+    return sections;
+  }
   const studio = window.wuhanStudio, galleryQuery = new URLSearchParams(location.search);
   if (galleryQuery.has('gallery') || (studio && !galleryQuery.has('map'))) return initializeGallery();
 
@@ -83,7 +111,7 @@
       brownAshlar: 0xa5846b, weatheredAshlar: 0x795f4c,
       blueTile: 0x3c5062,
       paleGranite: 0xc2bdb0,
-      cobalt: 0x27447a,
+      cobalt: 0x27447a, archBlue: 0x275c92,
       ochre: 0xdaa048,
       oldOchre: 0x975747,
       pineNeedles: 0x435e4c,
@@ -170,7 +198,7 @@
     function finish(key) {
       if (pigments[key] === undefined) throw new Error('Missing gallery pigment: ' + key);
       if (!materials[key]) {
-        const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold', 'patina', 'qcGilt', 'tvSteel', 'tvGlass'].includes(key);
+        const metal = ['bronze', 'steel', 'bridgeSteel', 'archBlue', 'plaqueGold', 'patina', 'qcGilt', 'tvSteel', 'tvGlass'].includes(key);
         materials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pigments[key]).convertSRGBToLinear(), vertexColors: true,
           map: key === 'brownAshlar' ? ashlarTexture() : key === 'wtBrick' ? brickTexture() : null,
@@ -339,6 +367,9 @@
     for (const [key, { direction: [x, y, z] }] of Object.entries(studies)) {
       directions[key] = [x, z, -y];
     }
+    // Show the courtyard and the street elevation across the long axis of the blocks.
+    directions.bagong = [-.92, .50, 1];
+    directions.hankouart = [.44, .37, 1];
     let current, dirty = true, resumeAt = 0, previous = 0, frameId = 0;
     const up = new THREE.Vector3(0, 1, 0);
     function fit() {
@@ -400,7 +431,8 @@
       bridge: ['钢桁梁', '桥头堡'], yingwuzhou: ['中央主塔', '双吊杆'], second: ['主塔', '横梁'], erqi: ['中塔', '桥面'],
       yangsigang: ['塔冠', '双层桁梁'], qingchuanbridge: ['拱肋', '拱脚'], jianghanbridge: ['钢梁', '慢车道'],
       baishazhou: ['南塔', '横梁'], tianxingzhou: ['倒 Y 塔', '铁路层'],
-      gutian: ['格构塔', '门架'], yuehu: ['原桥', '新桥']
+      gutian: ['格构塔', '门架'], yuehu: ['原桥', '新桥'],
+      zhiyinspan: ['主墩', '步道'], changfeng: ['题名', '拱座']
     };
     function reset() {
       const labels = bridgeLabels[current];
@@ -451,7 +483,9 @@
         const {at, eye, width, height} = current === 'bridge' ? bridgeShots[shot]
           : studies[current].shots[shot === 'pier' ? 0 : 1];
         controls.target.copy(subject.localToWorld(new THREE.Vector3(...at)));
-        camera.position.fromArray(eye).setLength(4).add(controls.target);
+        // In an orthographic view the far portal's reversed letters would sit above the nearer sign.
+        const sightline = current === 'changfeng' && shot === 'pier' ? [.086, .19, 1] : eye;
+        camera.position.fromArray(sightline).setLength(4).add(controls.target);
         camera.zoom = controls.maxZoom;
         controls.update();
         fit();
@@ -646,14 +680,6 @@
     };
     byId('gallery-close').onclick = () => index.close();
     const study = byId('gallery-study'), plate = byId('study-plate'), views = byId('study-views');
-    function plateTitles(key) {
-      if (ATLAS_MODELS[key]) return ATLAS_MODELS[key].details;
-      const sections = Object.fromEntries((originalDetails[key] || []).map(([id, action]) => [id, action.slice(1)]));
-      if (key === 'qc') return { tiemen: '铁门关', 'tiemen-arches': '三券城门', 'tiemen-hall': '关楼重檐' };
-      if (key === 'bridge') return { ...sections, 'bridge-name': '石刻桥名', 'bridge-craft': '铸铁栏花' };
-      if (key === 'yingwuzhou') return { 'yingwuzhou-detail': '横梁桥名', 'yingwuzhou-craft': '主缆与吊杆', 'yingwuzhou-tower': '江中主塔' };
-      return sections;
-    }
     function openPlate(id) {
       const label = plateTitles(current)[id] || '全貌';
       plate.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[id];

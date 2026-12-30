@@ -55,10 +55,42 @@
       return out;
     });
   };
+  // The coarse water mask skips the Changtian peninsula. Splice the
+  // surveyed edge into the sampled ring so the two Xingyin landings and
+  // every other Catmull-Rom sample keep their original positions.
+  // OpenStreetMap contributors, way 122750318, nodes 157–102 in reverse.
+  // Preserve the peninsula in both the water mask and the ink shoreline.
+  const tingtaoEdge = new Set();
+  function tingtaoShore(ring) {
+    const edge = [
+      [114.3706109, 30.5709308], [114.371921, 30.5719789], [114.3720893, 30.5719027], [114.3726284, 30.5718057],
+      [114.3729315, 30.5721498], [114.3733085, 30.5727875], [114.3736411, 30.5732863], [114.3741385, 30.5737709],
+      [114.3746025, 30.5740596], [114.3748922, 30.5742513], [114.3751738, 30.5742305], [114.3757735, 30.5740253],
+      [114.3760402, 30.5740203], [114.3764172, 30.5741847], [114.3767042, 30.5742124], [114.3768785, 30.5746142],
+      [114.3768624, 30.5750091], [114.3766184, 30.5753254], [114.376188, 30.575811], [114.3756072, 30.576711],
+      [114.3752612, 30.5770366], [114.3746845, 30.5775539], [114.3742768, 30.5774546], [114.374258, 30.5770228],
+      [114.3742243, 30.5765098], [114.3739013, 30.5764223], [114.3735419, 30.5764454], [114.3732319, 30.5766275]
+    ].map(([lon, lat]) => {
+      const p = geo(lon, lat), point = [p.x, p.z];
+      tingtaoEdge.add(point);
+      return point;
+    });
+    const nearest = ([x, z]) => {
+      let best = Infinity, index = 0;
+      ring.forEach(([u, v], i) => {
+        const d = (u - x) ** 2 + (v - z) ** 2;
+        if (d < best) { best = d; index = i; }
+      });
+      return index;
+    };
+    const start = nearest(edge[0]), end = nearest(edge[edge.length - 1]);
+    return [...ring.slice(0, start), ...edge, ...ring.slice(end + 1)];
+  }
   const LAKES = GEO.lakes.map((L, li) => {
     const c = new THREE.CatmullRomCurve3(chaikin(L.pts).map(p => gv(p[0], p[1], 0)), true, 'catmullrom', .5);
     const nPts = li === 0 ? L.pts.length * 6 : Math.min(240, Math.max(48, L.pts.length * 3));
-    return c.getPoints(nPts).map(p => [p.x, p.z]);
+    const ring = c.getPoints(nPts).map(p => [p.x, p.z]);
+    return li === 0 ? tingtaoShore(ring) : ring;
   });
   const LAKE = LAKES[0];
   const lakeC = geo(GEO.lakeBoat.c[0], GEO.lakeBoat.c[1]);           // 东湖主湖面中心
@@ -330,7 +362,7 @@
     field(mouth.x,mouth.z,yangtze,outlet);
     const smooth=THREE.MathUtils.smoothstep;
     const byte = v => Math.round(Math.max(0,Math.min(1,v))*255);
-    const LK = LAKES.map(L => L.filter((p, k) => k % 3 === 0));
+    const LK = LAKES.map(L => L.filter((p, k) => k % 3 === 0 || tingtaoEdge.has(p)));
     for (let j2 = 0; j2 < FLOW_H; j2++) {
       const z = WR.z + (j2 + .5) / FLOW_H * WR.h;
       for (let i2 = 0; i2 < FLOW_W; i2++) {
@@ -1005,10 +1037,8 @@
       for (let i = 0; i < n; i++) {
         const p = ring[i], q = ring[(i + 1) % n];
         const segLen = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (acc >= spacing) {
-          sampled.push(p);
-          acc = 0;
-        }
+        if (acc >= spacing || tingtaoEdge.has(p)) sampled.push(p);
+        if (acc >= spacing) acc = 0;
         acc += segLen;
       }
       const m = sampled.length;
@@ -1138,7 +1168,7 @@
     const row = jj => crSpline(at(i - 1, jj), at(i, jj), at(i + 1, jj), at(i + 2, jj), fx);
     return Math.max(0, crSpline(row(j - 1), row(j), row(j + 1), row(j + 2), fz));
   }
-  // 三镇低地微地形网格：五重安全退让确保江岸、湖岸、引桥、15 处地标及街具高度门槛零冲突。
+  // 三镇低地微地形网格：五重安全退让确保江岸、湖岸、引桥、地标及街具高度门槛零冲突。
   const MICRO_FIELD = microField(GEO.micro);
   if (MICRO_FIELD) {
     const smooth = THREE.MathUtils.smoothstep;
@@ -1247,6 +1277,17 @@
     const [x0, , z0, x1, height, z1] = ATLAS_MODELS[key].bounds;
     return { key, at, yaw, scale: site.scale, x: [x0, x1], z: [z0, z1], height, level: site.terrace };
   });
+
+  // These two sites share a forecourt. The plate gives both GPS fixes,
+  // while the connected city uses one local axis to align the two aprons.
+  const exhibition = atlasLayout.find(site => site.key === 'whiec');
+  const conference = atlasLayout.find(site => site.key === 'whicc');
+  if (exhibition && conference) {
+    conference.at = {
+      x: exhibition.at.x - 290 * Math.sin(exhibition.yaw) * exhibition.scale,
+      z: exhibition.at.z - 290 * Math.cos(exhibition.yaw) * exhibition.scale
+    };
+  }
 
   const SEAT_APRON = 1.6, SEAT_BANK = 7;
   const landmarkSeats = [

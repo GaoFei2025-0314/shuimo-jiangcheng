@@ -293,12 +293,27 @@ test('the gallery pairs Tiemen with Qingchuan at one scale without changing the 
   for (const axis of ['x', 'y', 'z']) near(onMap.scale[axis] * quay[axis], .274, 1e-6);
 });
 
+test('every baked view is listed once under its exhibit, including the west courtyard', () => {
+  const gallery = compileFunction([
+    source('architecture-plates.gen'), source('architecture-sites'), source('05-overlays'),
+    source('gallery'), 'return { galleryKeys, plateTitles, plates: Object.keys(LANDMARK_PLATES) };'
+  ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, {}, { search: '' });
+  const views = gallery.galleryKeys.flatMap(key => [key, ...Object.keys(gallery.plateTitles(key))]);
+  assert.equal(gallery.galleryKeys.length, 77);
+  assert.equal(views.length, 251);
+  assert.deepEqual(views.sort(), gallery.plates.sort());
+});
+
 test('every added site is independently decodable with a location and complete set of studio plates', async () => {
   const sites = compileFunction(source('architecture-sites') + '\nreturn ATLAS_SITES')();
-  assert.equal(Object.keys(sites).length, 52);
+  assert.equal(Object.keys(sites).length, 62);
   assert.deepEqual(Object.keys(atlas).sort(), Object.keys(sites).sort());
-  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 52);
-  let size = 0;
+  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 62);
+  const riverside = new Set([
+    'floodmonument', 'minsheng', 'corporateavenue', 'whiec', 'whicc',
+    'sakurapagoda', 'changtian', 'zhonghua', 'zhiyinspan', 'changfeng'
+  ]);
+  let size = 0, extra = 0;
   for (const [key, record] of Object.entries(atlas)) {
     const { point: [lon, lat], bearing, text } = sites[key];
     assert.ok(lon > 114 && lon < 114.5 && lat > 30.4 && lat < 30.7 && bearing >= 0 && bearing < 360, key);
@@ -320,8 +335,10 @@ test('every added site is independently decodable with a location and complete s
       assert.ok(!g.index || g.index.array.every(i => i < p.count), key);
       assert.ok(!part.transforms || part.transforms.every(Number.isFinite), key);
     }
-    size += record.data.length;
+    if (riverside.has(key)) extra += record.data.length;
+    else size += record.data.length;
   }
+  assert.ok(extra < 300_000, 'compressed riverside architecture: ' + extra);
   assert.ok(size < 1_600_000, 'compressed geometry alone, including base64: ' + size);
 });
 
@@ -348,7 +365,8 @@ test('new river crossings keep their metre-scale tower spacing and complete deck
     ['yangsigang', 2630, 231.9, [-850, 850]], ['qingchuanbridge', 302.93, 79.93, []],
     ['jianghanbridge', 322.37, 30.91, []],
     ['baishazhou', 1078, 174.75, [-309, 309]], ['tianxingzhou', 1092, 188.5, [-252, 252]],
-    ['gutian', 682, 76.63, [-126, 126]], ['yuehu', 500, 114.5, [-116, 116]]
+    ['gutian', 682, 76.63, [-126, 126]], ['yuehu', 500, 114.5, [-116, 116]],
+    ['zhiyinspan', 566.2, 30.75, []], ['changfeng', 372, 53.25, []]
   ]) {
     const {extent} = await study(key);
     const all = extent(), road = extent((_, material) => material === 'deck');
@@ -445,4 +463,24 @@ test('the stadium bowl stays open and the highest optical valley arch is on the 
     assert.ok(stadium.roof(0, d * 85) > 36);
     assert.ok(stadium.roof(d * 118, 0) > 22);
   }
+});
+
+test('the Han piers, pontoon, exhibition halls and waterfront towers retain their measured dimensions', async () => {
+  const zhiyin = await study('zhiyinspan'), arch = await study('changfeng');
+  for (const side of [-1, 1]) {
+    const column = zhiyin.extent(p => Math.abs(p.z - side * 67.5) < 5 && p.y < 12);
+    near((column.max.z + column.min.z) / 2, side * 67.5, .05);
+    const spring = arch.extent(p => Math.abs(p.z - side * 125.5) < 9 && p.y < 2);
+    near((spring.max.z + spring.min.z) / 2, side * 125.5, .05);
+  }
+  const blue = arch.extent((p, material) => material === 'archBlue' && Math.abs(p.z) < 2 && Math.abs(p.x) > 14.95 && p.y > 45);
+  near(blue.max.y - blue.min.y, 4.5, .19);
+  const ferry = await study('zhonghua');
+  const hull = ferry.extent((p, material) => material === 'tvWhite' && p.y < .76);
+  near(hull.max.x - hull.min.x, 90, .05);
+  near(hull.max.z - hull.min.z, 16, .05);
+  near(ferry.extent().max.y, 9.9, .05);
+  for (const [key, height] of Object.entries({
+    whiec: 51, whicc: 101, sakurapagoda: 31, floodmonument: 37, minsheng: 331.3, corporateavenue: 376
+  })) near((await study(key)).extent().max.y, height, .05);
 });

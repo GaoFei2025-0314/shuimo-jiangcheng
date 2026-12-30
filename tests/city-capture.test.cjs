@@ -38,7 +38,7 @@ function map(expanded) {
     base.add(new THREE.Group().add(mesh('proxy'))); // The nested skyline model must stay out of the capture.
     scene.add(base);
   }
-  const precincts = { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 6 };
+  const precincts = { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 9, expo: 1, eastlake: 2 };
   for (const key of Object.keys(precincts).flatMap(key => Array(precincts[key]).fill(key))) {
     const ground = new THREE.Group();
     ground.name = key + ' ' + scene.children.length;
@@ -114,7 +114,7 @@ test('all atlas sites, bridge approaches and courtyards survive the gzip round t
   const bridges = Object.values(sites).filter(site => site.region === '桥梁');
   assert.deepEqual(Object.keys(saved.landmarks).sort(), [...legacy, ...Object.keys(sites)].sort());
   assert.equal(saved.meshes.filter(item => item.atlasSite).length, Object.keys(sites).length + bridges.length);
-  assert.deepEqual(saved.atlasGrounds, { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 6 });
+  assert.deepEqual(saved.atlasGrounds, { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 9, expo: 1, eastlake: 2 });
   assert.ok(!saved.meshes.some(item => item.material === 'proxy'));
   assert.ok(saved.meshes.find(item => item.atlasGround === 'gude').colors);
   assert.deepEqual(saved.meshes.find(item => item.atlasSite === 'wuhanstation').matrix, saved.landmarks.wuhanstation.matrix);
@@ -136,7 +136,7 @@ test('partial bridge, campus and walking captures cannot pass as a complete map'
   assert.throws(() => validate(campus), /Incomplete grounds: whu/);
   campus.atlasGrounds = { ...city.atlasGrounds, whu: 2 };
   assert.throws(() => validate(campus), /Incomplete whu grounds/);
-  for (const district of ['transit', 'hankou']) {
+  for (const district of ['transit', 'hankou', 'eastlake']) {
     const [a, b] = city.meshes.filter(item => item.atlasGround === district);
     // Two meshes under one name must not conceal an omitted station or courtyard.
     const merged = city.meshes.map(item => item === b ? { ...b, group: a.group } : item);

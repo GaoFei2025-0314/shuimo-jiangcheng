@@ -239,7 +239,7 @@ function validateLandmarks(city) {
     if (sites[key] !== (directory[key].region === '桥梁' ? 2 : 1))
       throw new Error('Incomplete foundation or approach: ' + key);
   }
-  const precincts = { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 6 };
+  const precincts = { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 9, expo: 1, eastlake: 2 };
   const required = Object.keys(precincts);
   checkKeys('Grounds directory', Object.keys(city.atlasGrounds || {}), required);
   checkKeys('Grounds geometry', Object.keys(grounds), required);

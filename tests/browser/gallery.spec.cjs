@@ -55,7 +55,27 @@ test('the First Bridge gallery switches between the full span, a pier and the Wu
   expect(await page.evaluate(() => window.__testControls.maxZoom)).toBe(6);
 });
 
-test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 67 sites', async ({ page }) => {
+test('tower photographs leave room for the model in portrait and landscape', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?gallery#tower');
+  await expectGallery(page, 'tower', '黄鹤楼');
+  await page.locator('#study-open').click();
+  const dialog = page.locator('#gallery-study');
+  await expect(dialog.locator('#study-views button')).toHaveCount(14);
+  for (const viewport of [{ width: 320, height: 568 }, { width: 640, height: 320 }]) {
+    await page.setViewportSize(viewport);
+    for (const label of ['黄鹤归来', '龟蛇底座']) {
+      await dialog.getByRole('button', { name: label, exact: true }).click();
+      const image = dialog.locator('#study-plate');
+      await expect(image).toHaveAttribute('alt', '黄鹤楼 · ' + label);
+      await image.evaluate(image => image.decode());
+      expect((await image.boundingBox()).height).toBeGreaterThan(220);
+    }
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
+});
+
+test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 77 sites', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#unknown');
@@ -72,7 +92,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
   await page.locator('#gallery-grid').click();
   await expect(page.locator('#gallery-index')).toBeVisible();
   const options = page.locator('#gallery-list button[data-key]');
-  await expect(options).toHaveCount(67);
+  await expect(options).toHaveCount(77);
   const keys = await options.evaluateAll(buttons => buttons.map(b => b.dataset.key));
   await page.locator('#gallery-list button[data-key="bridge"]').click();
   await expect(page.locator('#gallery-index')).toBeHidden();
@@ -84,7 +104,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
     await page.locator('#gallery-next').click();
     await expect(page).not.toHaveURL(previous);
   }
-  expect(visited.size).toBe(67);
+  expect(visited.size).toBe(77);
   expect([...visited].sort()).toEqual(keys.sort());
   await expectGallery(page, 'bridge', '长江大桥');
   await page.locator('#gallery-prev').click();
@@ -131,7 +151,7 @@ test('new sites can be filtered, inspected up close and found again on the map',
   await page.locator('#gallery-grid').click();
   await page.locator('#gallery-regions').getByRole('button', { name: '桥梁' }).click();
   const options = page.locator('#gallery-list button:visible');
-  await expect(options).toHaveCount(11);
+  await expect(options).toHaveCount(13);
   await page.locator('#gallery-list [data-key="erqi"]').click();
   await expectGallery(page, 'erqi', '二七长江大桥');
   await page.locator('#bridge-views [data-shot="pier"]').click();
