@@ -813,7 +813,7 @@
   #study-title { font: 500 clamp(15px, 1.8vw, 22px)/1.5 var(--song); letter-spacing: .08em; margin: 0; }
   #study-plate { height: 100%; width: 100%; min-height: 0; object-fit: contain; background: #e9e6df; }
   #study-views { flex-wrap: wrap; padding: 4px 14px 10px; row-gap: 0; }
-  #study-views:has(:nth-child(7)) { max-height: 39dvh; overflow-y: auto; }
+  #study-views:has(:nth-child(7)) { box-sizing: border-box; max-height: 39dvh; overflow-y: auto; }
   #gallery-index::backdrop, #gallery-study::backdrop { background: rgba(34,31,26,.42); }
   #gallery-index header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; padding: 12px 18px 8px 30px; background: var(--paper); z-index: 1; }
   #gallery-index h2 { font: 400 26px var(--brush); letter-spacing: .14em; margin: 0; }

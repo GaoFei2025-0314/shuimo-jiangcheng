@@ -109,6 +109,26 @@ test('tower photographs leave room for the model in portrait and landscape', asy
   }
 });
 
+test('the last of the twenty-one ridge views remains accessible on compact screens', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?gallery#baiyun');
+  await expectGallery(page, 'baiyun', '白云阁');
+  await page.locator('#study-open').click();
+  const dialog = page.locator('#gallery-study');
+  await expect(dialog.locator('#study-views button')).toHaveCount(21);
+  for (const viewport of [{ width: 320, height: 568 }, { width: 640, height: 320 }]) {
+    await page.setViewportSize(viewport);
+    const last = dialog.locator('[data-view="park_yuefei-relief"]');
+    await last.click();
+    await expect(last).toBeInViewport();
+    const image = dialog.locator('#study-plate');
+    await image.evaluate(image => image.decode());
+    await expect(image).toHaveAttribute('alt', '白云阁 · 青石浮雕');
+    expect((await image.boundingBox()).height).toBeGreaterThan(220);
+    expect(await dialog.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight)).toBe(true);
+  }
+});
+
 test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 90 models', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
