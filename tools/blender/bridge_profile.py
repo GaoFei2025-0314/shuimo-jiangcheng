@@ -18,6 +18,7 @@ PIERS = tuple(sorted([a + k * SPAN for a, _ in UNITS for k in (1, 2)]
 CARRIAGE, WALK = 18.0, 2.25
 WIDTH = CARRIAGE + 2 * WALK
 TRACKS, GAUGE = (-2.05, 2.05), 1.435
+RAIL_HEAD, MAP_RAIL_HEAD = .083, .14
 TRUSS_X = 5.9
 # The water plane is a display datum. Changing the water stage changes the
 # exposed cutwaters, not the depth of the truss or the height of a bridgehead.
@@ -33,6 +34,12 @@ BASE, TOP = -27.2, 7.8  # Relative to the upper pavement.
 # and set the actual roof width against the frontal photograph.
 ROOF_SECTION = ((.065, .424), (.055, .427), (.045, .431),
                 (.035, .436), (.025, .444), (.020, .453))
+
+
+def rail_offsets(head_width):
+    """Rail centres either side of a track axis, gauged between the inner faces."""
+    offset = (GAUGE + head_width) / 2
+    return -offset, offset
 
 
 def roof_profile():

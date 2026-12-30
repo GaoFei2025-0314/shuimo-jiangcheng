@@ -55,6 +55,21 @@ function near(actual, expected, tolerance) {
   assert.ok(Math.abs(actual - expected) <= tolerance, `expected ${expected} ± ${tolerance}, got ${actual}`);
 }
 
+test('both Jingguang tracks keep standard gauge between the inner rail faces at both detail levels', async () => {
+  // Sample the exposed ends of the rails, away from the truss and station buildings.
+  for (const [key, top, end] of [['bridge_metric', 22.5355, 668], ['bridge', 7.835, 104]]) {
+    const { extent } = await study(key);
+    for (const track of [-2.05, 2.05]) {
+      const head = (p, material) => material === 'ink' && Math.abs(p.y - top) < .005 &&
+        Math.abs(p.z) > end && Math.abs(p.x - track) < .9;
+      const left = extent((p, m) => head(p, m) && p.x < track);
+      const right = extent((p, m) => head(p, m) && p.x > track);
+      // The shipped geometry quantizes positions to roughly 8 mm.
+      near(right.min.x - left.max.x, 1.435, .009);
+    }
+  }
+});
+
 test('Red Chamber keeps its two open courts, seven bays on each side and projecting portico', async () => {
   const { extent, roof, front } = await study('honglou');
   const walls = extent(p => p.y > 1.5 && p.y < 10).getSize(new THREE.Vector3());

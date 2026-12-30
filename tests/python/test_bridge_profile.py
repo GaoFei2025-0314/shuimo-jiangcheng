@@ -32,6 +32,13 @@ class WuhanBridgeTests(unittest.TestCase):
             self.assertEqual(bridge.level(bridge.MAIN*bank), bridge.ROAD)
             self.assertLess(bridge.level(bridge.end(bank)), bridge.ROAD)
 
+    def test_track_gauge_measures_inside_faces_in_map_and_study(self):
+        for width in (bridge.RAIL_HEAD, bridge.MAP_RAIL_HEAD):
+            for axis in bridge.TRACKS:
+                left, right = (axis + dx for dx in bridge.rail_offsets(width))
+                self.assertAlmostEqual(right - width / 2 - (left + width / 2), 1.435)
+                self.assertAlmostEqual((left + right) / 2, axis)
+
     def test_cross_section_and_pavilion_clearance(self):
         self.assertEqual(bridge.CARRIAGE, 18)
         self.assertEqual(bridge.WIDTH, 22.5)
