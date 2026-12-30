@@ -919,6 +919,30 @@ test('the tea stall and courtyard entrances meet the riverside lanes at walking 
       if (side.count !== walk.geometry.getAttribute('position').count ||
           ![-1,0,1].every(value => samples.has(value))) issues.push(walk.name);
     }
+    // 主街与过门石径共用沿程坐标。拼接的街道分段各延长 .02，避免端点露出地面。
+    const paving = scene.children.filter(m => m.geometry?.attributes.pavingUV || m.geometry?.attributes.walkRun);
+    for (const name of ['City streets', '武昌里分门前石径接支巷', '汉阳茶案前埕接支巷',
+      '汉口真实街区里巷', '武昌真实街区里巷', '汉阳真实街区里巷']) {
+      if (!paving.some(m => m.name === name)) issues.push(name + ' missing paving coordinates');
+    }
+    for (const mesh of paving) {
+      const {position, pavingUV, walkRun, walkEdge} = mesh.geometry.attributes;
+      const across = pavingUV ?? walkEdge, run = pavingUV ?? walkRun;
+      if (across?.count !== position.count || run.count !== position.count) {
+        issues.push(mesh.name + ' incomplete paving');
+        continue;
+      }
+      let extent = 0;
+      for (let i = 0; i < run.count; i++) {
+        const side = across.getX(i), distance = pavingUV ? pavingUV.getY(i) : walkRun.getX(i);
+        if (!(Math.abs(side) <= 1.0001 && Number.isFinite(distance) && distance >= -.021)) {
+          issues.push(mesh.name + ' invalid paving at ' + i);
+          break;
+        }
+        extent = Math.max(extent, distance);
+      }
+      if (extent <= 0) issues.push(mesh.name + ' empty paving run');
+    }
     const down = new THREE.Vector3(0,-1,0);
     for (const [bank,frontage] of [['汉阳','汉阳茶案前埕接支巷'],['武昌','武昌里分门前石径接支巷']]) {
       const pathName = bank+'滨水通街支巷';

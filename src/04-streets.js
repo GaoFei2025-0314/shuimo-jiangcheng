@@ -144,7 +144,7 @@
   const CORE_ROUTE_STYLE = {
     main: { label: '干道', plain: true, edged: true },
     street: { label: '街道', plain: true, edged: true },
-    lane: { label: '里巷', earthy: true },
+    lane: { label: '里巷', earthy: true, edged: true },
     walk: { label: '步行街', material: 'BankStone', edged: true }
   };
   const CORE_PIECE_MIN = 3;

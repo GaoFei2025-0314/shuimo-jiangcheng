@@ -85,13 +85,13 @@
     const hankou = '汉口商埠', bank = yangtzeLowerWest;
     const waterside = (i, offset) => bankPoint(bank,i,1,offset);
     const coast = bank.slice(2, 31).map((_,i) => waterside(i+2,18.8));
-    route({ name: '沿江大道与里分支巷', group: hankou, points: coast, width: 3.5 });
+    route({ name: '沿江大道与里分支巷', group: hankou, points: coast, width: 3.5, edged: true });
     for (const i of [6, 12, 20]) {
       route({ name: '江汉关沿江码头', group: hankou,
         points: [waterside(i,19.1), waterside(i,9.4), waterside(i,4.5), waterside(i,1.55)],
-        width: i === 12 ? 4.6 : 2.15, material: 'BankStone', terrace: true });
+        width: i === 12 ? 4.6 : 2.15, material: 'BankStone', terrace: true, edged: true });
     }
-    route({ name: '沿江大道与里分支巷', group: hankou, width: 2.6,
+    route({ name: '沿江大道与里分支巷', group: hankou, width: 2.6, edged: true,
       points: [waterside(10,19), waterside(10,35.5),
         {x:AT.watertower.x+12,z:AT.watertower.z+12}, {x:AT.watertower.x-10,z:AT.watertower.z+12},
         {x:AT.watertower.x-31,z:AT.watertower.z+1}] });
@@ -111,7 +111,7 @@
         if (rear && i+.28 < end)
           lot(j % 3 === 0 ? 'arcade' : 'lane',frontage(i+.28,39.8),yaw,.72,.71+(j % 3)*.12);
       }
-      route({name:'沿江铺面石板人行道',group:hankou,width:2.8,material:'BankStone',
+      route({name:'沿江铺面石板人行道',group:hankou,width:2.8,material:'BankStone',edged:true,
         points:[frontage(start-.18,21.65),frontage((start+end)/2,21.65),frontage(end+.18,21.65)]});
       cityGround.verges.push(frontage((start+end)/2,14.7));
     }

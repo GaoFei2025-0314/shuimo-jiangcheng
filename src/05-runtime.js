@@ -15,7 +15,7 @@
     core:    orbit({ x: -66, z: -42 }, 60, 320, -15, 13.5),
     tower:   orbit(AT.tower, terrainTop(AT.tower.x, AT.tower.z) + 13, 100, -48, 13),
     bridge:  orbit(AT.bridge, 6.2, 174, -71, 11),
-    qc:      orbit(qc.position, qc.position.y + 7, 112, 65, 8),
+    qc:      orbit(qc.position, qc.position.y + 7, 112, 79, 7),
     tv:      orbit(AT.tv, 82, 350, 104, 7),
     customs: orbit(customs.position, 19, 114, 129, 10),
     wuda:    orbit(wudaAt, terrainTop(wudaAt.x, wudaAt.z) + 2.35, 112, 143, 28),
@@ -327,7 +327,7 @@
   const qintaiGroundY = plantingSurface(qintai.position.x, qintai.position.z) ?? terrainTop(qintai.position.x, qintai.position.z);
   const scenicWalkViews = {
     // 贴着花冠望向中券门，保留瓦檐上方的天光。
-    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, 22.85, -34, 5.4)],
+    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, -17.5, -37.1, 5.4)],
     'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x - 4, LAND_Y + 3.8, xingyin.position.z - 1, -17.5, 53, 15)],
     'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 3.7, 68, 63, 12.5, 0, 17.6, 0)],
     'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
@@ -1563,7 +1563,8 @@
               float toOchre=h<OCHRE0 ? OCHRE0-h : OCHRE0+TAU-h;
               t=toIndigo<toOchre ? INDIGO1 : OCHRE0;
             }
-            C=min(C,t<2.5 ? .06 : .021);
+            // 赭石和花青交界先退入淡墨，避免一条生硬的色阶横截水面、林坡。
+            C=min(C,t<2.5 ? .06 : .021)*smoothstep(.0,.36,abs(h-2.));
           } else {
             float warm0 = mix(OCHRE0, .18, clamp(uSpring, 0., 1.));
             warm0 = mix(warm0, .48, clamp(uAutumn, 0., 1.));
@@ -1577,7 +1578,7 @@
             float capW = .06 + .006*uSpring + .015*uAutumn;
             float capC = .021 + .005*uSpring;
             float fade = mix(1., .62, clamp(uRain, 0., 1.)) * mix(1., .36, clamp(uFlakes, 0., 1.));
-            C=min(C,(t<2.5 ? capW : capC)*fade);
+            C=min(C,(t<2.5 ? capW : capC)*fade)*smoothstep(.0,.48,abs(h-splitG));
           }
           lab.yz=C*vec2(cos(t),sin(t));
           lms=mat3(1.,1.,1.,.3963377774,-.1055613458,-.0894841775,.2158037573,-.0638541728,-1.2914855480)*lab;
@@ -1661,16 +1662,20 @@
             color=mix(color,qianjiang(color),palette);
           }
           #ifdef CONTOUR
+            // 自由拉近到门前，墙和瓦已由材质分出明暗。减少二次积墨，最深的匾额与线脚照常收笔。
+            // 漫游有独立的街巷设色，此时 uFocusStrength 为零。
+            float density=1.-.74*uFocusStrength*(1.-smoothstep(23.,50.,surfaceDepth*fovRatio))
+                         *smoothstep(.07,.28,lightness(color));
             if(surfaceDepth>0.){
-              float deepMask=smoothstep(.64,.24,lightness(color))*(1.-smoothstep(480.,950.,surfaceDepth*fovRatio));
-              color=mix(color,pow(max(color,0.),vec3(1.94)),deepMask*.54);
+              float deepMask=(1.-smoothstep(.24,.64,lightness(color)))*(1.-smoothstep(480.,950.,surfaceDepth*fovRatio));
+              color=mix(color,pow(max(color,0.),vec3(1.94)),deepMask*.54*density);
             }
             if(uMassing>0. && surfaceDepth>0. && uFocusStrength>0.){
               // 三值稿：画心压深一层墨，画心之外退向纸色，让最深的墨只留在主景上。
               float away=focusWashAt(surfaceAt.xz);
-              float load=(1.-away)*uFocusStrength*uMassing;
-              float shadeMask=(1.-away)*uFocusStrength*smoothstep(.64,.24,lightness(color));
-              color=mix(color,pow(color,vec3(1.88)),load*uFocusInk);
+              float deposit=(1.-away)*uFocusStrength*density;
+              float shadeMask=deposit*(1.-smoothstep(.24,.64,lightness(color)));
+              color=mix(color,pow(max(color,0.),vec3(1.88)),deposit*uMassing*uFocusInk);
               color=mix(color,pow(max(color,0.),vec3(1.94)),shadeMask*.52);
               color=mix(color,paper,away*uMassing*.24);
             }
@@ -2313,7 +2318,9 @@
       cancelNearLaneShadowTimer();
     }
     controls.maxPolarAngle=Math.PI*THREE.MathUtils.lerp(.47,.55,streetView);
-    cityCloseFade.value.set(6 - 5.4*streetView, 14 - 11.5*streetView);
+    // 沿巷转进院落时先收窄相机附近的淡出带，避免对面屋檐出现透底的网点。
+    const streetFade = streetView * (1.5 - .5 * streetView);
+    cityCloseFade.value.set(6 - 5.4*streetFade, 14 - 11.5*streetFade);
     camU.uCam.value.copy(camera.position);
 
     const dist = camera.position.distanceTo(controls.target);
@@ -2341,6 +2348,8 @@
     const atRedChamber = 1 - THREE.MathUtils.smoothstep(Math.hypot(
       controls.target.x-honglou.position.x, controls.target.z-honglou.position.z), 10, 32);
     const courtyard = atRedChamber * (1-THREE.MathUtils.smoothstep(eqDist, 120, 220));
+    const atPavilion = 1 - THREE.MathUtils.smoothstep(controls.target.distanceTo(qc.position), 9, 18);
+    camU.uPavilionMist.value.set(dist, .97*atPavilion*(1-streetView)*(1-THREE.MathUtils.smoothstep(eqDist, 120, 220)));
     // 全城总览把雾推后一程；窄视角景点以画心平面为锚，雾带厚度按等效跨度给足。
     const fogLead = activeView === 'home' && cameraMode === 'preset' ? .2 : .55;
     const cityNear = Math.max(55, dist - eqDist * fogLead);

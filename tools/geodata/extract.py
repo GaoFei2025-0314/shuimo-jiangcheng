@@ -253,9 +253,20 @@ def lake_dry_guard(g):
 
 
 def lake_outlines(wbm, river_s, g):
-    """东湖 σ=300 米取势不变；其余城中湖 σ=45 米并应用旱地走廊保护，按面积加密月湖等轮廓。"""
-    big = _lakes(wbm, river_s, g, 300.0, .3, only='东湖')
-    assert big, '没找到东湖'
+    """东湖保留狭湾与半岛，听涛段沿用两座步桥的放样岸线。其余湖避开旱地走廊。"""
+    big = _lakes(wbm, river_s, g, 85.0, .3, only='东湖', tolerance=2.1)
+    broad = _lakes(wbm, river_s, g, 300.0, .3, only='东湖')
+    assert big and broad, '没找到东湖'
+    def shore_span(points):
+        e, n = to_m(*np.asarray(points).T)
+        ex, nx = to_m(114.37112, 30.56733)  # 行吟阁
+        ix = np.flatnonzero(np.hypot(e-ex, n-nx) < 1350)
+        return int(ix.min()), int(ix.max()) + 1
+    pts, bank = big[0]['pts'], broad[0]['pts']
+    i, j = shore_span(pts)
+    a, b = shore_span(bank)
+    pts[i:j] = bank[a:b]
+    assert not _ring_self_intersects(pts), '听涛岸线交叉'
     dry_guard = lake_dry_guard(g)
     small = _lakes(wbm, river_s, g, 45.0, .032, skip=big[0]['_comp'],
                    dry_guard=dry_guard, bbox=LAKE_BBOX, level=.45, unnamed_min=.070, refine=True)
@@ -264,13 +275,22 @@ def lake_outlines(wbm, river_s, g):
         extra = _lakes(wbm, river_s, g, 32.0, .028, only='莲花湖', skip=big[0]['_comp'],
                        dry_guard=dry_guard, bbox=LAKE_BBOX, level=.38, refine=True)
         small.extend(extra)
+    # 向汉阳西侧及武昌南侧延伸，仅收取主窗口外占地较大的独立水面。
+    outer = _lakes(wbm, river_s, g, 60., .48, skip=big[0]['_comp'],
+                   bbox=(114.174, 30.46, 114.45, 30.625), tolerance=2.6)
+    for lake in outer:
+        r, c = np.nonzero(lake['_comp'])
+        x, y = g.ll(r.mean(), c.mean())
+        if (x < LAKE_BBOX[0] or y < LAKE_BBOX[1]) and not any(
+                np.any(other['_comp'][r, c]) for other in small):
+            small.append(lake)
     lakes = big + small
     lakes.sort(key=lambda L: (L['name'] != '东湖', -L['area_km2']))
     assert lakes and lakes[0]['name'] == '东湖', '没找到东湖'
     return lakes
 
 
-def _lakes(wbm, river_s, g, sigma_m, min_km2, only=None, skip=None, dry_guard=None, bbox=BBOX, level=.5, unnamed_min=None, refine=False):
+def _lakes(wbm, river_s, g, sigma_m, min_km2, only=None, skip=None, dry_guard=None, bbox=BBOX, level=.5, unnamed_min=None, refine=False, tolerance=1.2):
     src = (wbm == 2) & ~dry_guard if dry_guard is not None else (wbm == 2)
     field = gauss(src, g, sigma_m)
     if dry_guard is not None:
@@ -313,7 +333,7 @@ def _lakes(wbm, river_s, g, sigma_m, min_km2, only=None, skip=None, dry_guard=No
             fk[dry_guard] = 0
         cs = measure.find_contours(fk, level)
         raw_ring = max(cs, key=len)
-        tol = (0.20 if area < .5 else 0.78) if refine else 1.2
+        tol = (0.20 if area < .5 else 0.78) if refine else tolerance
         pts = None
         for attempt in range(8):
             ring = measure.approximate_polygon(raw_ring, tolerance=tol + attempt * 0.25)[:-1]

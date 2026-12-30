@@ -603,3 +603,26 @@ test('Yangtze compound levees, Guishan/Sheshan bluffs and Song-painting washes f
   expect(section.minAlpha).toBeCloseTo(0, 3);
   expect(section.maxAlpha).toBeCloseTo(1, 3);
 });
+
+test('landmark backfill blends into the hills without abrupt steps', async ({ page }) => {
+  await page.goto('/?debug');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const slopes = await page.evaluate(() => {
+    const grades = {};
+    for (const m of window.__dbg.scene.children) {
+      if (!m.name.endsWith('山肩') || !m.geometry?.index?.count) continue;
+      const p = m.geometry.attributes.position, ids = m.geometry.index.array;
+      let max = 0;
+      for (let k = 0; k < ids.length; k++) {
+        const a = ids[k], b = ids[k%3 === 2 ? k-2 : k+1];
+        const length = Math.hypot(p.getX(a)-p.getX(b),p.getZ(a)-p.getZ(b));
+        max = Math.max(max, Math.abs(p.getY(a)-p.getY(b))/length);
+      }
+      grades[m.name] = max;
+    }
+    return grades;
+  });
+  for (const name of ['黄鹤楼 · 山肩', '龟山电视塔 · 山肩', '东湖 · 楚天台 · 山肩'])
+    expect(slopes[name], name).toBeGreaterThan(0);
+  for (const [name, max] of Object.entries(slopes)) expect(max, name).toBeLessThan(.86);
+});

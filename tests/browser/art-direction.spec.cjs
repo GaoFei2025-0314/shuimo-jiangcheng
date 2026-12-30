@@ -28,6 +28,27 @@ test('hero frames keep the notan, focus and qianjiang palette', async ({ page },
   }
 });
 
+// 同机位只看檐下回廊，不让白天、台阶或远山的亮度掩盖窗棂与柱网连成一片的情况。
+test('map landmarks keep lit panels between ground-floor ink strokes', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  for (const [view, region] of [
+    ['tower', [.519, .545, .608, .573]],
+    ['qc', [.393, .366, .543, .412]]
+  ]) {
+    await page.locator('#b-' + view).click();
+    await expect(page.locator('#b-' + view)).toHaveAttribute('aria-pressed', 'true');
+    await page.evaluate(() => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))));
+    const panel = await measure(page, await page.screenshot({ animations: 'disabled' }), {
+      region, exclude: [], focus: [.5, .5, 1]
+    });
+    expect(panel.black, view + ' blocked shadows').toBeLessThan(.45);
+    expect(panel.mid, view + ' light filtering through').toBeGreaterThan(.2);
+    expect(panel.focusDetail, view + ' lattice strokes').toBeGreaterThan(.045);
+  }
+});
+
 test('scroll mounting keeps yingwuzhou title single-line, TV tower spire in frame, and soil hues warm', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
