@@ -394,7 +394,7 @@ class Part:
             if pole0 and pole1:
                 continue
             if pole0:
-                faces.extend((a0, b0 + k, b0 + (k + 1) % sides) for k in range(sides))
+                faces.extend((a0, b0 + (k + 1) % sides, b0 + k) for k in range(sides))
             elif pole1:
                 faces.extend((a0 + k, a0 + (k + 1) % sides, b0) for k in range(sides))
             else:

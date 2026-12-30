@@ -238,8 +238,12 @@ def crane(site, side, motif, x, z, sign, pose):
     oval(feather, side, x + sign * a, z + b, .044, .032, .214, .046)
     dx, dz = {"bow": (.074, -.125), "call": (.036, .121),
               "rest": (-.118, -.071)}.get(pose, (.127, -.015))
-    upright(body, side, local([(a - .012, b), (a + .008, b + .014),
-                               (a + dx, b + dz), (a, b - .01)]), -.268, -.22)
+    if pose == "call":
+        # The upturned bill starts beside the eye. Its base wraps under the tip.
+        bill = [(.013, -.005), (.034, .003), (dx, dz), (.011, .015)]
+    else:
+        bill = [(-.012, 0), (.008, .014), (dx, dz), (0, -.01)]
+    upright(body, side, local([(a + u, b + v) for u, v in bill]), -.268, -.22)
     oval(cut, side, x + sign * a, z + b + .012, .006, .006, .254, .017, 8)
     # A fan of overlapping tapered vanes leaves an engraved shadow between layers.
     for i in range(6):

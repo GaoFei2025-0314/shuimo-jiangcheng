@@ -143,6 +143,25 @@ def fin(part, origin, direction, outline, scale, thickness):
     part.solid(verts, faces)
 
 
+def gallery_purlins(timber, radius, eave, bay, wing):
+    """Bear the saddle and both side slopes on the existing gallery trusses."""
+    half = radius * .425
+    front = -radius + .24
+    inset = radius * .84 - .24
+    _, y, z = bay[len(bay)//2]
+    # The purlins project into the 0.17-thick tile bed, below its outer skin.
+    timber.box((0, y, z-.218), (2*half+.247, .194, .188))
+    for x in (-half, -half/3, half/3, half):
+        timber.beam((x, front, eave-.145), (x, y, z-.248), .185, .186)
+    start, y, z = wing[0]
+    end = wing[-1][0]
+    for sign in (-1, 1):
+        timber.box((sign*(start+end)/2, y, z-.218), (end-start-.129, .194, .188))
+        for x, t in ((half, .19), (inset, .81)):
+            u = start + t*(end-start)
+            timber.beam((sign*x, -inset, eave-.606), (sign*u, y, z-.248), .185, .186)
+
+
 def roof(level, neck, eave, web, parts):
     """Join four projecting roofs to a square hip, keeping the twelve corners distinct."""
     reach, span, heights = EAVES[level]
@@ -222,6 +241,8 @@ def roof(level, neck, eave, web, parts):
         wings.append([(valley + (r-valley)*i/7, -r,
                        h + 1.03 * (i/7)**4.8 * (1-t)**2.5) for i in range(8)])
     sheet(rows)
+    if not web and 0 < level < 4:
+        gallery_purlins(fascia, WIDTHS[level]*UNIT/2, eave, rows[-2], wings[-2])
     for sign, idx in ((-1, 0), (1, -1)):
         flank = wings if sign > 0 else [[(-x, y, z) for x, y, z in reversed(row)] for row in wings]
         sheet(flank)
@@ -272,7 +293,10 @@ def gallery(level, radius, floor, eave, parts):
     deck.finish()
     core = Part(f'{level+1} · 内厅', 'shadow')
     wall = radius * (.62 if ground else .61)
-    core.prism(clipped_square(wall, wall*.17), floor, eave+.12)
+    # Continue the inner hall behind the roof to the underside of the next
+    # 0.42-deep gallery deck. The first storey has a deeper recessed band.
+    head = elevation(FLOORS[level+1])-.39 if 0 < level < 4 else eave+.12
+    core.prism(clipped_square(wall, wall*.17), floor, head)
     if ground:
         core.prism(clipped_square(wall, .55), eave, elevation(FLOORS[1])-.65)
     core.finish()
