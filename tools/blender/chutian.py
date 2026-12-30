@@ -18,6 +18,7 @@ WINGS = 25.2
 BOARD_Y = AXIS - 3.70
 BOARD_Z = 33.535
 DETAILS = (
+    ("phoenix", "屋脊与铜凤", (0, AXIS, 37.23), (.53, -1., .098), 6.72),
     ("plaque", "五层题匾与檐铃", (0, BOARD_Y, BOARD_Z), (-.045, -1, -.095), 10.9),
 )
 

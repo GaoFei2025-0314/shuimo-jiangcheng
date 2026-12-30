@@ -30,23 +30,6 @@ test('the map and atlas open their selected model and the lakeside pavilion retu
   await expect(page.locator('#cardTitle')).toContainText('行吟阁', STARTUP);
 });
 
-test('old scenery bookmarks open the enclosing exhibit and restore its map location', async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/?gallery#moshan_gate');
-  await expectGallery(page, 'chutian', '楚天台');
-  await page.locator('#study-open').click();
-  await expect(page.locator('#study-views button')).toHaveCount(2);
-  await expect(page.locator('#study-views [data-view="chutian-plaque"]')).toBeVisible();
-  await page.keyboard.press('Escape');
-  await page.evaluate(() => { location.hash = 'park_spring'; });
-  await expectGallery(page, 'baiyun', '白云阁');
-  await page.locator('#gallery-back').click();
-  await expect(page.locator('#cardTitle')).toHaveText('白云阁', STARTUP);
-  await page.evaluate(() => { location.hash = 'view=whugate&season=spring'; });
-  await expect(page).toHaveURL(/#view=wuda&season=spring$/);
-  await expect(page.locator('#cardTitle')).toContainText('老斋舍');
-});
-
 test('a courtyard detail opens its own model and links to the same map location', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
@@ -63,22 +46,22 @@ test('a courtyard detail opens its own model and links to the same map location'
   await expect(page.locator('#study-plate')).toHaveAttribute('alt', /塔座与覆莲/);
 });
 
-test('a ridge plate opens its own gallery model and returns to its square on the hill', async ({ page }) => {
+test('a ridge plate opens its own gallery model and returns to that gateway on the hill', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await ready(page);
   await page.locator('#atlas-open').click();
   await page.locator('#atlas-site').selectOption('baiyun');
   for (let i = 0; i < 4; i++) await page.locator('#atlas-craft').click();
-  await expect(page.locator('#atlas-plate')).toHaveAttribute('alt', /岳飞广场/);
+  await expect(page.locator('#atlas-plate')).toHaveAttribute('alt', /春坊/);
   await page.locator('#atlas-gallery').click();
-  await expectGallery(page, 'park_yuefei', '岳飞广场');
-  await expect(page.locator('#gallery-back')).toHaveAttribute('href', /#view=park_yuefei$/);
+  await expectGallery(page, 'park_spring', '春坊');
+  await expect(page.locator('#gallery-back')).toHaveAttribute('href', /#view=park_spring$/);
   await page.locator('#gallery-back').click();
-  await expect(page).toHaveURL(/#view=park_yuefei$/);
-  await expect(page.locator('#cardTitle')).toContainText('岳飞广场', STARTUP);
+  await expect(page).toHaveURL(/#view=park_spring$/);
+  await expect(page.locator('#cardTitle')).toContainText('春坊', STARTUP);
   await page.locator('#atlas-open').click();
   await expect(page.locator('#atlas-site')).toHaveValue('baiyun');
-  await expect(page.locator('#atlas-plate')).toHaveAttribute('alt', /岳飞广场/);
+  await expect(page.locator('#atlas-plate')).toHaveAttribute('alt', /春坊/);
 });
 
 test('the First Bridge gallery switches between the full span, a pier and the Wuchang gate', async ({ page }) => {
@@ -112,10 +95,10 @@ test('tower photographs leave room for the model in portrait and landscape', asy
   await expectGallery(page, 'tower', '黄鹤楼');
   await page.locator('#study-open').click();
   const dialog = page.locator('#gallery-study');
-  await expect(dialog.locator('#study-views button')).toHaveCount(9);
+  await expect(dialog.locator('#study-views button')).toHaveCount(14);
   for (const viewport of [{ width: 320, height: 568 }, { width: 640, height: 320 }]) {
     await page.setViewportSize(viewport);
-    for (const label of ['瞰川亭', '揽虹亭']) {
+    for (const label of ['黄鹤归来', '龟蛇底座']) {
       await dialog.getByRole('button', { name: label, exact: true }).click();
       const image = dialog.locator('#study-plate');
       await expect(image).toHaveAttribute('alt', '黄鹤楼 · ' + label);
@@ -126,13 +109,13 @@ test('tower photographs leave room for the model in portrait and landscape', asy
   }
 });
 
-test('the last of the nine ridge views remains accessible on compact screens', async ({ page }) => {
+test('the last of the twenty-one ridge views remains accessible on compact screens', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#baiyun');
   await expectGallery(page, 'baiyun', '白云阁');
   await page.locator('#study-open').click();
   const dialog = page.locator('#gallery-study');
-  await expect(dialog.locator('#study-views button')).toHaveCount(9);
+  await expect(dialog.locator('#study-views button')).toHaveCount(21);
   for (const viewport of [{ width: 320, height: 568 }, { width: 640, height: 320 }]) {
     await page.setViewportSize(viewport);
     const last = dialog.locator('[data-view="park_yuefei-relief"]');
@@ -146,7 +129,7 @@ test('the last of the nine ridge views remains accessible on compact screens', a
   }
 });
 
-test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 82 models', async ({ page }) => {
+test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 90 models', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#unknown');
@@ -163,11 +146,8 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
   await page.locator('#gallery-grid').click();
   await expect(page.locator('#gallery-index')).toBeVisible();
   const options = page.locator('#gallery-list button[data-key]');
-  await expect(options).toHaveCount(82);
+  await expect(options).toHaveCount(90);
   const keys = await options.evaluateAll(buttons => buttons.map(b => b.dataset.key));
-  expect(keys).toEqual(expect.arrayContaining(['tiemen', 'park_stupa', 'park_yuefei']));
-  for (const key of ['whugate', 'park_paifang', 'park_cranes', 'moshan_gate',
-    'park_spring', 'park_summer', 'park_autumn', 'park_winter']) expect(keys).not.toContain(key);
   await page.locator('#gallery-list button[data-key="bridge"]').click();
   await expect(page.locator('#gallery-index')).toBeHidden();
   await expectGallery(page, 'bridge', '长江大桥');
@@ -178,7 +158,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
     await page.locator('#gallery-next').click();
     await expect(page).not.toHaveURL(previous);
   }
-  expect(visited.size).toBe(82);
+  expect(visited.size).toBe(90);
   expect([...visited].sort()).toEqual(keys.sort());
   await expectGallery(page, 'bridge', '长江大桥');
   await page.locator('#gallery-prev').click();

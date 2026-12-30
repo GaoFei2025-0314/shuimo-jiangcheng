@@ -372,7 +372,8 @@
   // stand on short level landings. Sample the hillside under both edges of each
   // tread so the retaining stone reaches the earth even across a steep bank.
   async function buildTowerRidge() {
-    // All six pieces sit on the ridge, including the four gateways along the path.
+    // These small exhibits also open independently from the gallery. Only
+    // the map needs all six at once, in the same frame as the hillside.
     const models = Object.assign({}, ...await Promise.all(
       ridgeSites.map(({key}) => unpackArchitecture(STUDIO_MODELS[key]))));
     const group = '黄鹤楼公园山脊';
@@ -395,7 +396,7 @@
       const asset = builtLandmark(key, models[key]);
       delete asset.userData.modelKey;
       asset.userData.parkAsset = key;
-      asset.userData.name = asset.name = RIDGE_STUDIES[key]?.title ?? SEASON_GATES[key];
+      asset.userData.name = asset.name = RIDGE_STUDIES[key].title;
       asset.scale.setScalar(scale);
       asset.rotation.y = yaw;
       asset.position.set(at.x, floor, at.z);

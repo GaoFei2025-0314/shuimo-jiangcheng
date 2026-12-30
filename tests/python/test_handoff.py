@@ -38,12 +38,11 @@ class HandoffTests(unittest.TestCase):
         from tools.blender.handoff import catalogue
 
         sites = catalogue()
-        companions = ("tiemen", "park_stupa", "park_pavilion", "park_pavilion_north",
-                      "park_bell", "park_yuefei")
-        main = [key for key in KEYS if key != "whugate"]
-        self.assertEqual(tuple(sites), (*main, *ORIGINAL, *companions))
-        self.assertEqual(len(sites), 82)
-        self.assertIn("whugate", KEYS)
+        companions = ("tiemen", "moshan_gate", "park_stupa", "park_paifang",
+                      "park_pavilion", "park_pavilion_north", "park_cranes", "park_bell",
+                      "park_spring", "park_summer", "park_autumn", "park_winter", "park_yuefei")
+        self.assertEqual(tuple(sites), (*KEYS, *ORIGINAL, *companions))
+        self.assertEqual(len(sites), 90)
         for key in companions:
             self.assertIn(sites[key]["view"], sites)
             self.assertEqual(sites[key]["region"], sites[sites[key]["view"]]["region"])
@@ -60,18 +59,15 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(tuple(groups), tuple(sites))
         self.assertEqual([views[0] for views in groups.values()], list(sites))
         keys = [key for views in groups.values() for key in views]
-        self.assertEqual(len(set(keys)), 248)
-        self.assertEqual(len(keys), 248)
+        self.assertEqual(len(set(keys)), 273)
+        self.assertEqual(len(keys), 273)
+        self.assertEqual(groups["chumarket"], ["chumarket", "chumarket-portal", "chumarket-lane",
+                                               "chumarket-terrace", "chumarket-shops", "chumarket-lattice"])
+        self.assertIn("chutian-phoenix", groups["chutian"])
+        self.assertIn("whugate-name", groups["whugate"])
         self.assertIn("tower-plaque-north", groups["tower"])
         self.assertIn("park_stupa-lotus", groups["park_stupa"])
         self.assertNotIn("tower-park", keys)
-        self.assertNotIn("chutian-phoenix", keys)
-        self.assertEqual(groups["chumarket"], ["chumarket", "chumarket-shops", "chumarket-lattice",
-                                               "chumarket-terrace"])
-        self.assertEqual(groups["chutian"], ["chutian", "chutian-plaque"])
-        self.assertFalse(any(k.startswith(("park_cranes", "park_paifang", "moshan_gate", "whugate",
-                                          "park_spring", "park_summer", "park_autumn", "park_winter"))
-                             for k in keys))
         self.assertNotIn("gude-reference-front", keys)
 
     def test_plate_archive_rejects_truncated_render(self):

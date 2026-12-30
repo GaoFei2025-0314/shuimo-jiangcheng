@@ -320,6 +320,10 @@
       details: [['casting','蒲牢与水纹','钟顶的蒲牢和钟裙的水纹，把铸铜材质分出细密的层次。'],
                 ['joinery','钟架梁柱','从柱边抬头，可以看见楚式抬梁和深红色漆饰。']]
     },
+    park_spring: { title: '四季牌坊 · 春坊', west: '煙繞鶴樓', east: '綠滿高觀' },
+    park_summer: { title: '四季牌坊 · 夏坊', west: '荷風送香', east: '竹露滴清' },
+    park_autumn: { title: '四季牌坊 · 秋坊', west: '白花浪濺', east: '紅葉林籠' },
+    park_winter: { title: '四季牌坊 · 冬坊', west: '玉樹參差', east: '銀洲浩蕩' },
     park_yuefei: {
       title: '岳飞广场', caption: '铜像立在石台上，岳飞扶鞍勒马，背后弧形的青石浮雕围合成广场。',
       details: [['bronze','扶鞍勒马','马首低垂，人物一手扶鞍，一手持卷。'],
@@ -328,23 +332,12 @@
   };
   const COMPANION_SITES = {
     tiemen: { title: '铁门关', region: '汉阳', view: 'qc' },
+    moshan_gate: { title: '磨山 · 双凤标', region: '东湖', view: 'chutian' },
     park_stupa: { title: '胜像宝塔', region: '武昌', view: 'tower' },
+    park_paifang: { title: '三楚一楼牌坊', region: '武昌', view: 'tower' },
     park_pavilion: { title: '瞰川亭', region: '武昌', view: 'tower' },
     park_pavilion_north: { title: '揽虹亭', region: '武昌', view: 'tower' },
+    park_cranes: { title: '黄鹤归来铜雕', region: '武昌', view: 'tower' },
     ...Object.fromEntries(Object.entries(RIDGE_STUDIES).map(([key, { title }]) =>
       [key, { title, region: '武昌', view: 'baiyun' }]))
   };
-  // These features are part of their sites. Old links open the enclosing exhibit.
-  const SEASON_GATES = {
-    park_spring: '四季牌坊 · 春坊',
-    park_summer: '四季牌坊 · 夏坊',
-    park_autumn: '四季牌坊 · 秋坊',
-    park_winter: '四季牌坊 · 冬坊'
-  };
-  const SCENERY_PARENTS = {
-    whugate: 'wuda', moshan_gate: 'chutian', park_paifang: 'tower', park_cranes: 'tower',
-    ...Object.fromEntries(Object.keys(SEASON_GATES).map(key => [key, 'baiyun']))
-  };
-  function exhibitKey(key) {
-    return Object.hasOwn(SCENERY_PARENTS, key) ? SCENERY_PARENTS[key] : key;
-  }

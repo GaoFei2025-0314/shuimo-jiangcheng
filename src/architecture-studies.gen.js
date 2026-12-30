@@ -562,7 +562,10 @@ const STUDIO_MODELS = {
       -1,
       0.112
     ],
-    "details": {}
+    "details": {
+      "park_spring-reverse": "东面 · 诗额与石鼓",
+      "park_spring-carving": "画壁 · 鹤纹与镂花枋"
+    }
   },
   "park_summer": {
     "layout": [
@@ -631,7 +634,10 @@ const STUDIO_MODELS = {
       -1,
       0.112
     ],
-    "details": {}
+    "details": {
+      "park_summer-reverse": "东面 · 诗额与石鼓",
+      "park_summer-carving": "画壁 · 鹤纹与镂花枋"
+    }
   },
   "park_autumn": {
     "layout": [
@@ -700,7 +706,10 @@ const STUDIO_MODELS = {
       -1,
       0.112
     ],
-    "details": {}
+    "details": {
+      "park_autumn-reverse": "东面 · 诗额与石鼓",
+      "park_autumn-carving": "画壁 · 鹤纹与镂花枋"
+    }
   },
   "park_winter": {
     "layout": [
@@ -769,7 +778,10 @@ const STUDIO_MODELS = {
       -1,
       0.112
     ],
-    "details": {}
+    "details": {
+      "park_winter-reverse": "东面 · 诗额与石鼓",
+      "park_winter-carving": "画壁 · 鹤纹与镂花枋"
+    }
   },
   "park_yuefei": {
     "layout": [

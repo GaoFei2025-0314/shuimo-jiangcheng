@@ -21,9 +21,9 @@ import zlib
 from pathlib import Path
 
 if __package__:
-    from .atlas import EXHIBIT_KEYS, KEYS, ORIGINAL, read_archive
+    from .atlas import KEYS, ORIGINAL, read_archive
 else:
-    from atlas import EXHIBIT_KEYS, KEYS, ORIGINAL, read_archive
+    from atlas import KEYS, ORIGINAL, read_archive
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "output/architecture"
@@ -74,7 +74,6 @@ def catalogue():
         sites[key] = {"title": title, "region": region}
     if tuple(sites) != (*KEYS, *ORIGINAL):
         raise ValueError("Site list must match the Blender catalogue in atlas.py")
-    sites = {key: sites[key] for key in (*EXHIBIT_KEYS, *ORIGINAL)}
     for key, site in companions.items():
         if key in sites or sites.get(site["view"], {}).get("region") != site["region"]:
             raise ValueError(f"Invalid companion exhibit {key}")
@@ -136,7 +135,7 @@ CITY_VIEWS = {
 }
 CITY_NOTES = """# 水墨江城 · 城市与公园
 
-打开 `city.blend` 可从两江鸟瞰开始，切换到全城、蛇山或沿江相机。场景按网页地图的表现比例制作，含 76 处图录地点。武大老牌坊、三楚一楼、四季牌坊和鸟形雕塑随各自场景保留。草木和街屋由多个实例共用网格，编辑单栋时可以先把网格转为单用户。
+打开 `city.blend` 可从两江鸟瞰开始，切换到全城、蛇山或沿江相机。场景按网页地图的表现比例制作，含 77 处地点。草木和街屋由多个实例共用网格，编辑单栋时可以先把网格转为单用户。
 
 打开 `tower-park.blend` 可从三个相机查看黄鹤楼公园。全园鸟瞰展示整条山脊，西区从胜像宝塔望向主楼，山脊镜头覆盖吉祥钟、白云阁与岳飞广场。
 
@@ -212,8 +211,8 @@ def archive(target, sites, suffix):
     extension = Path(suffix).suffix
     notes = [
         "# 水墨江城 · 武汉建筑与桥梁", "",
-        f"前 {len(EXHIBIT_KEYS)} 件为新增地点，随后是原有 {len(ORIGINAL)} 景，"
-        f"最后 {len(sites) - len(EXHIBIT_KEYS) - len(ORIGINAL)} 件是可分别查看的景区单体。",
+        f"前 {len(KEYS)} 件为新增地点，随后是原有 {len(ORIGINAL)} 景，"
+        f"最后 {len(sites) - len(KEYS) - len(ORIGINAL)} 件是可分别查看的景区单体。",
         "建筑以米为单位。庭院和山地配景按画面适当压缩，桥梁以主桥为主。",
         "洪山院内的大殿随院落缩放，完整尺度另见宝通禅寺大雄宝殿。",
         "依据实景、公开图纸和 Tripo 多视图底模复原。尺寸含估算，适用于视觉展示。",

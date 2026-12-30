@@ -18,12 +18,14 @@ EXPOSURE = -.165
 BACKDROP = (.807, .769, .675, 1)
 SUN = (-.561, .691, -.955)
 DETAILS = (
+    ("portal", "石阙 · 双层挑檐与楚市题额", (0, -91.4, 4.66), (.138, -1., .135), 19.91),
+    ("lane", "市招 · 凤鸟与编钟挂饰", (-3.684, -49.725, 3.241), (.89, -1., .104), 8.48),
+    ("terrace", "临湖挑廊与内街", (-1.55, 29., 5.4), (-1., -.513, .79), 55.),
     ("shops", "临街铺面 · 双层挑檐与山墙", (-4.6, 14.16, 4.98), (1., .25, .167), 18.52),
     ("lattice", "廊下 · 木格窗与柱脚", (-4.75, -79.75, 2.37), (1., -.76, .09), 7.96),
-    ("terrace", "临湖挑廊与内街", (-1.55, 29., 5.4), (-1., -.513, .79), 55.),
 )
-# Take the two elevations from the street, clear of the opposite eaves.
-DETAIL_DISTANCE = {"shops": 4.8, "lattice": 4.18}
+# Take these close views from inside the street, clear of the opposite eaves.
+DETAIL_DISTANCE = {"lane": 5.814, "shops": 4.8, "lattice": 4.18}
 SIDES = (-1, 1)
 
 
