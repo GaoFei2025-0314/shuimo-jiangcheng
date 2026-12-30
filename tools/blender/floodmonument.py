@@ -241,7 +241,7 @@ def pedestal(web):
             h = 6.529 + j * .139
             a = x0 + .147 * sin(j * 1.191 + k * 2.881)
             b = x0 + .147 * sin((j + 1) * 1.191 + k * 2.881)
-            gilt.beam((a, -4.418, h), (b, -4.418, h + .139), .038)
+            gilt.beam((a, -4.405, h), (b, -4.405, h + .139), .038)
     for i in range(16):
         x = .267 + .141 * i
         marks = 4 if web else 9
@@ -327,8 +327,8 @@ def medallion(web):
     for i in range(count):
         t = i * tau / count
         vertices = [(r * cos(t + a), -d, z0 + r * sin(t + a))
-                    for a, d in ((0, 2.474), (.45 * tau / count, 2.521),
-                                 (.96 * tau / count, 2.474)) for r in (.446, 1.791)]
+                    for a, d in ((0, 2.468), (.45 * tau / count, 2.521),
+                                 (.96 * tau / count, 2.468)) for r in (.446, 1.791)]
         ray.solid(vertices, [(0, 1, 3, 2)])
         back.solid(vertices, [(2, 3, 5, 4)])
 

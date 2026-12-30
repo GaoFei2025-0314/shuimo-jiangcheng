@@ -103,10 +103,17 @@ def _windows(web, poses, front):
     shade = Part("窗间 · 窗洞", "shadow")
     for i, (lo, hi) in enumerate(((0.32, 2.04), (4.03, 6.65), (8.1, 10.71), (12.03, 14.75))):
         z, h = (lo + hi) / 2, hi - lo
-        _panel(shade, 0, -0.022, z, 1.78, h + 0.24)
-        _panel(glazing, 0, -0.053, z, 1.39, h)
-        _panel(iron, 0, -0.078, z, 0.066, h)
-        _panel(iron, 0, -0.093, hi - 0.78, 1.42, 0.084)
+        if web:
+            _panel(shade, 0, -0.022, z, 1.78, h + 0.24)
+            _panel(glazing, 0, -0.053, z, 1.39, h)
+            _panel(iron, 0, -0.078, z, 0.066, h)
+            _panel(iron, 0, -0.093, hi - 0.78, 1.42, 0.084)
+        else:
+            # The stepped reveal holds the glass and its applied iron glazing bars.
+            shade.box((0, -0.006, z), (1.78, 0.032, h + 0.24))
+            glazing.box((0, -0.035, z), (1.39, 0.036, h))
+            iron.box((0, -0.061, z), (0.066, 0.034, h))
+            iron.box((0, -0.069, hi - 0.78), (1.42, 0.048, 0.084))
         if i == 0:
             continue
         trim.box((0, -0.17, lo - 0.104), (2.14, 0.5, 0.18))
@@ -295,6 +302,9 @@ def _entrance(web):
         stone.box((s * 4.36, -12.17, 1.38), (3.15, 2.45, 1.99))
         frame.box((s * 0.049, -11.69, 4.08), (0.093, 0.104, 2.95))
         bronze.box((s * 0.208, -11.8, 4.05), (0.086, 0.18, 0.49))
+        if not web:
+            for z in (3.881, 4.219):
+                bronze.box((s * 0.245, -11.717, z), (0.128, 0.087, 0.066))
         if web:
             for z, h in ((3.31, 0.78), (4.65, 1.45)):
                 wood.box((s * 0.723, -11.72, z), (0.92, 0.152, h))
@@ -373,7 +383,7 @@ def _inscription(web):
     ink = Part("题额 · 江漢關", IRON, local_frame="micro")
     stone.box((0, -12.68, 19.04), (9.26, 1.47, 1.82))
     trim.box((0, -13.42, 19.12), (4.17, 0.26, 1.49))
-    trim.box((0, -12.96, 20.1), (5.23, 1.63, 0.29))
+    trim.box((0, -12.96, 20.096), (5.23, 1.63, 0.298))
     raised_inscription(ink, "江漢關", 0, -13.566, 19.13, 1.21, 0.00109, 0.022)
     for s in SIGNS:
         trim.box((s * 2.104, -13.503, 19.13), (0.128, 0.23, 1.62))
@@ -416,10 +426,11 @@ def _dial(web, poses):
     arch = Part("时钟 · 拱形外框", TRIM)
     casting = Part("时钟 · 石花与窗楣", STONE)
     n = 32 if web else 88
-    _disc(dial, (0, 0, 0), 0, 0, 2, -0.16, 0.05, n)
-    _arc(rim, 0, -0.192, 0, 1.94, 2.03, n)
-    _arc(rim, 0, -0.194, 0, 1.062, 1.12, n)
-    _arc(rim, 0, -0.193, 0, 1.755, 1.8, n)
+    _disc(dial, (0, 0, 0), 0, 0, 2, -0.16 if web else -0.184, 0.05, n)
+    thickness = 0 if web else .016
+    _arc(rim, 0, -0.192, 0, 1.94, 2.03, n, depth=thickness)
+    _arc(rim, 0, -0.194, 0, 1.062, 1.12, n, depth=thickness)
+    _arc(rim, 0, -0.193, 0, 1.755, 1.8, n, depth=thickness)
     _arc(arch, 0, -0.31, 0, 2.028, 2.184, n, depth=0.33)
     _arc(arch, 0, -0.53, 0, 2.22, 2.59, n // 2, pi, depth=0.54)
     for s in SIGNS:
@@ -433,7 +444,7 @@ def _dial(web, poses):
             for i in range(8):
                 t = 0.114 * i
                 x, z = s * 1.68 * sin(t), -2.78 + 0.48 * (1 - cos(t)) * 2.6
-                _disc(casting, (0, 0, 0), x, z, 0.14, -0.28, -0.024, 9)
+                _disc(casting, (0, 0, 0), x, z, 0.14, -0.28, 0.018, 9)
                 arch.beam((x, -0.277, z), (x + s * 0.201, -0.321, z + 0.168), 0.096)
         # The diagonal relief above the clock is cut into a stone frieze.
         arch.box((0, -.054, 2.85), (2.461, .154, .278))
@@ -445,7 +456,9 @@ def _dial(web, poses):
     for i, label in enumerate(("XII", "I", "II", "III", "IIII", "V", "VI", "VII", "VIII", "IX", "X", "XI")):
         a = i * tau / 12
 
-        def stroke(p, q, width, y=-0.225):
+        def stroke(p, q, width):
+            y = -0.225 if web else -0.201
+
             def xy(x, r):
                 return (x * cos(a) + r * sin(a), y, r * cos(a) - x * sin(a))
 
@@ -494,7 +507,7 @@ def _dial(web, poses):
             -offset,
             -offset + 0.069,
         )
-    _disc(hands, (0, 0, 0), 0, 0, 0.159, -0.473, -0.192, 12)
+    _disc(hands, (0, 0, 0), 0, 0, 0.159, -0.473, -0.192 if web else -0.154, 12)
     _repeat((dial, rim, hands, arch, casting), poses)
 
 
@@ -542,8 +555,8 @@ def _tower(web):
             for i in range(4):
                 for s in SIGNS:
                     frame.beam(
-                        _point(*face, -s * 0.236, -0.105, 22.23 + i * 0.367),
-                        _point(*face, s * 0.236, -0.105, 22.6 + i * 0.367),
+                        _point(*face, -s * 0.236, -0.092, 22.23 + i * 0.367),
+                        _point(*face, s * 0.236, -0.092, 22.6 + i * 0.367),
                         0.042,
                     )
             for i in range(39):
@@ -642,12 +655,24 @@ def _flag(web):
         r = 3 if x == 5 else 1
         angle = -pi / 2 if x == 5 else atan2(5 - y, 5 - x)
         for side in SIGNS:
-            pts = [position(x, y, side * 0.021)]
+            height = .021 if web else .007
+            pts = [position(x, y, side * height)]
             for i in range(10):
                 a = angle + i * side * pi / 5
                 size = r if i % 2 == 0 else r * 0.382
-                pts.append(position(x + size * cos(a), y + size * sin(a), side * 0.021))
-            gold.solid(pts, [(0, i + 1, (i + 1) % 10 + 1) for i in range(10)])
+                pts.append(position(x + size * cos(a), y + size * sin(a), side * height))
+            if web:
+                gold.solid(pts, [(0, i + 1, (i + 1) % 10 + 1) for i in range(10)])
+            elif side < 0:
+                back = pts
+            else:
+                # Continuous edges join the two embroidered faces through the cloth.
+                vertices = pts + [back[0], back[1], *reversed(back[2:])]
+                faces = []
+                for i in range(1, 11):
+                    j = i % 10 + 1
+                    faces.extend(((0, i, j), (11, j + 11, i + 11), (i, i + 11, j + 11, j)))
+                gold.solid(vertices, faces)
     for part in (pole, cloth, gold):
         part.finish()
 

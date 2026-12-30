@@ -293,7 +293,9 @@ def end_walls(site, web):
     slab(edge, .62, -.146, .061, .094, 0, 3.24)
     if not web:
         slab(edge, 0, -.139, 1.226, .117, 2.61, 2.68)
-        slab(edge, -.415, -.211, .052, .14, .843, 1.999)
+        slab(edge, -.415, -.252, .052, .058, .843, 1.999)
+        for z in (.959, 1.883):
+            slab(edge, -.415, -.186, .043, .134, z - .022, z + .022)
     for i in range(5):
         for j in range(4):
             doors.poses.append(placement((X+(i-2)*PITCH+(j-1.5)*1.243, y-.221, PODIUM)))

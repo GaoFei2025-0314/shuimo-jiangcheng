@@ -311,7 +311,7 @@ def screen(site, web):
     for i in range(1, 25):
         slab(trim, -18.356 + i * 1.208, STREET + 0.128, 0.067, 0.07, 24.305, 25.284)
     for i in range(1, 12):
-        trim.box((56, STREET + 0.116, 8.459 + i * 1.527), (1.062, 0.079, 0.054))
+        trim.box((56, STREET + 0.12, 8.459 + i * 1.527), (1.062, 0.087, 0.054))
     if not web:
         joints(site, cuts)
     monogram(site, web)
@@ -345,6 +345,8 @@ def rotunda(site, web):
             t = i * tangent - pi / 2
             rim.beam(ellipse(t, 35.838, 27.591, EAVE - 0.712),
                      ellipse(t, 42.518, 33.482, EAVE - 0.712), 0.293, 0.422)
+        # Continuous parapet shoe under the posts follows the curved roof edge.
+        sweep(rim, 43.32, 33.996, EAVE + 0.144, 0.15, 0.14, 122, -1.251, 1.391)
         rail = site.part("大厅 · 台栏", "tvSteel")
         line = [ellipse(-1.251 + i * 2.642 / 122, 43.32, 33.996, EAVE + 0.199) for i in range(123)]
         rails(rail, line, height=1.034, pitch=1.22, width=0.039, levels=(0.083, 0.973))
@@ -385,7 +387,7 @@ def rotunda(site, web):
         # Leave changing exhibition text off the permanent building.
         motifs = flags.part("柱廊 · 旗纹", "jhTrim")
         for sign in SIGNS:
-            hem.beam((sign * 0.754, 0, 10.049), (sign * 0.754, 0, EAVE - 0.551), 0.038)
+            hem.beam((sign * 0.754, 0, 10.049), (sign * 0.754, 0, EAVE - 0.50), 0.038)
             pane(motifs, False, sign * 0.161, 9.471, 0.217, 0.371, 0.044, 0.046)
         for j in range(3):
             pane(motifs, False, 0, 3.597 + j * 0.127, 1.173 - 0.384 * j, 0.042, 0.059, 0.048)

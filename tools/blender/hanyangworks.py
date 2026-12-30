@@ -79,22 +79,24 @@ def horse_head(site, web):
             continue
         # Inlaid cut bricks follow the actual cheek surface instead of
         # projecting through the cement surround as separate blocks.
-        def cheek(x, z):
+        def cheek(x, z, offset):
             for a, b in zip(outline, outline[1:]):
                 if a[0] <= x <= b[0]:
                     t = (x - a[0]) / (b[0] - a[0])
                     _, y, h, r, v = [u + (w - u) * t for u, w in zip(a, b)]
                     radius = r * sqrt(1 - ((z - h) / v) ** 2)
-                    return x, FRONT + y + side * (radius + .0011), z
+                    return x, FRONT + y + side * (radius + offset), z
             raise ValueError((x, z))
 
         for row in range(4):
             for j in range(4 if row < 3 else 3):
                 x, z = -.127 + j * .087 + .04 * (row % 2), 3.732 + row * .056 + .01 * j
-                for i in range(5):
-                    left, right = x + .0153 * i, x + .0153 * (i + 1)
-                    face = [(left, z), (right, z), (right, z + .043), (left, z + .043)]
-                    edge.solid([cheek(u, h) for u, h in face], [tuple(range(4))[::-side]])
+                rings = []
+                for i in range(6):
+                    u = x + .0153 * i
+                    rings.append([cheek(u, z, .0025), cheek(u, z + .043, .0025),
+                                  cheek(u, z + .043, -.012), cheek(u, z, -.012)][::side])
+                loft(edge, rings)
 
 
 def lettering_panel(site):
@@ -104,11 +106,11 @@ def lettering_panel(site):
     number = site.part("入口 · 厂房编号", "jhRed")
     slab(face, 0, FRONT + .078, .597, .116, 4.137, 5.046)
     slab(number, -2.681, FRONT - .051, .402, .107, 4.413, 4.82)
-    lettering(face, "17", -2.68, FRONT - .122, 4.619, .302, .237, .014)
+    lettering(face, "17", -2.68, FRONT - .111, 4.619, .302, .237, .036)
     for text, x, z, width, height in (("Part", .102, 4.635, .721, .252),
                                        ("group", -.102, 4.421, .452, .102)):
         glyph = Part(text, "ink")
-        lettering(glyph, text, 0, 0, 0, width, height, .019)
+        lettering(glyph, text, 0, .012, 0, width, height, .043)
         marks.solid([(x + w, FRONT + depth, z - u) for u, depth, w in glyph.vertices], glyph.faces)
 
 

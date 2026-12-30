@@ -9,7 +9,8 @@ Dimensions and ornament follow 《武汉千年吉祥钟诞生记》 and the park
 photographs. The shell, ten relief panels, wave lip and paired dragon
 handle are separate. The fine inscription is suggested by cast marks.
 """
-from math import cos, hypot, pi, sin, tau
+from functools import partial
+from math import ceil, cos, hypot, pi, sin, tau
 
 from mathutils import Vector
 
@@ -123,19 +124,39 @@ def column(unit, web):
     neck.cylinder(x, y, 5.538, 6.149, .327, n)
 
 
-def stroke(part, uv, width, surface):
+def cast_strip(part, rows, bed, *, closed=False):
+    # The long edges and both returns form a shallow relief. Keep the
+    # backs just inside the bronze or lacquer, following the local profile.
+    loft(part, [[a, b, bed(b), bed(a)] for a, b in rows], cap=not closed)
+
+
+def stroke(part, uv, width, surface, *, bed=None, step=None):
     """Lay a narrow mitred strip on a lacquer beam or the bell's curved surface."""
     edges = []
     for (x, z), (u, h) in zip(uv, uv[1:]):
-        L = hypot(u-x, h-z)
-        edges.append(((z-h)/L, (u-x)/L))
+        length = hypot(u-x, h-z)
+        edges.append(((z-h)/length, (u-x)/length))
+    closed = uv[0] == uv[-1]
     rows = []
     for i, (x, z) in enumerate(uv):
-        a, b = edges[max(0, i-1)], edges[min(i, len(edges)-1)]
+        a = edges[i-1] if i or closed else edges[0]
+        b = edges[i] if i < len(edges) else edges[0 if closed else -1]
         f = .5*width / max(.52, 1+a[0]*b[0]+a[1]*b[1])
         dx, dz = f*(a[0]+b[0]), f*(a[1]+b[1])
-        rows.append([surface(x+dx, z+dz), surface(x-dx, z-dz)])
-    strip(part, rows)
+        # Subdivide long horizontal runs before projection. A single chord
+        # across the round bell would disappear under the casting.
+        ends = ((x+dx, z+dz), (x-dx, z-dz))
+        if step and i:
+            n = ceil(abs(x-uv[i-1][0])/step)
+            for j in range(1, n):
+                rows.append([surface(u+(v-u)*j/n, w+(q-w)*j/n)
+                             for (u,w), (v,q) in zip(previous, ends)])
+        rows.append([surface(*p) for p in ends])
+        previous = ends
+    if bed:
+        cast_strip(part, rows, bed, closed=closed)
+    else:
+        strip(part, rows)
 
 
 def beam_profile(a, h, fine, inset=0):
@@ -165,17 +186,20 @@ def lacquer(unit, a, h, web):
     depth = a + .23
     def field(u, v):
         return (u, -depth-.005, h+v)
+    def backing(p):
+        return (p[0], p[1]+.034, p[2])
+    pattern = stroke if web else partial(stroke, bed=backing)
     left = a-.912
     start = .374
     band = .656 if a == POST else .515
     for s in (-1, 1):
-        stroke(dark, [(0, band+.28), (.317*s, band), (0, band-.28)],
+        pattern(dark, [(0, band+.28), (.317*s, band), (0, band-.28)],
                .06 if web else .042, field)
         if web:
-            stroke(dark, [(s*(a+1.013), .637), (s*(a+1.491), .281),
+            pattern(dark, [(s*(a+1.013), .637), (s*(a+1.491), .281),
                           (s*(a+2.147), .749), (s*(a+1.718), .825),
                           (s*(a+1.385), .617)], .072, field)
-            stroke(dark, [(s*.332, band), (s*(left*.57), band+.267),
+            pattern(dark, [(s*.332, band), (s*(left*.57), band+.267),
                           (s*(left-.082), band-.015), (s*(left*.67), band-.247),
                           (s*(left*.51), band-.075)], .072, field)
     if web:
@@ -183,7 +207,7 @@ def lacquer(unit, a, h, web):
     for s in (-1, 1):
         for d in (-1, 1):
             for sz in (.176, .102):
-                stroke(dark, [(0, band+d*sz), (s*sz, band), (s*.072, band-d*.035)], .027, field)
+                pattern(dark, [(0, band+d*sz), (s*sz, band), (s*.072, band-d*.035)], .027, field)
         # The longest beam has an arch below the centre panel. Shorten and
         # lower the repeat beyond that step, retaining a clean lacquer margin.
         for origin, end, ctr in ([(start, 1.708, band), (1.829, left, .518)]
@@ -194,7 +218,7 @@ def lacquer(unit, a, h, web):
                 for flip in (-1, 1):
                     mid = origin + pitch*(i+.5)
                     def run(pts, width=.029):
-                        stroke(dark, [(s*(mid+pitch*x), ctr+flip*y) for x,y in pts], width, field)
+                        pattern(dark, [(s*(mid+pitch*x), ctr+flip*y) for x,y in pts], width, field)
                     run([(-.49,.015), (-.245,.232), (-.153,.17), (-.168,.112), (-.25,.104),
                          (-.301,.16), (-.418,.336), (-.268,.371)])
                     run([(-.14,.038), (-.047,.192), (-.16,.313), (-.054,.372), (.078,.218),
@@ -203,29 +227,30 @@ def lacquer(unit, a, h, web):
                          (.184,.164), (.248,.222), (.427,.065), (.327,.012)])
                     run([(-.484,.048), (-.35,.119), (-.291,.056), (-.214,.042)], .025)
         for shift in (0, .09):
-            stroke(dark, [(s*(a+1.007), .575+shift), (s*(a+1.278), .353+shift),
+            pattern(dark, [(s*(a+1.007), .575+shift), (s*(a+1.278), .353+shift),
                           (s*(a+1.564), .255+shift), (s*(a+1.999), .486+shift),
                           (s*(a+2.154), .73+shift)], .031, field)
         for flip in (-1, 1):
-            stroke(dark, [(s*(a+1.357), .654), (s*(a+1.541), .638+flip*.19),
+            pattern(dark, [(s*(a+1.357), .654), (s*(a+1.541), .638+flip*.19),
                           (s*(a+1.849), .685), (s*(a+1.657), .621-flip*.094)], .034, field)
-            stroke(dark, [(s*(a+1.637), .625), (s*(a+1.773), .632+flip*.104),
+            pattern(dark, [(s*(a+1.637), .625), (s*(a+1.773), .632+flip*.104),
                           (s*(a+1.954), .683+flip*.13), (s*(a+2.016), .719+flip*.046),
                           (s*(a+1.961), .73)], .029, field)
-            stroke(dark, [(s*(a+1.067), .542), (s*(a+1.266), .615+flip*.162),
+            pattern(dark, [(s*(a+1.067), .542), (s*(a+1.266), .615+flip*.162),
                           (s*(a+1.399), .602), (s*(a+1.289), .637-flip*.063)], .031, field)
-        stroke(dark, [(s*(a+1.044), .838), (s*(a+1.321), .856),
+        pattern(dark, [(s*(a+1.044), .838), (s*(a+1.321), .856),
                       (s*(a+1.72), .924), (s*(a+2.15), 1.128), (s*(a+2.048), .982)], .034, field)
         # Chevrons on the narrow nose are also visible from the next side.
         def endgrain(u, v):
             return (s*(a+2.399), -a+s*u, h+v)
         nose = unit.part("梁头 · 朱漆", "jhRed")
-        nose.solid([(s*(a+2.394),-a+s*u,h+v) for u,v in
-                    ((-.17,.585),(.17,.585),(.17,1.416),(-.17,1.416))], [(0,1,2,3)])
+        nose.box((s*(a+2.386), -a, h+1.0005), (.016, .34, .831))
+        def into_nose(p):
+            return (p[0]-s*.015, p[1], p[2])
         tips = unit.part("梁头 · 菱纹", "qcScreen")
         for z in (.784, 1.177):
-            stroke(tips, [(-.155,z), (0,z+.163), (.155,z), (0,z-.164), (-.155,z)], .037, endgrain)
-            stroke(tips, [(-.076,z), (0,z+.074), (.076,z)], .029, endgrain)
+            stroke(tips, [(-.155,z), (0,z+.163), (.155,z), (0,z-.164), (-.155,z)], .037, endgrain, bed=into_nose)
+            stroke(tips, [(-.076,z), (0,z+.074), (.076,z)], .029, endgrain, bed=into_nose)
     # The returning beams expose their inside faces through the open tiers.
     dark.solid([(x,-2*a-y,z) for x,y,z in dark.vertices[first_v:]],
                [tuple(i-first_v for i in reversed(f)) for f in dark.faces[first_f:]])
@@ -239,6 +264,7 @@ def frame(site, unit, web):
     hub = site.part("十字梁 · 中心承座", "chuLacquer")
     if not web:
         seats.bevel = (.012, 1)
+        chevrons = unit.part("金箍 · 朱漆山纹", "chuLacquer")
     for a, h in LEVELS:
         profile = beam_profile(a, h, not web)
         if web:
@@ -257,7 +283,8 @@ def frame(site, unit, web):
                     f = lambda u,v: (u, -a-.251, v)
                     for t in (-1, 1):
                         u = s*(a+t*.758)
-                        stroke(seats, [(u-.092,z), (u,z+.067), (u+.092,z)], .014, f)
+                        stroke(chevrons, [(u-.092,z), (u,z+.067), (u+.092,z)], .014, f,
+                               bed=lambda p: (p[0], p[1]+.009, p[2]))
         lacquer(unit, a, h, web)
         # A single corner per side. The next rotated copy carries the other one.
         for s in (-1, 1):
@@ -350,6 +377,12 @@ def ornament(site):
     glint = site.part("浮雕 · 城堞与月轮", "qcSlate")
     script = site.part("铭文 · 刻痕示意", "shadow")
 
+    def behind(p):
+        x, y, z = p
+        shrink = 1-.022/hypot(x,y)
+        return (x*shrink, y*shrink, z)
+    cast = partial(stroke, bed=behind, step=.065)
+
     def project(a, z, outset=.009):
         return polar(a, relief_radius(z)+outset, LIP+z)
     for j in range(5):
@@ -358,8 +391,8 @@ def ornament(site):
             q = tau*k/400
             base = .069 + .051*j + .98*lip_wave(q) + .035*(1-cos(32*q+j*.18))
             r = relief_radius(base, lip_wave(q))+.011
-            rows.append([polar(q,r+.004,LIP+base), polar(q,r,LIP+base+.016)])
-        strip(high, rows)
+            rows.append([polar(q,r,LIP+base+.016), polar(q,r+.004,LIP+base)])
+        cast_strip(high, rows, behind, closed=True)
     # Circumferential bands follow the taper. Ten panels separated by short
     # ribs preserve the cadence of the city relief without inventing captions.
     for k in range(10):
@@ -370,40 +403,40 @@ def ornament(site):
         for j in range(2):
             x = .349 - .019*j
             z = .421 - .021*j
-            stroke(relief, [(-x,-z),(x,-z),(x,z),(-x,z),(-x,-z)], .012, pane)
+            cast(relief, [(-x,-z),(x,-z),(x,z),(-x,z),(-x,-z)], .012, pane)
             r = .199-j*.024
-            stroke(glint, [(r*cos(i*tau/28),r*sin(i*tau/28)) for i in range(29)], .009, pane)
+            cast(glint, [(r*cos(i*tau/28),r*sin(i*tau/28)) for i in range(29)], .009, pane)
         for s in (-1,1):
             for j in range(3):
                 z = s*(.244+.048*j)
-                stroke(relief, [(-.314+i*.0314, z+.013*sin(i*1.08+k+j*.9)) for i in range(21)],
+                cast(relief, [(-.314+i*.0314, z+.013*sin(i*1.08+k+j*.9)) for i in range(21)],
                        .012, pane)
-            stroke(relief, [(s*.305,-.15),(s*.226,-.044),(s*.25,.034),
+            cast(relief, [(s*.305,-.15),(s*.226,-.044),(s*.25,.034),
                             (s*.307,.058),(s*.323,.14),(s*.259,.121)], .014, pane)
         # The medallions distinguish a gate, a span, a wheel and a tower.
         if k%4 == 2:
             for i in range(8):
                 a = tau*i/8
-                stroke(glint, [(.036*cos(a),.036*sin(a)),(.136*cos(a),.136*sin(a))], .015, pane)
+                cast(glint, [(.036*cos(a),.036*sin(a)),(.136*cos(a),.136*sin(a))], .015, pane)
         elif k%4 == 1:
-            stroke(glint, [(-.135,-.01),(-.076,.041),(0,.07),(.076,.041),(.135,-.01)], .016, pane)
-            stroke(glint, [(-.135,-.022),(.135,-.022)], .013, pane)
+            cast(glint, [(-.135,-.01),(-.076,.041),(0,.07),(.076,.041),(.135,-.01)], .016, pane)
+            cast(glint, [(-.135,-.022),(.135,-.022)], .013, pane)
             for s in (-1,1):
-                stroke(glint, [(s*.061,.034),(s*.061,-.103)], .019, pane)
+                cast(glint, [(s*.061,.034),(s*.061,-.103)], .019, pane)
         else:
             for j in range(2 if k%4 == 0 else 3):
                 w, z = .128-.022*j, -.049+.063*j
-                stroke(glint, [(-w,z+.014),(-w*.76,z),(.76*w,z),(w,z+.014)], .015, pane)
+                cast(glint, [(-w,z+.014),(-w*.76,z),(.76*w,z),(w,z+.014)], .015, pane)
                 for s in (-1,1):
-                    stroke(glint, [(s*.64*w,z),(s*.64*w,z-.061)], .012, pane)
-            stroke(glint, [(-.122,-.107),(.122,-.107)], .013, pane)
+                    cast(glint, [(s*.64*w,z),(s*.64*w,z-.061)], .012, pane)
+            cast(glint, [(-.122,-.107),(.122,-.107)], .013, pane)
     for i in range(40):
         a = i*tau/40
-        stroke(high, [(a+.059*cos(t),1.71+.074*sin(t))
+        cast(high, [(a+.059*cos(t),1.71+.074*sin(t))
                       for t in (j*tau/10 for j in range(11))], .009, project)
         for j in range(5):
             t = j*tau/5
-            stroke(high, [(a+.015*cos(t),1.71+.014*sin(t)),
+            cast(high, [(a+.015*cos(t),1.71+.014*sin(t)),
                           (a+.039*cos(t),1.71+.046*sin(t))], .015, project)
     for i in range(78):
         # At this scale only the rhythm of the vertical inscription is legible.
@@ -411,9 +444,9 @@ def ornament(site):
         for j in range(16):
             z = 1.902+j*.074
             bias = .008*sin(i*43+j)
-            stroke(script, [(a-.016,z+.013),(a+.014,z+.013+bias)], .009, project)
-            stroke(script, [(a+bias,z+.019),(a-bias,z-.021)], .009, project)
-            stroke(script, [(a-.014,z-.011-bias),(a+.015,z-.013)], .007, project)
+            cast(script, [(a-.016,z+.013),(a+.014,z+.013+bias)], .009, project)
+            cast(script, [(a+bias,z+.019),(a-bias,z-.021)], .009, project)
+            cast(script, [(a-.014,z-.011-bias),(a+.015,z-.013)], .007, project)
 
 
 def handle(site, web):

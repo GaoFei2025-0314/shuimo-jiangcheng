@@ -63,14 +63,18 @@ def opening(unit, web, x, sill, w, h, rise, *, door=None, grating=False):
     for side in SIGNS:
         slab(light, x + side * (w + .117) / 2, -.091, .118, .222, sill, spring)
     if door:
-        panel(frame, x, sill + h * .493, .036, h * .983, .04, .056, web)
+        panel(frame, x, sill + h * .493, .036, h * .983, .04, .061, web)
         for t in (.49, .82):
             panel(frame, x, sill + t * (h - rise), w, .046, .044, .056, web)
         if not web:
+            handle = unit.part("门把", "bronze")
             for s in SIGNS:
                 for f in (.11, .394):
                     panel(frame, x + w * s * f, sill + .402 * h, .034, .74 * h, .031, .061, False)
-                panel(unit.part("门把", "bronze"), x + s * .112, sill + 1.12, .041, .29, .052, .094, False)
+                u = x + s * .112
+                panel(handle, u, sill + 1.12, .041, .29, .031, .094, False)
+                for end in SIGNS:
+                    panel(handle, u, sill + 1.12 + end * .115, .034, .041, .059, .079, False)
         return
     panel(light, x, sill - .065, w + .194, .13, .22, .184, web)
     for i in range(-2 if grating else -1, 3 if grating else 2):

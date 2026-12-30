@@ -9,6 +9,7 @@ from math import cos, pi, sin
 from civic import _arch_trim, _section
 from gardens import Assembly, slab
 from hankou_facades import Front, Repeat, casement, inset, panel, terrain
+from industrial import lettering
 from mesh import placement
 
 REFERENCE = (117, 0, (-11.8, -39.3, 0))
@@ -136,22 +137,15 @@ def front(site, web):
 def sign(site, x, y):
     """The small freestanding metal letters of the existing DWPARK entrance."""
     letters = site.part("二号入口 · 金属字", "tvWhite")
-    lines = {
-        "D": [(0, 0), (0, 1), (.51, 1), (.784, .72), (.784, .27), (.51, 0), (0, 0)],
-        "W": [(0, 1), (.195, 0), (.467, .67), (.726, 0), (.925, 1)],
-        "P": [(0, 0), (0, 1), (.559, 1), (.735, .805), (.735, .67), (.559, .487), (0, .487)],
-        "A": [(0, 0), (.393, 1), (.801, 0), (.668, .301), (.131, .301)],
-        "R": [(0, 0), (0, 1), (.59, 1), (.747, .802), (.747, .624), (.515, .456),
-              (0, .456), (.331, .456), (.813, 0)],
-        "K": [(0, 0), (0, 1), (0, .366), (.714, 1), (.306, .632), (.772, 0)],
-        "2": [(.021, .774), (.227, 1), (.648, 1), (.803, .72), (.686, .502), (.025, 0), (.831, 0)],
-    }
-    for i, char in enumerate("DWPARK2"):
-        u, v, z, s = (x + (i - 2.5) * .846 - .254, y - 1.514, 6.697, .555)
-        if char == "2":
-            u, v, z, s = x - .183, y - .131, 3.666, .457
-        for a, b in zip(lines[char], lines[char][1:]):
-            letters.beam((u + a[0] * s, v, z + a[1] * s), (u + b[0] * s, v, z + b[1] * s), .087)
+    lettering(letters, "D W P A R K", x, y - 1.514, 6.985, 4.817, .598, .087)
+    # The raised number is a single metal cutout set into the weathering steel.
+    _section(letters, x, y, 0, [(-.181, 3.623), (.183, 3.623), (.183, 3.706),
+                                 (-.045, 3.706), (.127, 3.866), (.168, 3.922),
+                                 (.178, 3.989), (.161, 4.055), (.099, 4.11),
+                                 (.008, 4.125), (-.081, 4.112), (-.148, 4.067),
+                                 (-.181, 3.983), (-.09, 3.963), (-.061, 4.022),
+                                 (.004, 4.043), (.061, 4.025), (.082, 3.974),
+                                 (.066, 3.929), (-.181, 3.701)], -.174, -.073)
 
 
 def entry(site, web):
@@ -334,7 +328,7 @@ def terrace(site, web):
     for side in (-1, 1):
         slab(metal, -36.512, -31.18 + 8.33 * side, 30.21, .072, 21.38, 21.447)
         for j in range(11):
-            slab(metal, -51.56 + j * 3.02, -31.18 + 8.33 * side, .061, .072, 20.512, 21.411)
+            slab(metal, -36.512 + (j - 5) * 3.01, -31.18 + 8.33 * side, .061, .064, 20.512, 21.411)
     if not web:
         for j in range(73):
             slab(stone, -51.412 + j * .413, -31.18, .017, 16.687, 20.527, 20.544)

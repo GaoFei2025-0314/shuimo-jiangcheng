@@ -281,25 +281,62 @@ def roof_lights(web):
 
 
 def shafts(web):
+    """The four exits follow the concourse grid inside their radial aprons."""
     unit = Assembly(NAME)
-    curb = unit.part("出口 · 扇形平台", PAVING)
+    curb = unit.part("出口 · 石槛", PAVING)
     well = unit.part("出口 · 下沉口", DARK)
     steel = unit.part("出口 · 扶栏", STEEL)
+    paving = Part(NAME + " / 出口 · 扇形平台", PAVING)
+    centers = [(angle, radial(angle) * 53.54) for angle in SHAFTS]
     for i in range(3):
-        band(curb, -98.571, -81.429, 53.199 - 0.149 * i, 14.664 - 0.299 * i,
-             0.381, 0.56 + 0.139 * i, 4 if web else 16)
-    slab(well, 0, -53.543, 7.036, 4.329, 0.824, 0.881)
+        span = 8.571 - 0.297 * i
+        inner = 45.87 + i * 0.292
+        outer = 60.531 - 0.299 * i
+        bottom, top = 0.381 + 0.139 * i, 0.56 + 0.139 * i
+        if web:
+            band(paving, -span, span, (inner + outer) / 2, outer - inner, bottom, top, 4)
+            continue
+        # The two half aprons meet on either side of the rectangular opening.
+        for angle, center in centers:
+            north = 1 if center.y > 0 else -1
+            for side in SIGNS:
+                axes = [radial(angle + side * span * j / 8) for j in range(9)]
+                face = [(a.x * outer, a.y * outer) for a in axes]
+                face.extend((a.x * inner, a.y * inner) for a in reversed(axes))
+                x = center.x - side * north * 2.165
+                y0, y1 = center.y - north * 3.565, center.y + north * 3.565
+                face.extend([(center.x, y0), (x, y0), (x, y1), (center.x, y1)])
+                paving.prism(face, bottom, top)
+    if web:
+        paving.instance([placement((0, 0, 0), radians(t)) for t in SHAFTS])
+    else:
+        paving.finish()
+
+    # The central landing and its transverse grille sit between two
+    # opposing flights. The model stops at the first shadowed treads.
+    slab(well, 0, 0, 4.389, 7.179, 0.396, 0.856 if web else 0.503)
+    slab(curb, 0, 0, 4.369, 3.432, 0.482, 0.879 if web else 0.844)
+    slab(well, -1.409, 0, 1.091, 3.076, 0.816, 0.893 if web else 0.855)
     for s in SIGNS:
-        slab(curb, 3.565 * s, -53.539, 0.264, 4.589, 0.802, 1.094)
-        slab(curb, 0, -53.539 + s * 2.165, 7.004, 0.216, 0.817, 1.098)
+        for y in ((3.565,) if web else (1.694, 3.565)):
+            slab(curb, 0, s * y, 4.386, 0.209, 0.504, 1.026)
+        slab(curb, -2.165 * s, 2.63 * s, 0.229, 2.082, 0.498, 1.026)
+        if web:
+            continue
+        path = [(s * x, s * y, 1.006) for x, y in
+                ((2.11, 3.565), (-2.165, 3.565), (-2.165, 1.694), (2.11, 1.694))]
+        rails(steel, path, height=1.056, pitch=1.449, width=0.061, levels=(0.115, 0.984))
+        for i in range(6):
+            slab(curb, (2.014 - i * 0.343) * s, 2.63 * s, 0.348, 1.74,
+                 0.467, 0.844 - i * 0.065)
+        for y in (1.949 * s, 3.303 * s):
+            steel.beam((2.136 * s, y, 1.742), (-1.837 * s, y, 0.487), 0.062)
+            for x in (2.034, 0.396, -1.32):
+                slab(steel, s * x, y, 0.057, 0.057, 0.473, 1.067 + 0.316 * x)
     if not web:
-        rails(steel, [(-3.584, -51.373, 1.009), (-3.584, -55.693, 1.009),
-                      (3.584, -55.693, 1.009), (3.584, -51.373, 1.009),
-                      (-3.584, -51.373, 1.009)], height=1.18, pitch=1.443, width=0.084)
-        for i in range(8):
-            slab(curb, 0, -55.397 + i * 0.348, 2.896, 0.325, 0.78, 0.974)
-        steel.box((0, -52.453, 1.664), (3.288, 1.861, 0.096))
-    repeat(unit, [placement((0, 0, 0), radians(t + 90)) for t in SHAFTS])
+        for i in range(12):
+            slab(steel, -1.897 + i * 0.089, 0, 0.029, 3.091, 0.841, 0.868)
+    repeat(unit, [placement(p, pi if p.x < 0 else 0) for _, p in centers])
 
 
 def perimeter(site, web):

@@ -175,7 +175,15 @@ def sails(unit, web, side, count):
         pole.beam(foot, joint, 1.323 if side else 0.881, 1.19)
         for v in (left, right):
             crest.beam(joint, v, 0.417 if side else 0.354)
-        pole.beam(joint, head, 1.026 if side else 0.867, 1.637 if side else 0.908)
+        if side:
+            # Keep the concrete corbel behind the curved fascia. A narrower
+            # steel clevis continues out to the exposed membrane chord.
+            corbel = head + (joint - head).normalized() * 2.83
+            pole.beam(joint, corbel, 1.026, 1.637)
+            if not web:
+                crest.beam(corbel - (corbel - joint).normalized() * 0.21, head, 0.265, 0.337)
+        else:
+            pole.beam(joint, head, 0.867, 0.908)
         if side and not web:
             # Tie the two lower anchor points into the edge of the concrete frame.
             socket = outside(True, mid, 1.703) + Z * (head.z - 3.992)
@@ -323,12 +331,15 @@ def ribbons(unit, side, web, count):
         # Short radial ribs and cantilevered beams behind the stucco fascia.
         for j in range(count + 1):
             t = j * 2 / count - 1
-            v = heel(True, t)
+            v = outside(True, t, 2.54) + Z * (heel(True, t).z - 2.17)
             w = seat(True, True, t, 1)
-            upper.beam(v - 2.17 * Z, w - 1.956 * Z, 0.876, 1.188)
+            upper.beam(v, w - 1.956 * Z, 0.876, 1.188)
     else:
         lower = [heel(False, t) - Z * 2.84 for t in ts]
         line(upper, lower, 0.423)
+        for j in range(count + 1):
+            v = heel(False, 2 * j / count - 1)
+            upper.beam(v - Z * 0.877, v - Z * 2.84, 0.18)
 
 
 def corner(unit, side, web, sign):
@@ -374,7 +385,7 @@ def towers(site, web):
     opening.cylinder(0, 0, 37.628, 37.846, 5.132, sides)
     rim.cylinder(0, 0, 37.581, 37.801, 5.572, sides)
     cap.lathe([(5.818, 40.302), (5.853, 40.573), (5.067, 40.573),
-               (5.051, 40.298)], sides=sides, cap_bottom=False, cap_top=False)
+               (5.081, 40.298)], sides=sides, cap_bottom=False, cap_top=False)
     for j in range(8):
         h = 8.423 + 3.918 * j
         slab(opening, 0, -4.984, 1.798, 0.143, h, h + 1.82)
@@ -397,6 +408,9 @@ def towers(site, web):
         for j in range(2):
             site.part("火炬塔 · 顶圈", DARK).cylinder(x, y, 39.638 + j * 1.341, 39.87 + j * 1.341,
                                                       5.286, 32)
+        for i in range(12):
+            a = i * pi / 6
+            core.cylinder(x + 4.61 * cos(a), y + 4.61 * sin(a), 39.79, 41.07, 0.095, 8)
     # Curving open steel petals wrap around the former north tower. No live flame.
     unit = Assembly(NAME)
     silver = unit.part("火炬塔 · 花瓣", "enamelWhite")
@@ -439,7 +453,7 @@ def track_and_pitch(site, web):
                 for s in (1, -1) for i in range(n + 1)]
 
     ring = [(x, y) for x, y, _ in lane(56.71, 0)]
-    track.prism(ring, 0.043, 0.147)
+    track.prism(ring, 0.043, 0.147 if web else 0.159)
     for j in range(9):
         r = 36.5 + j * 1.22
         w = 0.169 if web else 0.112
@@ -454,7 +468,7 @@ def track_and_pitch(site, web):
                           (42.195 + (r + 1.22) * sin(angle), -(r + 1.22) * cos(angle), 0.191), 0.078)
     for x in (-57.73, -42.195, 42.195):
         mark.box((x, 41.82, 0.189), (0.12, 11.064, 0.035))
-    slab(lawn, 0, 0, 109.33, 71.591, 0.148, 0.204)
+    slab(lawn, 0, 0, 109.33, 71.591, 0.148 if web else 0.142, 0.204)
     for j in range(9):
         slab(stripe, -49.584 + j * 11.667, 0, 5.833, 67.94, 0.203, 0.219)
 
@@ -484,7 +498,7 @@ def track_and_pitch(site, web):
         q = pi / 2 - asin(5.5 / 9.15)
         mid = pi if s > 0 else 0
         arc(x - s * 11, 0, 9.15, mid - q, mid + q)
-        mark.cylinder(x - s * 11, 0, 0.226, 0.254, 0.197, 8)
+        mark.cylinder(x - s * 11, 0, 0.226 if web else 0.2, 0.254, 0.197, 8)
         mark.beam((x, -3.66, 2.676), (x, 3.66, 2.676), 0.148)
         a = x + s * 1.929
         for j in SIGNS:
@@ -540,7 +554,7 @@ def concourse(site, web):
                 continue
             p = Vector(a).lerp(Vector(b), 0.011) + Z * 0.007
             q = Vector(a).lerp(Vector(b), 0.571) + Z * 0.007
-            groove.beam(p, q, 0.064, 0.009)
+            groove.beam(p, q, 0.064, 0.021)
         standard = Assembly(NAME)
         mast = standard.part("架空廊 · 路灯", TRUSS)
         mast.cylinder(0, 0, PLAZA - 0.075, PLAZA + 3.663, 0.079, 8)

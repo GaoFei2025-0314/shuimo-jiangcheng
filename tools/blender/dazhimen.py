@@ -231,7 +231,8 @@ def clock(site, web):
                      (.544 * cos(angle), -9.604, z + .544 * sin(angle)), .03, .038 if i % 5 == 0 else .013)
     for dx, dz in ((-.156, .249), (.126, -.184)):
         hands.beam((0, -9.647, z), (dx, -9.647, z + dz), .041, .063)
-    _disc(hands, face, 0, z, .067, -.415, -.36, 8)
+    # Seat the spindle in the central dial boss, leaving both hands clear.
+    _disc(hands, face, 0, z, .067, -.415, -.311, 8)
 
 
 def crest(site, web):

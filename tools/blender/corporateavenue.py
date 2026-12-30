@@ -158,8 +158,10 @@ def broad_glass(unit, high, front, levels, web):
                   x1 - x0, .126, .057, front, False)
         if recessed:
             left, right = span(high, z + .282)
-        rounded(transom, (left, outer + .237 * s, z + .111),
-                (right, outer + .237 * s, z + .111), side, .32 if web else .236, web)
+        # Seat the round steel band on the outer face of the vertical fins.
+        y = outer + (.237 if web else .202) * s
+        rounded(transom, (left, y, z + .111), (right, y, z + .111),
+                side, .32 if web else .236, web)
     x0, z0 = (curved_left(HIGH), HIGH) if high else (LEFT, SLOPE_B)
     x1, z1 = (RIGHT, SLOPE_A) if high else (curved_right(LOW), LOW)
     rounded(transom, (x0, outer + .169 * s, z0 - .228),
@@ -229,8 +231,9 @@ def end_wall(unit, high, levels, web):
             x0, x1 = span(high, z0)[k], span(high, z1)[k]
             yb = y1 - STEP if s == 1 and high and z0 < LOW else y0
             ye = y0 + STEP if s == -1 and not high else y1
-            rounded(member, (x0 + .218 * s, yb, z0 + .111),
-                    (x0 + .218 * s, ye, z0 + .111), normal, .32 if web else .236, web)
+            x = x0 + (.218 if web else .183) * s
+            rounded(member, (x, yb, z0 + .111), (x, ye, z0 + .111),
+                    normal, .32 if web else .236, web)
             if z0 in PLANT:
                 n = 3 if web else 9
                 for i in range(n):
@@ -392,6 +395,10 @@ def mall(web):
     ):
         seams(joins, [(*a, z0), (*b, z0), (*b, z1), (*a, z1)],
               n, rows, web, width=.109 if web else .072, offset=.077)
+    if not web:
+        # Side returns tie the proud screen frame back to the podium wall.
+        for x in (31.236, 49.754):
+            slab(joins, x, -51.108, .091, .162, 6.492, 25.349)
     # V columns clasping the cantilevered luminous display. Its neutral
     # glazed screen avoids freezing a particular advertisement in the study.
     for sign in (-1, 1):

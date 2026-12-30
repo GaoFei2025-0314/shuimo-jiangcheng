@@ -6,7 +6,7 @@ but leaving every gondola plumb. The unrelated lamp post is omitted.
 The ticket hall is visible below the legs in the lake-side photograph.
 """
 
-from math import cos, pi, sin, tau
+from math import cos, pi, sin, sqrt, tau
 
 from mathutils import Matrix, Vector
 
@@ -150,8 +150,8 @@ def cabins(web):
             light.beam((-0.118, s * 0.88, -1.724), (0.118, s * 0.88, -1.724), 0.037)
             for i in range(5):
                 a = i * tau / 5
-                p = (0.077 * cos(a), s * 0.789, -2.353 + 0.077 * sin(a))
-                rod(light, p, Vector(p) + Vector((0, s * 0.023, 0)), 0.088, 6)
+                p = (0.077 * cos(a), s * 0.756, -2.353 + 0.077 * sin(a))
+                rod(light, p, Vector(p) + Vector((0, s * 0.056, 0)), 0.088, 6)
             dark = unit.part("座舱 · 通风槽", "qcScreen")
             for j in range(6):
                 dark.box(((j - 2.5) * 0.134, s * 0.67, -0.42), (0.076, 0.073, 0.037))
@@ -324,11 +324,14 @@ def station(site, web):
         slab(stone, s * 12.43, -0.138, 2.154, 9.286, 0.138, BASE - 0.055)
         slab(turf, s * 12.403, 0, 2.002, 8.868, BASE - 0.103, BASE)
         x = s * 7.135
-        arch_panel(dark, x, -7.561, 0.303, 3.429, 2.491, 0.56, 0.071, n)
-        arch_panel(trim, x, -7.632, 0.291, 3.664, 2.491, 0.741, 0.135, n, 0.218)
+        span, spring, rise, border = 3.664, 2.491, 0.741, 0.218
+        arch_panel(dark, x, -7.561, 0.303, 3.429, spring, 0.56, 0.071, n)
+        arch_panel(trim, x, -7.632, 0.291, span, spring, rise, 0.135, n, border)
+        radius = span / 2 - border
         for j in range(-2 if web else -5, 3 if web else 6):
             u = j * (0.531 if web else 0.281)
-            slab(lattice, x + u, -7.641, 0.051, 0.046, 0.411, 3.047 - 0.168 * u * u)
+            head = spring + (rise - border) * sqrt(1 - (u / radius) ** 2)
+            slab(lattice, x + u, -7.641, 0.051, 0.046, 0.389, head + 0.028)
         slab(trim, x, -7.699, 3.713, 0.177, 0.2, 0.409)
         slab(blue, s * 11.399, -7.566, 2.403, 0.1, 0.441, 3.296)
         if not web:
@@ -380,9 +383,9 @@ def station(site, web):
                 slab(trim, x, -7.384, 0.037, 0.043, BASE, BASE + 0.79)
             for end in SIGNS:
                 for j in range(39):
-                    u = j * 0.17
-                    slab(trim, s * (u + 0.711), end * 2.577, 0.031, 0.041, DECK, DECK + 0.889)
-                rails(trim, [(s * 7.11, end * 2.587, DECK), (s * 0.633, end * 2.587, DECK)],
+                    u = j * 0.167
+                    slab(trim, s * (u + 0.711), end * 2.493, 0.031, 0.041, DECK, DECK + 0.889)
+                rails(trim, [(s * 7.11, end * 2.493, DECK), (s * 0.633, end * 2.493, DECK)],
                       pitch=1.481, height=0.922, width=0.065)
 
 

@@ -51,6 +51,8 @@ def hull(site, web):
     drum = Part("中华路 · 绞盘", "tvSteel")
     drum.lathe([(.594, 0), (.594, .13), (.39, .132), (.39, 1.421),
                 (.594, 1.429), (.594, 1.563)], sides=8 if web else 16)
+    if not web:
+        drum.cylinder(0, 0, -.149, 1.712, .146, 12)
     ends = [(s*40.85, v*4.55, .87) for s in SIDES for v in SIDES]
     repeat(capstan, [placement(p) for p in ends])
     drum.instance([segment((x-.782, y, z+.73), (x+.782, y, z+.73), 1.563) for x, y, z in ends])
@@ -92,7 +94,7 @@ def halls(site, web):
     slab(window.part("窗洞", "deepGlass"), 0, -.036, 1.818, .091, .048, 1.554)
     if not web:
         slab(window.part("下悬窗", "tvGlass"), 0, -.079, 1.764, .034, .091, .537)
-        slab(window.part("横梃", "bridgeSteel"), 0, -.101, 1.805, .031, .544, .596)
+        slab(window.part("横梃", "bridgeSteel"), 0, -.097, 1.805, .039, .544, .596)
     panes = []
     doors = []
     for angle in (0, pi):
@@ -165,6 +167,9 @@ def canopy(site, web):
     raised_inscription(sign, "1趸路华中", 0, -6.313, 7.688, 1.756, .001367, .069, face_only=web)
     sign.instance([placement((0, 0, 0), pi)])
     if not web:
+        # Keep the open V frames visible between the red letters.
+        for z in (7.37, 8.01):
+            white.box((0, 6.158, z), (8.39, 0.208, 0.057))
         buoy = Part("中华路 · 救生圈", "tvRed", smooth_angle=48)
         loops = []
         for j in range(17):
@@ -172,8 +177,15 @@ def canopy(site, web):
             loops.append([((.281+.059*cos(k*tau/7))*cos(a), .059*sin(k*tau/7),
                            (.281+.059*cos(k*tau/7))*sin(a)) for k in range(7)])
         loft(buoy, loops, cap=False)
-        buoy.instance([placement((s*x, v*5.926, z)) for s in SIDES for v in SIDES
-                       for x, z in ((7.52, 7.62), (22.49, 7.62), (32.08, 7.62))])
+        clips = site.part("救生圈托夹", "tvSteel")
+        positions = []
+        for s in SIDES:
+            for v in SIDES:
+                for x in (7.52, 22.49, 32.08):
+                    positions.append(placement((s*x, v*5.926, 7.62)))
+                    for k in SIDES:
+                        clips.box((s*x+k*.271, v*5.876, 7.685), (.054, .116, .076))
+        buoy.instance(positions)
 
 
 def gangway(site, web):

@@ -11,7 +11,7 @@ import numpy as np
 from mathutils.geometry import delaunay_2d_cdt
 
 from civic import _section
-from gardens import Assembly, rails, slab
+from gardens import Assembly, loft, rails, slab
 from hankou_facades import Front, Repeat, terrain
 from industrial import lettering
 from tower import raised_inscription
@@ -347,7 +347,7 @@ def terrace(site, web, height, courts):
     for path, base in zip(courts, [8.94, 7.55, 6.31, .139]):
         deck.prism(path, base - .12, base)
         levels = height(path)
-        guard = []
+        guard, coping = [], []
         for i, point in enumerate(path):
             f = Front(path[i-1], point)
             p, q = levels[i-1], levels[i]
@@ -358,11 +358,18 @@ def terrace(site, web, height, courts):
                 for k in range(n):
                     high = p + (q - p) * k / n - .267
                     f.box(posts, f.width * k / n, (base + high) / 2, .069, .099, high-base, .038)
-            guard.append((*point, q + .146))
-            stem = .613 if web else .338
-            stone.solid([f.point(0, p - stem, .057), f.point(f.width, q - stem, .057),
-                         f.point(f.width, q + stem, .057), f.point(0, p + stem, .057)], [(0, 1, 2, 3)])
+                # A continuous parapet follows the court on both sides of
+                # the steel post line. Use the same section at each joint.
+                tangent = Front(path[i-1], path[(i+1) % len(path)])
+                x, y = point
+                coping.append([(x + tangent.s * d, y - tangent.c * d, q + dz) for d, dz in
+                               ((.057, -.338), (-.119, -.338), (-.119, .338), (.057, .338))])
+                guard.append((*point, q + .146))
+            else:
+                stone.solid([f.point(0, p - .613, .057), f.point(f.width, q - .613, .057),
+                             f.point(f.width, q + .613, .057), f.point(0, p + .613, .057)], [(0, 1, 2, 3)])
         if not web:
+            loft(stone, coping + coping[:1], cap=False)
             rails(silver, guard + guard[:1], height=1.153, pitch=1.35, width=.058, levels=(.5, .97))
     if not web:
         for x, y, z0, z1 in ((-45, -4, 8.94, 11.51), (35.6, 26.4, 7.55, 9.94)):

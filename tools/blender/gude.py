@@ -63,7 +63,7 @@ def rose(frame, fret, dark, x, y, z, r, web, lobes=8):
     ring(frame, x, y - .15, z, r, r * .135, n, .16)
     ring(fret, x, y - .067, z, r * .289, r * .055, n, .056)
     if not web:
-        ring(frame, x, y - .091, z, r * 1.144, r * .051, n, .11)
+        ring(frame, x, y - .091, z, r * 1.144, r * .051, n, .15)
         ring(fret, x, y - .061, z, r * .918, r * .05, n, .051)
     for i in range(lobes):
         t = tau * i / lobes
@@ -72,7 +72,8 @@ def rose(frame, fret, dark, x, y, z, r, web, lobes=8):
             fret.beam((x + dx * .315, y - .038, z + dz * .315),
                       (x + dx, y - .038, z + dz), r * .068)
         else:
-            ring(fret, x + dx * .636, y - .067, z + dz * .636, .215 * r, r * .047, 14)
+            ring(fret, x + dx * .636, y - .067, z + dz * .636, .215 * r, r * .047, 14,
+                 max(.018, r * .047 * .82))
             for a, b in ((.30, .425), (.885, 1.02)):
                 fret.beam((x + a * dx, y - .052, z + a * dz),
                           (x + b * dx, y - .052, z + b * dz), r * .043)
@@ -167,8 +168,8 @@ def window_pair(s, x, web):
             slab(frame, px + sign * .455, -.065, .105, .138, 3.65, 8.45)
         if not web:
             for i in range(1, 8):
-                slab(bars, px, -.08, .806, .055, 3.65 + i * .59, 3.689 + i * .59)
-            slab(bars, px, -.08, .046, .043, 3.65, 9.19)
+                slab(bars, px, -.072, .806, .071, 3.65 + i * .59, 3.689 + i * .59)
+            slab(bars, px, -.069, .046, .065, 3.65, 9.19)
     rose(frame, bars, glass, x, -.037, 9.74, .397, web, 6)
     rim(frame, arc(x, 8.95, 1.155, 1.82, 5), -.14, .17, .16)
 
@@ -189,7 +190,7 @@ def centre_bays(web):
         if not web:
             medallion = s.part("佛字纹章", "bronze")
             raised_inscription(medallion, "佛", 0, -.632, 11.33, .76, .00062, .022)
-            disc(s.part("圆龛底", "shadow"), 0, -.597, 11.33, .53)
+            disc(s.part("圆龛底", "shadow"), 0, -.615, 11.33, .53)
             ring(edge, 0, -.621, 11.33, .503, .109, 24, .571)
             ring(body, 0, -.547, 11.33, .601, .094, 24, .53)
         repeat(s, [face(side, 0)])
@@ -393,7 +394,7 @@ def weather_vane(iron, stone, tip, web):
             for k in (-1, 1):
                 ring(iron, .314*cos(a)-k*.032*sin(a), -.009,
                      z+.314*sin(a)+k*.032*cos(a), .019, .01, 9, .018)
-    iron.box((0, 0, z+.533), (.471, .025, .016))
+    iron.box((0, 0, z+.533), (.561, .03, .016))
     ring(iron, 0, -.013, z+.533, .094, .016, 16, .026)
     iron.beam((-.38, 0, z+.756), (.336, 0, z+.756), .022)
     wall(iron, [(-.39, z+.81), (-.14, z+.776), (-.14, z+.734),

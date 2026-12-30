@@ -62,11 +62,15 @@ def hoop(kit, web):
     loft(steel, sections, cap=False)
 
 
-def saddle(d, u, v):
+def saddle(d, u, v, *, wire=False):
     """One of seven curved diamonds between crossings, in cable coordinates."""
     angle = (1 + d + u + v) * HALF
     z = MID + RISE * cos((d + v - u) * HALF)
     radius = R - .66 - SAG * sin(pi * u) * sin(pi * v)
+    if wire:
+        # The saddle turns sharply near the crown. Set the diagonals
+        # further back there so they clear the edge of each reflector.
+        radius -= .11 + .58 * ((z - MID) / RISE) ** 8
     return polar(angle, radius, z)
 
 
@@ -82,19 +86,24 @@ def cable_net(kit, web):
         mesh = kit.part("双向承重索", "tvSteel")
         for d in range(1, 8):
             for j in range(1, 9):
-                ribbon(mesh, [saddle(d, i / 9, j / 9) for i in range(10)], .039)
-                ribbon(mesh, [saddle(d, j / 9, i / 9) for i in range(10)], .039)
+                ribbon(mesh, [saddle(d, i / 9, j / 9, wire=True) for i in range(10)], .039)
+                ribbon(mesh, [saddle(d, j / 9, i / 9, wire=True) for i in range(10)], .039)
 
 
 def discs(kit, web):
     """18,400 shallow bowls in the study. Merge clusters on the city map."""
     lamps = kit.part("红色面碟", "lantern" if web else "jhRed")
     if not web:
-        bulbs = kit.part("中心灯头", "jhTrim")
+        lamps.smooth_angle = 38
+        bulbs = kit.part("中心灯头", "enamelWhite")
+        bulbs.smooth_angle = 52
+        drops = kit.part("面碟 · 垂索", "tvSteel")
     columns, rows = (14, 14) if web else (50, 46)
     for i in range(columns):
         a = (i + .5) / columns * 2 * HALF
         height = RISE * cos(a - HALF) - (.86 if web else .32)
+        if not web:
+            rail = []
         for j in range(rows):
             z = MID + (2 * (j + (.75 if i % 2 else .25)) / rows - 1) * height
             # Invert the saddle parameterisation at each lamp centre so the
@@ -114,7 +123,21 @@ def discs(kit, web):
             else:
                 lamps.solid([*circle(.44, 10), polar(a, r - .092, z)],
                             [(k, (k + 1) % 10, 10) for k in range(10)])
-                bulbs.solid(circle(.108, 6, -.019), [tuple(range(6))])
+                # Each cap has a physical socket crossing the reflector and
+                # fastening to a vertical strand behind the staggered bowls.
+                rail.append(polar(a, r - .48, z))
+                loft(bulbs, [circle(.039, 8, -.499), circle(.10, 8, -.047),
+                             circle(.091, 8, .035)])
+        if not web:
+            # Leave the last disc before turning toward the steel hoop.
+            for sign, index in ((-1, 0), (1, -1)):
+                x, y, z = rail[index]
+                end = (x, y, z + sign * .48)
+                drops.beam(end, polar(a, R, MID + sign * (height + .32)), .039)
+                rail.insert(0 if sign < 0 else len(rail), end)
+            loft(drops, [[(x + dx, y + dy, z) for dx, dy in
+                          ((-.012, -.012), (.012, -.012), (.012, .012), (-.012, .012))]
+                         for x, y, z in rail])
 
 
 def lantern(web):
@@ -201,6 +224,8 @@ def entry(kit, web):
         u = i / 4 - 1
         ribs.beam(canopy(u, .014), canopy(u, .98), .145, .353)
     jamb = kit.part("青铜门框", "bronze")
+    if not web:
+        doors = kit.part("入口 · 双扇玻璃门", "tvGlass")
     ribbon(jamb, [polar(.044 * i, 45.58, 4.384) for i in range(-5, 6)], .331, .327)
     for i in range(-5, 6):
         a = i * .044
@@ -211,7 +236,11 @@ def entry(kit, web):
                 jamb.box(polar(b, 45.51, h), (1.99, .212, .087), b)
             jamb.box(polar(b, 45.49, 2.24), (.068, .272, 4.4), b)
             for k in (-1, 1):
-                jamb.box(polar(b + k * .0031, 45.69, 1.52), (.046, .114, .84), b)
+                doors.box(polar(b + k * .0108, 45.438, 2.23), (.933, .043, 4.272), b)
+                angle = b + k * .0031
+                jamb.box(polar(angle, 45.623, 1.52), (.046, .07, .84), b)
+                for z in (1.167, 1.873):
+                    jamb.box(polar(angle, 45.531, z), (.043, .19, .043), b)
     if not web:
         pots = kit.part("迎宾花钵", "granite")
         trees = kit.part("门前灌木", "pineNeedles")
