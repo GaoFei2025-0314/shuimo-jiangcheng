@@ -84,6 +84,14 @@ INSCRIPTIONS = {
                    '兵安在膏鋒鍔民安在填溝壑歎江山如故千村寥落何日請纓提銳旅一鞭直渡清河洛卻歸來再續漢陽遊騎黃鶴'),
     'park_seasons': ('煙繞鶴樓', '綠滿高觀', '荷風送香', '竹露滴清',
                      '白花浪濺', '紅葉林籠', '玉樹參差', '銀洲浩蕩'),
+    'wanlin': ('万林艺术博物馆',),
+    'hblibrary': ('湖北省图书馆',),
+    'hongshanhall': ('洪山礼堂',),
+    'hankoupost': ('中国邮政',),
+    'shoujiang': ('受降堂',),
+    'zhiyinhao': ('知音號',),
+    'yangtzeculture': ('長江文明館',),
+    'whuscience': ('理學院',),
 }
 TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
 

@@ -1412,6 +1412,9 @@
   const landmarkSeats = [
     // Cut into the exaggerated hillside without covering an older summit or its stairs.
     ...atlasLayout.filter(site => site.level !== undefined).map(site => ({ ...site, apron: 3, bank: 5, fill: site.level > LAND_Y ? 4 : 0 })),
+    // 九一二操场居两院之间，与工学院同轴。保留两侧山坡，跑道内不抬坡。
+    ...atlasLayout.filter(s => s.key === 'whuadmin').map(s =>
+      ({ ...s, x: [-20, 20], z: [36, 105], level: LAND_Y, apron: 1.1, bank: 3 })),
     // The Yellow Crane Tower stands on Snake Hill's ridge, which keeps climbing east of it. Level
     // its stone terrace and both stair flights (tools/blender/tower.py: plinth 12.2, flights to
     // 15.4) and cut the eastern ridge back to that floor, so the plinth shows on every side.

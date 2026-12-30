@@ -578,7 +578,7 @@
       stage.setAttribute('aria-label', name + '三维模型');
       byId('gallery-title').textContent = name.replaceAll(' · ', '·');
       byId('gallery-title').style.setProperty('--letters', name.replaceAll(' ', '').length);
-      byId('gallery-count').textContent = String(i + 1).padStart(2, '0');
+      byId('gallery-count').textContent = String(i + 1).padStart(3, '0');
       byId('gallery-total').textContent = galleryKeys.length;
       byId('gallery-prev').title = '上一座 · ' + title(galleryKeys[(i + galleryKeys.length - 1) % galleryKeys.length]);
       byId('gallery-next').title = '下一座 · ' + title(galleryKeys[(i + 1) % galleryKeys.length]);

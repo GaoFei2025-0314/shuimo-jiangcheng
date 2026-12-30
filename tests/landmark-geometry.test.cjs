@@ -329,8 +329,8 @@ test('every baked view is listed once under its exhibit, including the west cour
     source('gallery'), 'return { galleryKeys, atlasKeys, atlasView, plateTitles, studyTitles, plates: Object.keys(LANDMARK_PLATES) };'
   ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, {}, { search: '' });
   const views = gallery.galleryKeys.flatMap(key => [key, ...Object.keys(gallery.plateTitles(key))]);
-  assert.equal(gallery.atlasKeys.length, 77);
-  assert.equal(gallery.galleryKeys.length, 90);
+  assert.equal(gallery.atlasKeys.length, 87);
+  assert.equal(gallery.galleryKeys.length, 100);
   assert.equal(gallery.atlasView('park_bell'), 'baiyun');
   assert.ok(gallery.plateTitles('park_winter')['park_winter-carving']);
   assert.equal(gallery.atlasView('moshan_gate'), 'chutian');
@@ -339,7 +339,7 @@ test('every baked view is listed once under its exhibit, including the west cour
   assert.equal(gallery.studyTitles('tower')['park_cranes-base'], '龟蛇底座');
   assert.equal(gallery.studyTitles('baiyun')['park_summer-reverse'], '夏坊东面');
   assert.equal(Object.keys(gallery.studyTitles('tower')).length, 13);
-  assert.equal(views.length, 273);
+  assert.equal(views.length, 311);
   for (const key of ['whugate', 'moshan_gate', 'park_paifang', 'park_cranes',
     'park_spring', 'park_summer', 'park_autumn', 'park_winter']) assert.ok(gallery.galleryKeys.includes(key), key);
   assert.deepEqual(Object.keys(gallery.studyTitles('chumarket')), [
@@ -350,14 +350,18 @@ test('every baked view is listed once under its exhibit, including the west cour
 
 test('every added site is independently decodable with a location and complete set of studio plates', async () => {
   const sites = compileFunction(source('architecture-sites') + '\nreturn ATLAS_SITES')();
-  assert.equal(Object.keys(sites).length, 62);
+  assert.equal(Object.keys(sites).length, 72);
   assert.deepEqual(Object.keys(atlas).sort(), Object.keys(sites).sort());
-  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 62);
+  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 72);
   const riverside = new Set([
     'floodmonument', 'minsheng', 'corporateavenue', 'whiec', 'whicc',
     'sakurapagoda', 'changtian', 'zhonghua', 'zhiyinspan', 'changfeng'
   ]);
-  let size = 0, extra = 0;
+  const civic = new Set([
+    'hblibrary', 'wanlin', 'whuscience', 'hankoupost', 'wuhantheatre',
+    'hongshanhall', 'qingchuanhotel', 'zhiyinhao', 'yangtzeculture', 'shoujiang'
+  ]);
+  let size = 0, extra = 0, additions = 0;
   for (const [key, record] of Object.entries(atlas)) {
     const { point: [lon, lat], bearing, text } = sites[key];
     assert.ok(lon > 114 && lon < 114.5 && lat > 30.4 && lat < 30.7 && bearing >= 0 && bearing < 360, key);
@@ -380,10 +384,43 @@ test('every added site is independently decodable with a location and complete s
       assert.ok(!part.transforms || part.transforms.every(Number.isFinite), key);
     }
     if (riverside.has(key)) extra += record.data.length;
+    else if (civic.has(key)) additions += record.data.length;
     else size += record.data.length;
   }
+  assert.ok(additions < 180_000, 'compressed cultural landmarks: ' + additions);
   assert.ok(extra < 300_000, 'compressed riverside architecture: ' + extra);
   assert.ok(size < 1_600_000, 'compressed geometry alone, including base64: ' + size);
+});
+
+test('the civic buildings retain their measured envelopes and the main entrance faces the square', async () => {
+  for (const [key, width, depth, height] of [
+    ['hblibrary', 194.2, 126.55, 41.4], ['wanlin', 69.02, 100.27, 28],
+    ['whuscience', 130.06, 72.06, 23.59], ['hankoupost', 71.71, 60.37, 16.28],
+    ['wuhantheatre', 60.52, 87.55, 25.66], ['hongshanhall', 103.91, 117.24, 35.57],
+    ['qingchuanhotel', 103.38, 70.95, 86.6], ['yangtzeculture', 242, 174.91, 20.25],
+    ['shoujiang', 34.32, 15.17, 7.86]
+  ]) {
+    const { extent } = await study(key);
+    const bounds = extent(), size = bounds.getSize(new THREE.Vector3());
+    near(size.x, width, .06);
+    near(size.z, depth, .06);
+    near(bounds.max.y, height, .04);
+  }
+  const { roof } = await study('whuscience');
+  near(roof(0, 10), 23.59, .05);
+  assert.ok(roof(0, 38) < 5);
+});
+
+test('Zhiyinhao retains its waterline, open promenade, two raked funnels and signal masts', async () => {
+  const { extent, roof } = await study('zhiyinhao');
+  const ship = extent(), size = ship.getSize(new THREE.Vector3());
+  near(size.x, 120.18, .04);
+  near(size.z, 22.45, .04);
+  assert.ok(ship.min.y < -1.5);
+  for (const x of [-36.31, -19.63]) near(roof(x, 0), 22.69, .05);
+  near(roof(-44.21, 0), 23.61, .04);
+  near(roof(32.74, 0), 20.2, .04);
+  assert.ok(roof(-28, 0) > 14.6 && roof(-28, 0) < 15.1);
 });
 
 test('Gude keeps a square platform and the Chu entrance and street retain their scale', async () => {

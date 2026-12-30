@@ -22,6 +22,11 @@
       box(mat, a, b, width * .98, depth * .98, -.5, high * .93);
       box(top, a, b, width, depth, high * .93, high);
     }
+    function plan(mat, outline, low, high) {
+      const shape = new THREE.Shape(outline.map(([u, v]) => new THREE.Vector2(u, v)));
+      const solid = new THREE.ExtrudeGeometry(shape, { depth: high - low, bevelEnabled: false });
+      part(mat).geo(solid.rotateX(-Math.PI / 2), 0, low, 0);
+    }
     if (ATLAS_MODELS[key].shots) {
       atlasSpan(key, part, box, h);
     } else if (key === 'floodmonument') {
@@ -142,6 +147,85 @@
       }
       hall(0, 0, admin ? 31 : 24, admin ? 31 : 37, h * .79, 'patina', 'stone');
       part('patina').cyl(6.2, h * .23, 0, h * .875, 0);
+    } else if (key === 'whuscience') {
+      box('stone', 0, 11, 126.4, 19.3, -.25, 6.42);
+      for (const side of sides) {
+        hall(side * 45, 11, 35, 19, 16.3, 'patina', 'paleGranite');
+        hall(side * 44, -19, 38, 15, 13, 'patina', 'stone');
+        part('stone').cyl(4, 14.6, side * 13.2, 7.3, 18);
+      }
+      hall(0, 11, 33, 36, 17, 'patina', 'stone');
+      part('stone').cyl(10, 5.2, 0, 16.7, 10);
+      const dome = new THREE.SphereGeometry(1, 14, 5, 0, Math.PI * 2, 0, Math.PI / 2);
+      part('patina').place(dome, 0, 19, 10, 10, h - 19, 10);
+    } else if (key === 'wanlin') {
+      // Two angular bands around the open roof terrace. The tip overhangs the entrance.
+      box('stone', 0, -1, 45, 84, -.4, 3.92);
+      plan('tvGlass', [[-11,-16],[-2,-29],[13,-19],[18,23],[0,25],[-16,16]], 3.87, 17);
+      plan('tvWhite', [[-20,6],[.15,-39],[14,-30],[16,9],[21,30],[-6,39],[-18,26]], 12, 20.3);
+      plan('paleGranite', [[-20,6],[-7,11],[2,34],[-7,39],[-18,26]], 20, h);
+    } else if (key === 'hblibrary') {
+      box('tvGlass', 0, 0, 167, 90, -.5, 14);
+      for (const s of sides) {
+        box('paleGranite', s * 46, -3, 91, 97, 14, 30);
+        box('tvGlass', s * 46, 39, 86, 14, 21, 35);
+        box('tvWhite', s * 46, 0, 96, 105, 32, h);
+        box('granite', s * 46, -11, 89, 74, 29, 33);
+        box('tvGlass', s * 46, 1, 17.6, 39, h - 1.6, h + .1);
+      }
+    } else if (key === 'hankoupost') {
+      plan('paleGranite', [[-5.34,-26],[5.34,-26],[32.8,11.8],[20.36,20.85],
+        [0,-7.1],[-25.21,28.5],[-37.82,19.97]], -.35, 14.55);
+      box('tvGlass', 0, 25.46, 6.2, 2, 0, 5.82);
+      box('paleGranite', 0, 20, 10.8, 12, 13, h);
+    } else if (key === 'wuhantheatre') {
+      block(0, 2, 52, 69, 17.2);
+      block(0, -26, 34, 29, h);
+      for (let i = -2.5; i <= 2.5; i++) part('stone').cyl(.86, 12.8, i * 4.63, 6.4, 39.8);
+      box('paleGranite', 0, 35.8, 29, 10, 12.7, 15.13);
+    } else if (key === 'hongshanhall') {
+      for (const s of sides) block(s * 33, 0, 28.7, 95, 16.9, 'jhTrim');
+      block(0, -8, 42, 79, 23.1, 'stone');
+      const vault = new THREE.CylinderGeometry(1, 1, 1, 10, 1, false, -Math.PI / 2, Math.PI).rotateX(-Math.PI / 2);
+      part('paleGranite').place(vault, 0, 22, -8, 20, 8, 72);
+      box('tvGlass', 0, 48.1, 39, 7, 0, 22.5);
+      box('jhTrim', 0, 47.9, 42, 10, 21, 27.3);
+      box('bridgeSteel', 0, 48, .36, .36, 26.4, h);
+    } else if (key === 'qingchuanhotel') {
+      plan('stone', [[-51,-13],[-22,-13],[-22,-24],[51,-24],[51,12],[37,43],[-6,25],[-51,25]], -.2, 9.2);
+      box('tvGlass', -26.6, -3, 39.1, 21.9, 9, 73.5);
+      for (let j = 0; j < 19; j++) {
+        const y = 12.7 + 3.1 * j;
+        box('jhTrim', -26.6, -3, 41.5, 24, y - .86, y + .42);
+      }
+      box('tvWhite', -26.6, -3, 34, 22.7, 71.6, 75.3);
+      box('tvGlass', -26.6, -3, 23.7, 17.9, 75, 81.1);
+      box('tvWhite', -26.6, -3, 21.5, 16.6, 81, h);
+    } else if (key === 'zhiyinhao') {
+      plan('tvScreen', [[-60,-6],[-54,-11],[30,-11],[48,-8],[60,0],[48,8],[30,11],[-54,11],[-60,6]], -.51, 4.17);
+      for (let i = 0; i < 3; i++) {
+        const z = 4.15 + i * 3.56;
+        box('tvWhite', -8, 0, 95, 16, z, z + 3);
+        box('tvGlass', -8, 0, 95.3, 16.25, z + 1, z + 2.3);
+        box('jhTrim', -8, 0, 97, 20, z + 2.9, z + 3.62);
+      }
+      for (const x of [-36.3, -19.6]) {
+        part('ochre').cyl(2.18, 5.62, x, 17.61, 0);
+        part('tvScreen').cyl(2.21, 2.4, x, 21.53, 0);
+      }
+      box('tvWhite', -44, 0, .4, .4, 14.6, h);
+    } else if (key === 'yangtzeculture') {
+      block(0, -36, 239, 22, 13.4, 'stone', 'pineNeedles');
+      for (let i = 0; i < 3; i++) {
+        block(0, 47.5 - i * 30, 160 + i * 40, 26, 15.2 + i * 1.5, 'granite', 'pineNeedles');
+        box('tvWhite', 0, 66.6 - i * 30, 155 + i * 40, 6, 14 + i * 1.5, 17 + i * 1.5);
+      }
+      block(0, 14, 40, 105, 18.1, 'tvGlass', 'tvSteel');
+      plan('tvGlass', [[-43,-65],[-21,-98],[21,-98],[43,-65]], -.14, 13.82);
+    } else if (key === 'shoujiang') {
+      block(0, 0, 34, 12, 5.06, 'enamelWhite');
+      roof('qcSlate', 0, 0, 34.4, 13.6, 4.92, h, .54);
+      for (let i = -3; i <= 3; i++) box('jhWindow', 4.54 * i, 6, 1.55, .13, i % 2 ? 1.18 : .42, 3.32);
     } else if (key === 'whugate') {
       for (const i of [-1, -.43, .43, 1]) box('paleGranite', i * 5.82, 0, .95, 1.1, -.2, Math.abs(i) === 1 ? 6 : h);
       box('patina', 0, 0, 13.1, 1.6, 4.2, 5.3);
@@ -571,7 +655,7 @@
     const terrain = new Map();
     let expoLevel = 0;
     for (const { key, x, z, at, yaw, scale } of atlasLayout) {
-      if (riverSections[key] || ATLAS_MODELS[key].court || key === 'zhonghua') continue;
+      if (riverSections[key] || ATLAS_MODELS[key].court || key === 'zhonghua' || key === 'zhiyinhao') continue;
       let low = Infinity, high = 0;
       const sample = (u, v) => {
         const east = at.x + (Math.cos(yaw) * u + Math.sin(yaw) * v) * scale;
@@ -613,6 +697,25 @@
         const support = new Acc();
         support.box(33.3, .24, 36.5, 0, -.11, 4.15);
         base.add(support.mesh(M.bankStone, false));
+      } else if (key === 'zhiyinhao') {
+        // The gangway meets the opening aft of the promenade rail. Keep it
+        // separate from the portable study so the vessel can stand alone.
+        floor = .021;
+        const quay = new Acc(), x = -54.1, bank = world(x, 32.6);
+        const end = (terrainTop(bank.x, bank.z) + .044 - floor) / scale;
+        const start = 4.36, rise = end - start;
+        const plank = new THREE.BoxGeometry(2.67, .31, Math.hypot(22.5, rise));
+        plank.rotateX(-Math.atan2(rise, 22.5));
+        quay.geo(plank, x, (end + start - .31) / 2, 21.35);
+        quay.box(5.19, end + .3, 4.16, x, (end - .3) / 2 - .03, 33.61);
+        for (const side of [-1, 1]) {
+          const u = x + side * 1.23;
+          quay.beam(V(u, start + 1.04, 10.1), V(u, end + 1.04, 32.6), .11);
+          for (let i = 0; i <= 9; i++) {
+            quay.box(.116, 1.14, .116, u, start + rise * i / 9 + .51, 10.1 + i * 2.5);
+          }
+        }
+        base.add(quay.mesh(M.bankStone, false));
       } else if (key === 'zhonghua') {
         // Keep the vessel on the river. Only the short link beyond the gangway
         // climbs from its 0.886 m deck to the embankment.

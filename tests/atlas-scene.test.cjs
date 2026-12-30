@@ -58,6 +58,14 @@ test('the city gives every exhibit a grounded, navigable location and releases s
       const ends = spans[span++];
       assert.equal(ends.length, 2);
       for (const p of ends) assert.ok(onLand(p.x, p.z), key + ' approach stops in the water');
+    } else if (key === 'zhiyinhao') {
+      for (const u of [-60, -30, 0, 30, 60]) for (const v of [-11.23, 11.23]) {
+        const p = base.localToWorld(new THREE.Vector3(u, 0, v));
+        assert.ok(!onLand(p.x, p.z), 'the full length of the liner must clear the shore');
+      }
+      assert.ok(new THREE.Box3().setFromObject(base).min.y < 0, 'the hull crosses the waterline');
+      const end = base.localToWorld(new THREE.Vector3(-54.1, 0, 32.6));
+      assert.ok(onLand(end.x, end.z), 'the aft gangway has a dry landing');
     } else if (key === 'zhonghua') {
       for (const u of [-45, 0, 45]) for (const v of [-8, 8]) {
         const p = base.localToWorld(new THREE.Vector3(u, 0, v));
@@ -74,6 +82,19 @@ test('the city gives every exhibit a grounded, navigable location and releases s
         assert.ok(onLand(p.x, p.z), key + ' intersects water at ' + [p.x, p.z]);
       }
     }
+  }
+  // Look down at the track in the administration building's frame.
+  const admin = sites.get('whuadmin').base, science = sites.get('whuscience').base;
+  const north = admin.worldToLocal(science.localToWorld(new THREE.Vector3(0, 0, 42.08)));
+  assert.ok(north.z > 103 && Math.abs(north.x) < 3, 'the science steps clear the far bend');
+  scene.updateMatrixWorld(true);
+  const campus = scene.children.filter(o => o.userData.atlasGround === 'whu');
+  for (const [z, material] of [[42, 'firedBrick'], [72, 'BankGrass'], [101, 'firedBrick']]) {
+    const from = admin.localToWorld(new THREE.Vector3(0, 32, z));
+    const ray = new THREE.Raycaster(from, new THREE.Vector3(0, -1, 0));
+    const hit = ray.intersectObjects(campus, true)[0];
+    assert.equal(hit.object.userData.materialKey, material);
+    assert.ok(onLand(hit.point.x, hit.point.z));
   }
   const halls = sites.get('whiec').base, conference = sites.get('whicc').base;
   const centre = halls.localToWorld(new THREE.Vector3(0, 0, -290));

@@ -42,7 +42,7 @@ class HandoffTests(unittest.TestCase):
                       "park_pavilion", "park_pavilion_north", "park_cranes", "park_bell",
                       "park_spring", "park_summer", "park_autumn", "park_winter", "park_yuefei")
         self.assertEqual(tuple(sites), (*KEYS, *ORIGINAL, *companions))
-        self.assertEqual(len(sites), 90)
+        self.assertEqual(len(sites), 100)
         for key in companions:
             self.assertIn(sites[key]["view"], sites)
             self.assertEqual(sites[key]["region"], sites[sites[key]["view"]]["region"])
@@ -59,8 +59,8 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(tuple(groups), tuple(sites))
         self.assertEqual([views[0] for views in groups.values()], list(sites))
         keys = [key for views in groups.values() for key in views]
-        self.assertEqual(len(set(keys)), 273)
-        self.assertEqual(len(keys), 273)
+        self.assertEqual(len(set(keys)), 311)
+        self.assertEqual(len(keys), 311)
         self.assertEqual(groups["chumarket"], ["chumarket", "chumarket-portal", "chumarket-lane",
                                                "chumarket-terrace", "chumarket-shops", "chumarket-lattice"])
         self.assertIn("chutian-phoenix", groups["chutian"])

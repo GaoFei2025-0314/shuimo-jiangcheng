@@ -1,5 +1,5 @@
   // 入口宽度、栏杆和踏步按各楼米制坐标。沙盘放大了建筑和高差，
-  // 九一二操场仅取南缘，园路、树位和台地边界按现有山坡和樱园入口近似。
+  // 九一二操场按两院之间的距离等比缩小，园路、树位和台地边界按现有山坡和樱园入口近似。
   function buildCampusGrounds(sites) {
     const sides = [-1, 1], mix = THREE.MathUtils.lerp;
     const admin = sites.get('whuadmin').base, library = sites.get('whulib').base;
@@ -93,7 +93,7 @@
       part.geo(surface, 0, 0, 0);
     }
 
-    court(admin, '武汉大学 · 工学院台阶与九一二操场南侧', (layer, ground, tree) => {
+    court(admin, '武汉大学 · 工学院台阶与九一二操场', (layer, ground, tree) => {
       const wall = layer('brownAshlar'), cap = layer('jhGranite'), trim = layer('enamelWhite');
       const steps = layer('granite'), turf = layer('BankGrass'), dark = layer('qcScreen');
       const toe = Math.max(...sides.map(s => ground(19 * s, 36.6))) + .23;
@@ -178,15 +178,36 @@
         return [radius * Math.cos(a), toe + .36 + radius * Math.sin(a), 36.414];
       });
       for (const s of sides) trim.box(.11, 3.03, .077, s * 1.38, toe + 1.405, 36.413);
-      // 防止赛道在矮化山地上向后爬坡，仅取底部弧线，顺坡隐入纸面。
       grid(steps, 16, 3, (u, v) => {
         const x = 66 * u - 33, z = 36.27 + v * 4.45;
         return [x, Math.max(toe - v * .2, ground(x, z) + .151), z];
       });
-      grid(layer('firedBrick'), 14, 2, (u, v) => {
-        const x = 44 * u - 22, z = 37.07 + x * x * .0049 + v * 1.42;
-        return [x, Math.max(toe + .04, ground(x, z) + .24), z];
-      });
+
+      // 按南北向航拍复原场地长宽比，两端各一段半圆，直道夹着矩形草坪。
+      const track = layer('firedBrick'), y = ground(0, 72) + .174;
+      const path = new THREE.Shape();
+      path.moveTo(17, -14);
+      path.lineTo(17, 14);
+      path.absarc(0, 14, 17, 0, Math.PI, false);
+      path.lineTo(-17, -14);
+      path.absarc(0, -14, 17, Math.PI, 2 * Math.PI, false);
+      const oval = new THREE.ExtrudeGeometry(path, { depth: .32, bevelEnabled: false, curveSegments: 12 });
+      track.geo(oval.rotateX(-Math.PI / 2), 0, y - .32, 72);
+      turf.box(24.6, .14, 37.9, 0, y - .023, 72);
+      for (const s of sides) {
+        steps.box(2.56, .37, 57, s * 21.3, y - .13, 69);
+        for (let i = 0; i < 7; i++) {
+          const x = s * (24.87 + Math.cos(i)), z = 45 + 8.54 * i;
+          tree(x, ground(x, z) - .15, z, 8.9 + Math.cos(i * 1.63 + s) * 1.45, i % 3 === 2);
+        }
+        for (const r of [13.87, 14.86, 15.85, 16.84]) {
+          trim.box(.065, .055, 28, s * r, y + .005, 72);
+          grid(trim, 24, 1, (t, u) => {
+            const a = t * Math.PI, d = r + (u - .5) * .065;
+            return [s * d * Math.cos(a), y + .0325, 72 + s * (14 + d * Math.sin(a))];
+          }, true);
+        }
+      }
     });
 
     court(library, '武汉大学 · 樱顶与老图书馆前庭', (layer, ground, tree) => {

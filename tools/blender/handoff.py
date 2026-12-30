@@ -133,9 +133,9 @@ CITY_VIEWS = {
     "05 街巷与货轮": ("river-freighter", "lane-hy-door", "lane-hy-court", "lane-wc-door",
                     "lane-wc-court", "lane-hy-above", "lane-wc-above"),
 }
-CITY_NOTES = """# 水墨江城 · 城市与公园
+CITY_NOTES = f"""# 水墨江城 · 城市与公园
 
-打开 `city.blend` 可从两江鸟瞰开始，切换到全城、蛇山或沿江相机。场景按网页地图的表现比例制作，含 77 处地点。草木和街屋由多个实例共用网格，编辑单栋时可以先把网格转为单用户。
+打开 `city.blend` 可从两江鸟瞰开始，切换到全城、蛇山或沿江相机。场景按网页地图的表现比例制作，含 {len(KEYS) + len(ORIGINAL)} 处地点。草木和街屋由多个实例共用网格，编辑单栋时可以先把网格转为单用户。
 
 打开 `tower-park.blend` 可从三个相机查看黄鹤楼公园。全园鸟瞰展示整条山脊，西区从胜像宝塔望向主楼，山脊镜头覆盖吉祥钟、白云阁与岳飞广场。
 
@@ -196,7 +196,7 @@ def plate_archive(target, sites):
     sums = []
     with zipfile.ZipFile(target, "w") as bundle:
         for number, (key, site) in enumerate(sites.items(), 1):
-            folder = f"{number:02} {site['title']} - {key}"
+            folder = f"{number:03} {site['title']} - {key}"
             for view, name in enumerate(groups[key], 1):
                 filename = f"{folder}/{view:02} {name}.png"
                 sums.append(add_view(bundle, name, filename))
@@ -223,7 +223,7 @@ def archive(target, sites, suffix):
     sums = []
     with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
         for number, (key, site) in enumerate(sites.items(), 1):
-            stem = f"{number:02} {site['title']} - {key}"
+            stem = f"{number:03} {site['title']} - {key}"
             notes.append(f"- {stem}  （{site['region']}）")
             source = OUT / (key + suffix)
             with source.open("rb") as file:
