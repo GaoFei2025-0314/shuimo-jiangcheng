@@ -76,6 +76,9 @@ INSCRIPTIONS = {
     'whiec': ('武汉国际博览中心', '汉厅'),
     'whicc': ('武汉洲际酒店', '武汉国际会议中心'),
     'minsheng': ('中国民生银行', '武汉分行'),
+    'changfeng': ('長豐橋',),
+    'changtian': ('長天樓',),
+    'zhonghua': ('中华路趸1',),
 }
 TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
 

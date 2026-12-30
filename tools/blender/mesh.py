@@ -16,7 +16,7 @@ PALETTE = {
     "weatheredAshlar": "795f4c",
     "blueTile": "3c5062",
     "paleGranite": "c2bdb0",
-    "cobalt": "27447a",
+    "cobalt": "27447a", "archBlue": "275c92",
     "ochre": "daa048",
     "oldOchre": "975747",
     "pineNeedles": "435e4c",
