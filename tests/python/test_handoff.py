@@ -44,3 +44,31 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(sum(s["region"] == "桥梁" for s in sites.values()), 13)
         self.assertEqual(sites["qc"]["title"], "晴川阁 · 铁门关")
         self.assertEqual(sites["lake"]["title"], "东湖 · 行吟阁")
+
+    def test_only_the_published_views_are_listed_in_study_order(self):
+        from tools.blender.handoff import catalogue, plate_catalogue
+
+        sites = catalogue()
+        groups = plate_catalogue(sites)
+        self.assertEqual(tuple(groups), tuple(sites))
+        self.assertEqual([views[0] for views in groups.values()], list(sites))
+        keys = [key for views in groups.values() for key in views]
+        self.assertEqual(len(set(keys)), 271)
+        self.assertEqual(len(keys), 271)
+        self.assertIn("tower-plaque-north", groups["tower"])
+        self.assertIn("park_stupa-lotus", groups["park_stupa"])
+        self.assertNotIn("tower-park", keys)
+        self.assertNotIn("gude-reference-front", keys)
+
+    def test_plate_archive_rejects_truncated_render(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from tools.blender import handoff
+
+        sites = {"tower": {"title": "黄鹤楼"}}
+        with TemporaryDirectory() as folder, patch.object(handoff, "OUT", Path(folder)), \
+                patch.object(handoff, "plate_catalogue", return_value={"tower": ["tower"]}):
+            (Path(folder) / "tower.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+            with self.assertRaisesRegex(ValueError, "Incomplete PNG for tower"):
+                handoff.plate_archive(Path(folder) / "views.zip", sites)

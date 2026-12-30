@@ -5,6 +5,7 @@
 No Tripo credentials or photos are read. The layered Blender files retain
 their hidden comparison collection. The standalone viewer and GLBs do not.
 """
+import argparse
 import base64
 import hashlib
 import json
@@ -16,9 +17,9 @@ import zlib
 from pathlib import Path
 
 if __package__:
-    from .atlas import KEYS, ORIGINAL
+    from .atlas import KEYS, ORIGINAL, read_archive
 else:
-    from atlas import KEYS, ORIGINAL
+    from atlas import KEYS, ORIGINAL, read_archive
 
 ROOT = Path(__file__).resolve().parents[2]
 OUT = ROOT / "output/architecture"
@@ -95,6 +96,45 @@ def viewer(target, keys):
         output.write("\n</script>\n" + marker + back)
 
 
+def plate_catalogue(sites):
+    """Only list published views. The output directory also holds photos and proofs."""
+    src = ROOT / "src"
+    text = (src / "architecture-plates.gen.js").read_text(encoding="utf-8")
+    keys = list(json.loads(text.split("const LANDMARK_PLATES = ", 1)[1].rstrip(";\n")))
+    for entry in read_archive(src / "architecture-atlas.gen.js").values():
+        keys.extend(entry["plates"])
+    if len(set(keys)) != len(keys) or not set(sites).issubset(keys):
+        raise ValueError("Duplicate view or missing main plate")
+    groups = {key: [key] for key in sites}
+    for key in keys:
+        site, _, suffix = key.partition("-")
+        if site not in sites or not key.replace("-", "_").isidentifier():
+            raise ValueError(f"Unknown plate {key}")
+        if suffix:
+            groups[site].append(key)
+    return groups
+
+
+def plate_archive(target, sites):
+    groups = plate_catalogue(sites)
+    sums = []
+    with zipfile.ZipFile(target, "w") as bundle:
+        for number, (key, site) in enumerate(sites.items(), 1):
+            folder = f"{number:02} {site['title']} - {key}"
+            for view, name in enumerate(groups[key], 1):
+                filename = f"{folder}/{view:02} {name}.png"
+                data = (OUT / (name + ".png")).read_bytes()
+                if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
+                    raise ValueError(f"Incomplete PNG for {name}")
+                bundle.writestr(filename, data)
+                sums.append(f"{hashlib.sha256(data).hexdigest()}  {filename}")
+        bundle.writestr("SHA256SUMS", "\n".join(sums) + "\n")
+    with zipfile.ZipFile(target) as bundle:
+        if bundle.testzip() or len(bundle.namelist()) != len(sums) + 1:
+            raise ValueError(f"Failed verifying {target}")
+    print(f"{len(sums)} PNG views in {len(groups)} folders")
+
+
 def archive(target, sites, suffix):
     extension = Path(suffix).suffix
     notes = [
@@ -129,9 +169,14 @@ def archive(target, sites, suffix):
 
 
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--plates", action="store_true", help="Include a separate ZIP of all Blender PNG views")
+    args = parser.parse_args()
     sites = catalogue()
     with tempfile.TemporaryDirectory(dir=OUT) as temporary:
         folder = Path(temporary)
+        if args.plates:
+            plate_archive(folder / "wuhan-plates.zip", sites)
         viewer(folder / "wuhan-models.html", sites)
         archive(folder / "wuhan-glb.zip", sites, "-refined.glb")
         archive(folder / "wuhan-blender.zip", sites, "-study.blend")
