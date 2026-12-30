@@ -7,7 +7,7 @@ import bpy
 from mathutils import Matrix, Vector
 
 from gardens import Assembly, circular, elevation_prism, loft, rails, slab
-from mesh import Part, placement
+from mesh import Part, compute_weighted_loop_normals, placement
 from tower import raised_inscription, turn
 
 
@@ -157,6 +157,12 @@ def finial(site, ridge, web):
     modifier.ratio = .16
     with bpy.context.temp_override(object=bird, active_object=bird):
         bpy.ops.object.modifier_apply(modifier=modifier.name)
+    # The reduced tail no longer follows the split normals of the original casting.
+    # Keep its narrow feather tips in a finer frame when the map is encoded.
+    normals = compute_weighted_loop_normals(bird.data, bird["ink_smooth_angle"])
+    bird.data.normals_split_custom_set(normals)
+    bird.data.update()
+    bird["ink_local_frame"] = True
     return bird
 
 
