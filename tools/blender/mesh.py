@@ -39,6 +39,7 @@ PALETTE = {
     "plaqueInk": "141b22", "plaqueGold": "e8c774", "suspensionOrange": "c86542",
     "tvWhite": "e1e2dc", "tvGlass": "4b616d", "tvScreen": "202930",
     "tvSteel": "657479", "tvRed": "b84234",
+    "sakuraPink": "e18ca0", "riverAzure": "77b9d2",
     "cityWall": "c3b9a2", "cityRoof": "687168", "cityBrick": "8f8c80", "cityShade": "81847b",
 }
 
