@@ -39,7 +39,7 @@ def reference(scene, key, registration):
     imported = [o for o in scene.objects if o not in before]
     if not any(o.type == "MESH" for o in imported):
         raise ValueError(f"No comparison mesh in {source}")
-    group = collect(scene, "参考 · Tripo 多视图原模", imported)
+    group = collect(scene, "参考 · Tripo 多视图原模 · " + key, imported)
     if isinstance(registration, Matrix):
         # Bridge scans may pitch relative to the water. Register the measured
         # tower pair as one rigid frame before fitting the uniform span scale.
@@ -204,6 +204,12 @@ def bake_contact_light(objects):
 def package(key):
     study = STUDIES.get(key) or atlas.study(key)
     bpy.ops.wm.open_mainfile(filepath=str(OUTPUT / (key + ".blend")))
+    refs = [(getattr(study, "REFERENCE_KEY", key), study.REFERENCE)]
+    package_scene(key, study.__doc__.splitlines()[0], refs, contact=key in atlas.KEYS)
+
+
+def package_scene(key, label, references, *, contact=True):
+    """Keep the studio and scan layers editable, then isolate authored GLB meshes."""
     scene = bpy.context.scene
     parts = [o for o in scene.objects if "ink_material" in o]
     if not parts:
@@ -212,11 +218,12 @@ def package(key):
     for o in parts:
         name = o.name.split(" / ")[-1].split(" · ")[0].rstrip("0123456789. ")
         groups.setdefault(name or key, []).append(o)
-    for label, objects in sorted(groups.items()):
-        collect(scene, label, objects)
-    scene["study"] = study.__doc__.splitlines()[0]
+    for name, objects in sorted(groups.items()):
+        collect(scene, name, objects)
+    scene["study"] = label
     scene["source"] = "docs/landmark-atlas.md"
-    reference(scene, getattr(study, "REFERENCE_KEY", key), study.REFERENCE)
+    for stem, registration in references:
+        reference(scene, stem, registration)
     layered = OUTPUT / (key + "-study.blend")
     bpy.context.preferences.filepaths.save_version = 0
     bpy.ops.wm.save_as_mainfile(filepath=str(layered), compress=True)
@@ -232,7 +239,7 @@ def package(key):
             o.select_set(False)
     export_materials(parts)
     bpy.context.view_layer.update()
-    if key in atlas.KEYS:
+    if contact:
         bake_contact_light(parts)
     expected = stats(parts)
     target = OUTPUT / (key + "-refined.glb")
@@ -243,7 +250,7 @@ def package(key):
         export_yup=True,
         export_cameras=False,
         export_lights=False,
-        export_vertex_color='ACTIVE' if key in atlas.KEYS else 'MATERIAL',
+        export_vertex_color='ACTIVE' if contact else 'MATERIAL',
     )
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.import_scene.gltf(filepath=str(target))
