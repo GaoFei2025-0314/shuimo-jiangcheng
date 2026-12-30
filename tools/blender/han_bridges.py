@@ -200,7 +200,7 @@ def arch_wind_frame(web):
             if not web:
                 mount.beam((x+s*.81, -1.121, 4.858), (x+s*.81, 1.161, 1.717), .09)
         for h in (2.826, 3.694, 4.534):
-            slab(mount, x, -1.16, 2.68, .122, h, h+.071)
+            slab(mount, x, -1.171, 2.68, .144, h, h+.071)
     for part in (script, mount):
         part.instance([placement((0, s*78, arch_height(78)), 0 if s == -1 else pi) for s in SIDES])
 

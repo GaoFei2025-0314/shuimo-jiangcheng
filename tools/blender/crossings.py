@@ -83,16 +83,19 @@ def road(group, start, end, width, z, lanes, web, *, median=.74, lane=3.48,
             for h in (.785, 1.19):
                 slab(rail, side, middle, .094, length, z+h, z+h+.113)
     marks = group.part("车道 · 边线", "enamelWhite")
+    # Leave enough depth separation for distant WebGL views. The metre-scale
+    # paint beds into the carriageway instead of leaving air below each dash.
+    base, top = (.012, .036) if web else (-.004, .012)
     shoulder = median/2 + .29 + lanes * lane
     for side in SIDES:
-        slab(marks, side*shoulder, middle, .146, length, z+.012, z+.036)
+        slab(marks, side*shoulder, middle, .146, length, z+base, z+top)
     # Linked cross-sections carry both directions, keeping draw calls independent of span.
     marking = Part(group.name + " · 分道线", "enamelWhite")
     for side in SIDES:
         for i in range(1, lanes):
             slab(marking, side*(median/2+.29+i*lane), 0, .127 if not web else .196,
-                 3.5, 0, .02)
-    marking.instance([placement((0, start+i*9+4.5, z+.017)) for i in range(int(length/9))])
+                 3.5, base, top)
+    marking.instance([placement((0, start+i*9+4.5, z)) for i in range(int(length/9))])
     if not web:
         posts = Part(group.name + " · 栏柱", edge)
         for sign in SIDES:
@@ -161,7 +164,7 @@ def pier_set(name, ys, width, z, base, depth=4.6, colour="granite"):
 
 def letter_board(name, text, y, z, depth, pitch, scale, web):
     gold = Part(name + " · 桥名", "jhRed", local_frame="micro")
-    raised_inscription(gold, text[::-1], 0, -depth/2-.052, z, pitch, scale, .047, face_only=web)
+    raised_inscription(gold, text[::-1], 0, -depth/2-.048, z, pitch, scale, .051, face_only=web)
     gold.instance([placement((0, station, 0), a) for station in y for a in (0, pi)])
 
 
@@ -611,7 +614,7 @@ def jianghan(web=False):
             han_web(rib, s*9.39, a, b, 5.191, top-1.85, web, True)
         if not web:
             for i in range(61):
-                slab(rail, s*13.381, -150+5*i, .111, 2.5, top+.084, top+.102)
+                slab(rail, s*13.381, -150+5*i, .111, 2.5, top+.071, top+.088)
             for z in (3.655, 6.62, 9.52, 12.48):
                 slab(foot, s*10.162, 0, .955, 5.37, z, z+.133)
     for part in (base, foot):

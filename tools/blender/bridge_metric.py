@@ -256,7 +256,7 @@ def arcade(width, sites, detail):
             for i in range(1, n, 2):
                 a = pi * i / n
                 y, z = -(width/2 - 1.05)*cos(a), -11.35 + 8.92*sin(a)
-                wall.beam((side*8.735, y, z-.16), (side*8.735, y, z+.52), .029)
+                wall.beam((side*8.733, y, z-.16), (side*8.733, y, z+.52), .029)
     for part in (wall, coping):
         part.instance(sites)
 

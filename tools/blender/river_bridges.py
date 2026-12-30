@@ -444,10 +444,11 @@ def yuehu_road(top, web):
     edge = deck.part("栏杆", "tvWhite")
     stripe = deck.part("边线", "enamelWhite")
     slab(roadbed, 0, -4., 23.50, 500, top-.42, top)
+    base, cap = (.011, .032) if web else (-.004, .012)
     for s in SIDES:
         slab(kerb, s*9.92, -4., 3.66, 500, top-.04, top+.23)
         slab(edge, s*8.11, -4., .306, 500, top+.187, top+.85)
-        slab(stripe, s*7.38, -4., .16, 500, top+.011, top+.032)
+        slab(stripe, s*7.38, -4., .16, 500, top+base, top+cap)
         slab(edge, s*11.63, -4., .235, 500, top+.2, top+(1.27 if web else .51))
         if not web:
             for z in (.738, 1.29):
@@ -456,7 +457,7 @@ def yuehu_road(top, web):
     repeat(deck, [placement((x, 0, 0)) for x in centers])
     dash = Part("月湖 · 直行导向线", "enamelWhite")
     for x in (-3.69, 0, 3.69):
-        slab(dash, x, 0, .136 if not web else .21, 3.65, .017, .033)
+        slab(dash, x, 0, .136 if not web else .21, 3.65, base, cap)
     dash.instance([placement((x, i*9.-4., top)) for x in centers for i in range(-27, 28)])
     if not web:
         post = Part("月湖 · 护栏柱", "tvSteel")

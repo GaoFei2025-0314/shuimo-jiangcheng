@@ -799,7 +799,8 @@ def carve(part, text, origin, normal, top, pitch, scale, depth, across=0):
         bmesh.ops.remove_doubles(welded, verts=list(welded.verts), dist=1e-6)
         welded.to_mesh(lettering)
         ox, oy = origin
-        lift = depth + .001
+        # Keep the visible face while bedding the back of each stroke in the stone.
+        lift = depth - .003
         part.solid([(ox + nx*(lift + v.co.z) + rx*v.co.x, oy + ny*(lift + v.co.z) + ry*v.co.x, v.co.y)
                     for v in lettering.vertices],
                    [poly.vertices for poly in lettering.polygons])
@@ -825,8 +826,8 @@ def parapet_tablet(x, y, road, lettering=True):
     if lettering:
         letters = Part("長江大橋 · 一九五七年十月", "shadow", local_frame="micro")
         origin = (x-.226, y)
-        carve(letters, "長江大橋", origin, (-1, 0), z+.339, .229, .000209, .006)
-        carve(letters, "一九五七年十月", origin, (-1, 0), z+.21, .075, .000068, .004, across=-.191)
+        carve(letters, "長江大橋", origin, (-1, 0), z+.339, .229, .000209, .008)
+        carve(letters, "一九五七年十月", origin, (-1, 0), z+.21, .075, .000068, .006, across=-.191)
         letters.finish()
     frame.finish()
     face.finish()

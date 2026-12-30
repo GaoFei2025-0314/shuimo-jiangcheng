@@ -210,8 +210,8 @@ def portals(web):
                 arch = [(x-.532, .55), (x+.532, .55)]
                 arch.extend((x+.532*cos(i*pi/10), 1.993+.532*sin(i*pi/10)) for i in range(11))
                 upright(mouth, 0, arch, d*3.928-.024, d*3.928+.024)
-                rails(metal, [(x+t*2.48, d*3.42, 3.68) for t in SIDES], pitch=1.4, width=.059)
-                rails(metal, [(x+d*2.48, t*3.42, 3.68) for t in SIDES], pitch=1.4, width=.059)
+                rails(metal, [(x+t*2.48, d*3.42, 3.657) for t in SIDES], height=.943, pitch=1.4, width=.059)
+                rails(metal, [(x+d*2.48, t*3.42, 3.657) for t in SIDES], height=.943, pitch=1.4, width=.059)
             light.cylinder(x+1.82*side, 0, 3.62, 7.08, .065, 7)
             light.cylinder(x+1.82*side, 0, 7.08, 8.18, .032, 6)
     repeat(head, [placement((0, y, z)) for y, z in TOWERS])
@@ -319,7 +319,7 @@ def furnishings(web):
     lens = Part("鹦鹉洲主梁 / 灯具", "enamelWhite")
     for side in SIDES:
         for k in (1, 2, 3):
-            lanes.box((side*(.58+3.52*k), 0, .012), (.147, 4.5, .023))
+            lanes.box((side*(.58+3.52*k), 0, .012 if web else .004), (.147, 4.5, .023))
         if not web:
             for y in (-1.25, 1.25):
                 guard.box((17.298*side, y, .765), (.166, .175, 1.214))
