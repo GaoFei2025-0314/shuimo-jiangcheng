@@ -19,12 +19,12 @@ SIDES = (-1, 1)
 STUDIES = {}
 
 
-def register(key, title, reference, view, details):
+def register(key, title, reference, view, details, *, distances=None):
     def decorator(build):
         STUDIES[key] = SimpleNamespace(
             __doc__=title, build=build, REFERENCE=reference, DIRECTION=view,
             SUN=(-.77, .682, -.891), BACKDROP=(.193, .292, .335, 1),
-            EXPOSURE=-.112, DETAILS=details)
+            EXPOSURE=-.112, DETAILS=details, DETAIL_DISTANCE=distances or {})
         return build
     return decorator
 
