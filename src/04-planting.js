@@ -221,6 +221,28 @@
       return true;
     }
 
+    // 混交林中相邻同种树达到可选树形总数时，优先让另一种树冠穿插进来。
+    // 保持原有冠幅、树高和随机序列，手植樱园与滨水行道树仍由各自的放样决定。
+    function plantWood(species, x, z, spread, height, rng, bed) {
+      const other = species === 'pine' ? 'broadleaf' : 'pine';
+      if (species !== 'cherry') {
+        const [cx,cz] = cell(x,z);
+        let same = 0, mixed = 0;
+        for (let i=cx-1; i<=cx+1; i++) for (let j=cz-1; j<=cz+1; j++) {
+          for (const p of trunks.get(keyAt(i,j)) ?? []) {
+            if (Math.hypot(x-p.x,z-p.z) >= 9) continue;
+            if (p.species === species) same++;
+            if (p.species === other) mixed++;
+          }
+        }
+        if (same >= treeTypes[species].variants.length && mixed < same) {
+          spread *= treeTypes[species].radius/treeTypes[other].radius;
+          species = other;
+        }
+      }
+      return plant(species,x,z,spread,height,rng,bed);
+    }
+
     // A few low groups on the front and sides of the retaining slopes frame the stairs.
     function slopeGrove(at, seed, groups, species = 'broadleaf') {
       const rng = seeded(seed);
@@ -234,7 +256,7 @@
           if (support === null || support < LAND_Y + .22) continue;
           const small = i % 5 !== 0;
           const sp = species === 'mixed' ? (rng() < .42 ? 'pine' : 'broadleaf') : species;
-          plant(sp, x, z, small ? .42 + rng() * .34 : .86 + rng() * .24,
+          plantWood(sp, x, z, small ? .42 + rng() * .34 : .86 + rng() * .24,
             small ? .28 + rng() * .30 : .70 + rng() * .26, rng);
         }
       }
@@ -293,7 +315,7 @@
         const gap = Math.hypot(p.x - pagoda.x, p.z - pagoda.z);
         const canopy = sign < 0 ? 1 : .39 + .61 * THREE.MathUtils.smoothstep(gap, 6, 18);
         const size = (.95 + moshan() * .54) * canopy;
-        plant(moshan() < .38 ? 'pine' : 'broadleaf', p.x, p.z, size, size * .95, moshan,
+        plantWood(moshan() < .38 ? 'pine' : 'broadleaf', p.x, p.z, size, size * .95, moshan,
           { yaw: moshan() * Math.PI * 2 });
       }
     }
@@ -380,7 +402,7 @@
           const height = spread * (.87 + rng() * .52);
           const inBlossomGarden = h.name === '磨山' && x > h.peak.x + 14 && z > h.peak.z + 10;
           const species = inBlossomGarden && rng() < .65 ? 'cherry' : (rng() < pineRatio ? 'pine' : 'broadleaf');
-          plant(species, x, z, spread, height, rng);
+          plantWood(species, x, z, spread, height, rng);
         }
       }
     }
@@ -811,6 +833,97 @@
       [76.2, 6, 'pine', .49], [80.6, 7.1, 'broadleaf', .32], [82.3, 16.9, 'pine', .40],
       [70.1, 30.4, 'broadleaf', .47], [73, 29.1, 'pine', .61], [62, 27.5, 'pine', .46]
     ]) plant(species, x, z, size, size * .8, hillside);
+    // 林带落在水岸、测绘绿地和缓坡上。每丛的树根单独贴地，留出屋基、路口和登山步道。
+    function plantSurveyGroves() {
+      const rand = seeded(0x572013);
+      const points = [], traits = [];
+      function soil(x,z) {
+        if (streetIndex.at(x,z).some(r => distanceToPath(x,z,r) < r.width*.5+.72)) return;
+        const [i,j] = cell(x,z);
+        if (roadCells.get(keyAt(i,j))?.some(r => distanceTo(x,z,r.a,r.b) < r.width/2+1)) return;
+        if (cityGround.occupied(x,z,1.4) || (roadAt(x,z)?.distance ?? Infinity) < 9 ||
+            BRIDGES.some(([a,b]) => distanceTo(x,z,a,b) < 11) ||
+            landmarkGrids.some(b => x>b.min.x-2 && x<b.max.x+2 && z>b.min.z-2 && z<b.max.z+2)) return;
+        if (Math.abs(x-AT.chutian.x) < 7 && z>AT.chutian.z && z<AT.chutian.z+94) return;
+        return plantingSurface(x,z);
+      }
+      function crown(x,z,size) {
+        const y = soil(x,z);
+        if (y == null || y < .47) return;
+        points.push(x,y,z);
+        traits.push(size,rand());
+      }
+      const {width,height,step} = URBAN;
+      const data = townMap.image.data;
+      for (let j=1; j<height-1; j++) for (let i=1; i<width-1; i++) {
+        const k = 4*(j*width+i), wet = data[k+3]/255;
+        const density = data[k+1]/255 + Math.min(.42,wet) * .82;
+        if (wet>.8 || density<.13 || rand() > .58*density*density) continue;
+        const x = URBAN.x+(i+rand())*step, z = URBAN.z+(j+rand())*step;
+        if (Math.hypot((x-135)*.78,z+100)>886 || inGuard(cityGround.coreGuards,x,z,8)) continue;
+        const extent = 3+rand()*3.6, size = 2.25+rand()*3.3;
+        for (let n=0; n<1+3*density; n++) {
+          const a = n*2.4+rand(), d = n ? rand()*extent : 0;
+          crown(x+d*Math.cos(a), z+d*Math.sin(a), size*(.64+.56*rand()));
+        }
+      }
+      // 顺湖岸内侧布短柳带。实际岸线决定哪一侧是陆地，保留绿道和观水豁口。
+      for (const ring of LAKES) for (let i=1; i<ring.length; i++) {
+        const [x,z] = ring[i], [u,v] = ring[i-1];
+        if (rand() > .68 || inGuard(cityGround.coreGuards,x,z,12)) continue;
+        const length = Math.hypot(x-u,z-v);
+        if (length<.01 || Math.sin(x*.045+z*.072)+Math.sin(z*.05-x*.019)<-.44) continue;
+        for (const side of [-1,1]) {
+          const dx = side*(z-v)/length, dz = side*(u-x)/length;
+          if (!onLand(x+dx*3,z+dz*3)) continue;
+          for (let n=0; n<4; n++) {
+            const d = 5+rand()*6.5, s = (n-1.5)*2.6;
+            crown(x+dx*d+dz*s,z+dz*d-dx*s,2.4+rand()*3.1);
+          }
+        }
+      }
+      addTownGroves(points,traits);
+      // 按坡脚的林地覆盖率布置小灌丛，给院内、坡道与石阶两侧留净空。
+      // 只留露出地面的半冠，稍错开肩线，沿用圆弧法线，近看也没有硬折面。
+      const leaf = new THREE.SphereGeometry(1,9,2,0,2*Math.PI,0,.60*Math.PI), beds = new Acc();
+      const p = leaf.attributes.position;
+      for (let i=0; i<p.count; i++) {
+        const x = p.getX(i), z = p.getZ(i);
+        p.setY(i,p.getY(i)+.16*Math.sin(4*x+z)*Math.sin(5*z-x));
+      }
+      const sites = [AT.tower,AT.tv,AT.wuda,AT.chutian,AT.hongshan];
+      for (const site of sites) {
+        let count = 0;
+        for (let i=0; i<480 && count<152; i++) {
+          const a = rand()*2*Math.PI, d = 12+rand()*41;
+          const x = site.x+Math.cos(a)*d, z = site.z+Math.sin(a)*d*.68;
+          const cover = townCover(x,z);
+          if (!cover || cover.trees < .18 || cover.built > .75 || (soil(x,z) ?? 0) < LAND_Y+.1) continue;
+          const span = .51 + rand()*.97;
+          for (let j=0; j<5; j++) {
+            const u = x+(rand()-.5)*3*span, v = z+(rand()-.5)*1.82*span;
+            const g = soil(u,v);
+            if (g == null || g < LAND_Y+.14 ||
+                parkCourts.some(court=>inPoly(court,u,v)) ||
+                towerPark.assetBounds.some(b=>u>b.min.x-1 && u<b.max.x+1 && v>b.min.z-1 && v<b.max.z+1)) continue;
+            const w = (.62+.69*rand())*span, h = w*(.35+.37*rand());
+            beds.place(leaf,u,g-h*.11,v,w,h,w*(.61+.39*rand()),a+j*1.9);
+            groundContacts.push({x:u,z:v,rx:w,rz:w*.76,c:1,s:0,tree:true});
+            count++;
+          }
+        }
+      }
+      leaf.dispose();
+      if (!beds.l.length) return;
+      const material = lowFoliage(.32);
+      const bushes = beds.mesh(material,false);
+      bushes.name = '山麓 · 贴地林下灌丛';
+      bushes.userData.landscapeSurface = {group:'山林',name:bushes.name,material:'BankGrass'};
+      bushes.raycast = () => {};
+      scene.add(bushes);
+      app.cleanups.push(()=>{bushes.geometry.dispose(); material.dispose();});
+    }
+    plantSurveyGroves();
 
     // 多轮邻域着色松弛：压低 9 单位内同树种相邻重复对，保留樱园手工指定变体。
     for (const model of Object.values(treeTypes)) {

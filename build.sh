@@ -54,10 +54,10 @@ for (const [name, file] of Object.entries(images)) {
   console.log('const ' + name + '=' + JSON.stringify('data:image/webp;base64,' + data) + ';');
 }
 NODE
-  cat src/00-boot.js src/geodata.gen.js src/countryside.gen.js src/architecture-codec.js src/architecture.gen.js src/architecture-plates.gen.js src/architecture-atlas.gen.js src/architecture-studies.gen.js src/vegetation.gen.js src/streets.gen.js
+  cat src/00-boot.js src/geodata.gen.js src/countryside.gen.js src/urban.gen.js src/architecture-codec.js src/architecture.gen.js src/architecture-plates.gen.js src/architecture-atlas.gen.js src/architecture-studies.gen.js src/vegetation.gen.js src/streets.gen.js
   printf '\nasync function initialize() {\n'
   cat src/architecture-sites.js src/05-overlays.js src/architecture-geometry.js src/gallery.js
-  cat src/01-core.js src/02-landmarks.js src/03-terrain.js src/04-bridge-roads.js src/04-districts.js src/04-streets.js src/04-gude-grounds.js src/04-station-grounds.js src/04-campus-grounds.js src/04-chu-grounds.js src/04-transit-grounds.js src/04-hankou-grounds.js src/04-expo-grounds.js src/04-eastlake-grounds.js src/04-atlas.js src/04-scene.js src/04-landmark-grounds.js src/04-tower-park.js src/04-planting.js src/05-layout.js src/05-far-hills.js src/05-seasons.js src/05-runtime.js src/06-audio.js
+  cat src/architecture-ink.js src/01-core.js src/02-landmarks.js src/03-terrain.js src/03-urban.js src/04-bridge-roads.js src/04-districts.js src/04-streets.js src/04-gude-grounds.js src/04-station-grounds.js src/04-campus-grounds.js src/04-chu-grounds.js src/04-transit-grounds.js src/04-hankou-grounds.js src/04-expo-grounds.js src/04-eastlake-grounds.js src/04-atlas.js src/04-scene.js src/04-landmark-grounds.js src/04-tower-park.js src/04-planting.js src/05-layout.js src/05-far-hills.js src/05-seasons.js src/05-runtime.js src/06-audio.js
   printf '\nframe();\n}\nstartMap(initialize);\n})();\n'
 } > "$JS"
 

@@ -17,7 +17,7 @@ function measureInPage({ dataUrl, region, exclude, focus }) {
       const box = r => [Math.round(r[0] * W), Math.round(r[1] * H), Math.round(r[2] * W), Math.round(r[3] * H)];
       const [x0, y0, x1, y1] = box(region);
       const holes = (exclude || []).map(box);
-      let count = 0, dark = 0, light = 0, offPalette = 0, coloured = 0;
+      let count = 0, dark = 0, black = 0, light = 0, offPalette = 0, coloured = 0;
       const chromas = [];
       for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
         if (holes.some(([a, b, c, d]) => x >= a && x < c && y >= b && y < d)) continue;
@@ -31,6 +31,7 @@ function measureInPage({ dataUrl, region, exclude, focus }) {
         const B = .0259040371 * l + .7827717662 * m - .8086757660 * s;
         const chroma = Math.hypot(A, B);
         L[i] = lightness; inside[i] = 1; count++;
+        if (lightness < .32) black++;
         if (lightness < .55) dark++;
         else if (lightness > .88) light++;
         chromas.push(chroma);
@@ -54,7 +55,7 @@ function measureInPage({ dataUrl, region, exclude, focus }) {
       }
       const focusDetail = inEnergy / Math.max(1, inCount), restDetail = outEnergy / Math.max(1, outCount);
       resolve({
-        dark: dark / count, light: light / count, mid: 1 - (dark + light) / count,
+        black: black / count, dark: dark / count, light: light / count, mid: 1 - (dark + light) / count,
         chroma99: chromas[Math.floor(chromas.length * .99)] || 0,
         offPalette: offPalette / Math.max(1, coloured), coloured: coloured / count,
         focusDetail, restDetail, concentration: focusDetail / Math.max(1e-6, restDetail)

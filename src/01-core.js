@@ -2,7 +2,7 @@
 
   /* ═════════ 一、真实地理投影 ═════════
      以黄鹤楼为原点，等距圆柱投影：+x 正东，−z 正北。
-     水平 1:1（1 单位 = 13 米），竖向约放大 5 倍，使楼塔在全城视角下仍可辨认。 */
+     水平 1:1（1 单位 = 13 米），山地轻度放大，楼塔单独定标。 */
   const MPU = 13;                                  // 每单位米数
   const O = [114.29694, 30.54694];                 // 黄鹤楼 30°32′49″N 114°17′49″E
   const M_LON = 111320 * Math.cos(30.55 * Math.PI / 180), M_LAT = 110900;
@@ -111,9 +111,10 @@
     app.cleanups.push(()=>map.dispose());
     return map;
   }
-  const [fabricAtlas,windowAtlas,laneEarth,laneFoliage,laneMoss,ARCHITECTURE,countryMap] = await Promise.all([
+  const [fabricAtlas,windowAtlas,laneEarth,laneFoliage,laneMoss,ARCHITECTURE,countryMap,townMap,townRoads] = await Promise.all([
     ...[laneMaterialImage,laneWindowImage,laneEarthImage,laneFoliageImage,laneMossImage].map(url=>textureLoader.loadAsync(url)),
-    unpackArchitecture(PACKED_ARCHITECTURE), unpackCountryside(COUNTRYSIDE)
+    unpackArchitecture(PACKED_ARCHITECTURE), unpackCountryside(COUNTRYSIDE),
+    unpackCountryside(URBAN), unpackStreets(URBAN.roads)
   ]);
   laneEarth.wrapS=laneEarth.wrapT=THREE.MirroredRepeatWrapping;
   for (const atlas of [fabricAtlas,windowAtlas,laneEarth,laneFoliage,laneMoss]) {
@@ -239,7 +240,7 @@
   }
   const groundContacts = [];
   const contactU = { uContact: { value: null }, uContactRect: { value: new THREE.Vector4() }, uTown: { value: null }, uMassing: { value: 1 } };
-  const camU = { uCam: { value: new THREE.Vector3() }, uFovRatio: { value: 1 } }; // 逐帧同步镜头位置与视角比
+  const camU = { uCam: { value: new THREE.Vector3() }, uFovRatio: { value: 1 }, uPavilionMist: { value: new THREE.Vector2() } };
   const streetLight = { value: 0 };
   const sharedInk = { uStreetLight: streetLight, uInk: { value: new THREE.Color('#29332f') }, uPaper: { value: PAPER }, uLight: { value: new THREE.Vector3(-.45, .85, .5) } };
   const seasonU = {
@@ -264,15 +265,21 @@
       varying vec3 vHillFlow;
     #endif
     #ifdef WALK_WEAR
-      attribute float walkEdge;
-      varying float vWalkEdge;
-    #endif
-    #ifdef CORE_SLABS
-      attribute float walkRun;
-      varying float vWalkRun;
+      #ifdef PAVED_RIBBON
+        attribute vec2 pavingUV;
+      #else
+        attribute float walkEdge;
+        #ifdef CORE_SLABS
+          attribute float walkRun;
+        #endif
+      #endif
+      varying vec2 vWalkUV;
     #endif
     #ifdef ARCHITECTURE_AO
       attribute float skyVisibility; varying float vSky;
+    #endif
+    #ifdef BUILDING_WASH
+      ${washVaryings}
     #endif
     #ifdef ARCHITECTURE_WASH
       uniform vec3 uFocus;
@@ -296,13 +303,19 @@
         vHillFlow = hillFlow;
       #endif
       #ifdef WALK_WEAR
-        vWalkEdge = walkEdge;
-      #endif
-      #ifdef CORE_SLABS
-        vWalkRun = walkRun;
+        #ifdef PAVED_RIBBON
+          vWalkUV = pavingUV;
+        #elif defined(CORE_SLABS)
+          vWalkUV = vec2(walkEdge,walkRun);
+        #else
+          vWalkUV = vec2(walkEdge,0.);
+        #endif
       #endif
       #ifdef ARCHITECTURE_AO
         vSky = skyVisibility;
+      #endif
+      #ifdef BUILDING_WASH
+        ${washVertex}
       #endif
       #ifdef CITY_DETAIL
         vCityPosition = position;
@@ -388,6 +401,9 @@
     }
   `;
   const inkFrag = NOISE + PIGMENT_KM + HEIGHT_MIST + plainWash + pedestalClip + `
+    #ifdef BUILDING_WASH
+      ${buildingWashShader}
+    #endif
     #ifdef SHORE_WASH
       ${shoreWash}
     #endif
@@ -398,10 +414,7 @@
       varying vec3 vHillFlow;
     #endif
     #ifdef WALK_WEAR
-      varying float vWalkEdge;
-    #endif
-    #ifdef CORE_SLABS
-      varying float vWalkRun;
+      varying vec2 vWalkUV;
     #endif
     #ifdef ARCHITECTURE_AO
       varying float vSky;
@@ -435,6 +448,11 @@
       uniform sampler2D uWindowAtlas;
       uniform float uApartmentWindow;
     #endif
+    #if defined(COURT_EARTH) || defined(HILL_CUN)
+      uniform sampler2D uSurvey;
+      uniform sampler2D uStreets;
+      uniform vec4 uTownRect;
+    #endif
     #ifdef COURT_EARTH
       uniform sampler2D uLaneEarth;
       uniform sampler2D uCountry;
@@ -452,22 +470,33 @@
         float depth=dot(packedDepth,vec4(1./16777216.,1./65536.,1./256.,1.)*(255./256.));
         return step(depth,receiver);
       }
+      // 对深度比较的结果作二次 B 样条插值，瓦檐和窗棂投影不再逐格跳变。
+      vec3 shadowWeights(float d){
+        return vec3(.5*(.5-d)*(.5-d),.75-d*d,.5*(.5+d)*(.5+d));
+      }
+      float shadowRow(vec2 at,float receiver,vec3 weights){
+        vec2 dx=vec2(uShadowTexel.x,0.);
+        return dot(weights,vec3(shadowAt(at-dx,receiver),shadowAt(at,receiver),shadowAt(at+dx,receiver)));
+      }
       float streetShade(vec3 world,float viewDepth){
         float nearSet=min(length(world.xz-vec2(-218.,36.)),length(world.xz-vec2(-62.,80.)));
         float strength=(1.-smoothstep(34.,53.,nearSet))*(1.-smoothstep(110.,230.,viewDepth));
         if(strength<=0.) return 0.;
         vec3 uvz=(uLaneLight*vec4(world,1.)).xyz*.5+.5;
         float receiver=uvz.z-.0013;
-        vec2 pixel=uvz.xy/uShadowTexel-.5;
+        vec2 pixel=uvz.xy/uShadowTexel;
         vec2 at=(floor(pixel)+.5)*uShadowTexel;
-        vec2 blend=smoothstep(vec2(0.),vec2(1.),fract(pixel));
-        float lower=mix(shadowAt(at,receiver),shadowAt(at+vec2(uShadowTexel.x,0.),receiver),blend.x);
-        float upper=mix(shadowAt(at+vec2(0.,uShadowTexel.y),receiver),shadowAt(at+uShadowTexel,receiver),blend.x);
-        return mix(lower,upper,blend.y)*strength;
+        vec2 d=fract(pixel)-.5, dy=vec2(0.,uShadowTexel.y);
+        vec3 weights=shadowWeights(d.x);
+        return strength*dot(shadowWeights(d.y),vec3(shadowRow(at-dy,receiver,weights),
+            shadowRow(at,receiver,weights),shadowRow(at+dy,receiver,weights)));
       }
     #endif
     uniform vec3 uFog, uInk, uPaper, uLight, uCam;
     uniform float uStreetLight, uFovRatio;
+    #if defined(ARCHITECTURE_AO) && !defined(CITY_DETAIL)
+      uniform vec2 uPavilionMist;
+    #endif
     uniform float uNear, uFar, uTone, uRim, uCun, uFoot; uniform vec2 uFade;
     uniform float uSnow, uSnowLine, uSpring, uAutumn, uRain;
     #ifdef CITY_DETAIL
@@ -534,7 +563,7 @@
         float grade = length(n.xz);
         vec2 downhill = n.xz / max(grade, .02);
         float steep = smoothstep(.12,.72,grade);
-        float rise = smoothstep(3.,13.,vW.y);
+        float rise = smoothstep(1.2,6.,vW.y);
         float nearHill = (1.-smoothstep(145.,540.,vSpan)) * (.28 + .72 * closeCalm);
         float wash = fbm(p*.053);
         float body = smoothstep(.27,.69,wash);
@@ -559,7 +588,7 @@
         // From the overview heights a hill reads by its mass: the body above the foot takes a
         // broad wash, deeper on the steep flanks, so 龟蛇二山 hold against the pale city.
         float farHill = smoothstep(125.,450.,vSpan);
-        float mass = smoothstep(3.0,14.,vW.y);
+        float mass = smoothstep(1.2,7.,vW.y);
         tone -= farHill*mass*(.19+.23*steep+.08*body);
         tone = clamp(tone+(fbm(p*.027)-.5)*.15,0.,1.);
       }
@@ -572,8 +601,8 @@
         vec2 bedding = vec2(dot(vW.xz, vec2(.43, -.90)), dot(vW.xz, vec2(.90, .43)));
         float broken = vnoise(bedding * vec2(.54, 1.1));
         float seam = abs(fract(bedding.y * .80 + vW.y * .95 + .34 * broken) - .5);
-        float grain = (1. - smoothstep(.022, .125, seam)) * smoothstep(.39, .74, broken);
-        tone *= 1. - closeStone * (.42 * damp + .35 * grain);
+        float vein = (1. - smoothstep(.022, .125, seam)) * smoothstep(.39, .74, broken);
+        tone *= 1. - closeStone * (.42 * damp + .35 * vein);
       #endif
       if(uRim > .5){                                      // 廓：侧影处落墨，代替硬描边
         float rim = pow(1.0 - abs(dot(n, normalize(uCam - vW))), 1.9);
@@ -584,31 +613,62 @@
       }
 
       vec3 col = kmMix(uPaper, uInk, 1. - tone);
+      #if defined(PACKED_EARTH) && !defined(WALK_WEAR)
+        // 山径只有踩实的土色与雨渍，不铺设城里的条石。
+        float grit=vnoise(vW.xz*13.4);
+        float mud=vnoise(vW.xz*1.67+grit*.15);
+        float track=1.-smoothstep(38.,125.,vSpan);
+        col+=track*(.083*(mud-.5)+.068*(grit-.5)-.10*uRain*mud);
+      #endif
       #ifdef WALK_WEAR
-        // Footfall polishes the middle of the path. Patchy darker edges merge into the verge.
-        float grain = vnoise(vW.xz * 1.7);
-        float margin = smoothstep(.32,.95,abs(vWalkEdge) + .18*(grain-.5));
-        float wearMask = smoothstep(.27,.76,vnoise(vW.xz*.39));
-        float weathering = 1. + wearMask * mix(.016,-.034,margin) + .032*(grain-.5);
-        col *= mix(1.,weathering,1.-smoothstep(62.,165.,vD));
-        #ifdef CORE_SLABS
-          // Street slabs: staggered courses across, joints along, and a curb line at each edge.
-          float slabNear = 1.-smoothstep(45.,140.,vD);
-          if (slabNear > .001) {
-            float across = abs(vWalkEdge);
-            float course = (vWalkEdge*.5+.5)*3.;
-            float lane = floor(course);
-            float along = vWalkRun*.95 + .5*mod(lane,2.) + .23*hash(vec2(lane,3.));
-            float aaA = clamp(fwidth(along),.006,.3), aaC = clamp(fwidth(course),.006,.3);
-            float jointA = 1.-smoothstep(.0,.06+aaA,1.-abs(fract(along)-.5)*2.);
-            float jointC = 1.-smoothstep(.0,.05+aaC,1.-abs(fract(course)-.5)*2.);
-            float slab = hash(vec2(floor(along),lane));
-            float curb = smoothstep(.80,.88,across)*(1.-smoothstep(.97,1.,across)*.4);
-            float edgeInk = smoothstep(.90,.985,across);
-            float joints = max(jointA, jointC)*(1.-curb)*(.55+.45*slab);
-            col *= 1. - slabNear*(.05*(slab-.5) + .17*joints + .07*curb + .20*edgeInk);
-          }
+        // 石面与巷道共用沿路坐标，接缝随弯道转向。石阶、门前铺石保留已建模的真缝。
+        float pavingNear = 1.-smoothstep(48.,155.,vSpan);
+        float side = abs(vWalkUV.x);
+        float grain = vnoise(vW.xz*2.15);
+        float speck = vnoise(vW.xz*14.8);
+        float stain = vnoise(vW.xz*.49 + grain*.16);
+        float margin = smoothstep(.45,.99,side+.21*(grain-.5));
+        float hollow = smoothstep(.52,.79,stain+.15*(speck-.5));
+        float polish = (1.-smoothstep(.12,.79,side))*(.38+.62*grain);
+        float stone = .044*polish + .084*(grain-.5) + .039*(speck-.5);
+        stone -= .069*hollow + margin*(.07+.067*grain);
+        #if defined(PAVED_RIBBON) || defined(CORE_SLABS)
+          float scratch = vnoise(vWalkUV*vec2(37.,2.6)+.36*grain);
+          stone += .05*(scratch-.5) + .039*(vnoise(vWalkUV*vec2(10.,.37))-.5);
         #endif
+        #ifdef CORE_SLABS
+          // 错缝条石，一侧积墨，一侧露浅边。接近像素宽度时逐渐收掉石缝，免得远看像格纸。
+          #ifdef PACKED_EARTH
+            // 老里巷的两列踏石时隐时现，土埂在路肩打断石缝。
+            float course = vWalkUV.x+1. + .052*(stain-.5);
+          #else
+            float course = (vWalkUV.x*.5+.5)*3. + .026*(stain-.5);
+          #endif
+          float lane = floor(course);
+          float along = vWalkUV.y*.88 + .52*mod(lane,2.) + .32*hash(vec2(lane,3.));
+          vec2 grid = vec2(course,along)+.014*(speck-.5);
+          vec2 aa = clamp(fwidth(vec2(course,vWalkUV.y*.88)),.003,.5);
+          vec2 seam = fract(grid+.5)-.5;
+          vec2 clear = 1.-smoothstep(.11,.39,aa);
+          vec2 joint = clear*(1.-smoothstep(vec2(.004),vec2(.017,.024)+.53*aa,abs(seam)));
+          vec2 lip = clear*(1.-smoothstep(vec2(.005),vec2(.027,.037)+.50*aa,abs(seam-vec2(.025,.034))));
+          float slab = hash(floor(grid)+19.);
+          float split = .42+.58*smoothstep(.12,.80,.67*grain+.33*speck);
+          float tooling = (.098*max(lip.x,lip.y)-.22*max(joint.x,joint.y))*split;
+          float courseTone = .105*(slab-.5)*min(clear.x,clear.y)+tooling;
+          #ifdef PACKED_EARTH
+            float exposed = smoothstep(.19,.65,.59*stain+.32*grain+.09*speck)*(1.-margin);
+            stone += (.078+courseTone)*exposed-.048*margin;
+          #else
+            float curb = smoothstep(.81,.84,side);
+            stone += courseTone*(1.-curb);
+            stone += curb*(.055-.14*smoothstep(.9,.98,side))-.11*exp(-78.*abs(side-.84));
+          #endif
+        #endif
+        vec3 paving = mix(col,vec3(.63,.66,.64),.26+.16*margin) + stone;
+        paving = mix(paving,vec3(.49,.55,.54),uRain*(.19+.45*hollow));
+        paving += uRain*polish*vec3(.10,.12,.13);
+        col = mix(col,paving,pavingNear);
       #endif
       #ifdef COURT_EARTH
         float marginFade = surveyMargin(vW.xz);
@@ -696,11 +756,17 @@
           float pooled=fbm(vW.xz*.13);
           float damp=smoothstep(.40,.71,pooled+.22*(vnoise(vW.xz*.78)-.5));
           soil=mix(soil,soil*vec3(.79,.82,.86),damp);
-          // Bare courtyard soil takes the same paper wash as the riverbank.
+          // 路肩土色留白，靠近时只在低洼处积一点冷色和断续的干笔。
           float value=dot(soil,vec3(.26,.59,.15));
           soil=mix(value*uPaper,soil,.60);
           vec3 clay=uPaper*mix(vec3(.78,.77,.73),vec3(.91,.91,.88),pooled);
           col=mix(col,soil*.68+clay*.32,earthMix*(.49+.21*pooled));
+          float verge=earthMix*(1.-smoothstep(19.,62.,vD));
+          float silt=vnoise(vW.xz*vec2(1.7,3.9)+pooled);
+          float fleck=vnoise(vW.xz*vec2(7.4,22.)+silt);
+          float cool=smoothstep(.36,.81,.52*damp+.39*silt+.09*fleck);
+          col=mix(col,vec3(.51,.55,.52),verge*cool*(.19+.19*uRain));
+          col+=verge*(.043*(silt-.5)+.049*(fleck-.5)-.096*smoothstep(.73,.89,fleck)*cool);
         }
       #endif
       #ifdef GROUND_CONTACT
@@ -708,6 +774,9 @@
         float field = texture2D(uContact,uv).r;
         float nearContact = 1.-smoothstep(220.,720.,vSpan);
         float foot = field * nearContact * smoothstep(.08,.32,n.y) * (1.-.6*uMassing);
+        // 屋基按真实首层包围盒与转角烘焙。近看用浅墨托住墙脚，远景沿用原有城镇明度。
+        float doorstep = 1.-smoothstep(29.,81.,vSpan);
+        foot += doorstep*smoothstep(.02,.36,field)*(.26+.10*vnoise(vW.xz*2.7))*smoothstep(.32,.86,n.y);
         col = mix(col,mix(vec3(.46,.43,.36),vec3(.26,.34,.275),uCun),foot);
         #ifdef COURT_EARTH
           // From the overview the built-up towns lie as one pale ink wash over the paper.
@@ -759,7 +828,60 @@
           }
         }
       #endif
-      if(uCun > .5) col = mix(uFog * .948, col, smoothstep(.74, 4.3, vW.y));
+      if(uCun > .5) col = mix(uFog * .948, col, smoothstep(.74, 2.65, vW.y));
+      #if defined(COURT_EARTH) || defined(HILL_CUN)
+        // 同一组地理纹理跨过平原、山脚和台地，路心留绢，路边积墨。密度随视距收放。
+        vec2 townUV = (vW.xz-uTownRect.xy)/uTownRect.zw;
+        vec2 border = min(townUV,1.-townUV);
+        float survey = smoothstep(.005,.083,min(border.x,border.y));
+        if (survey > .001) {
+          vec2 p = vW.xz;
+          float close = 1.-smoothstep(60.,174.,vSpan);
+          float grain = vnoise(p*.72);
+          float pools = fbm(p*.055 + .22*grain);
+          vec2 wicking = vec2(pools-.5, vnoise(p*.08)-.5);
+          vec4 land = texture2D(uSurvey,townUV+wicking*6./uTownRect.zw);
+          vec3 road = texture2D(uStreets,townUV).rgb;
+          float upland = smoothstep(.85,4.8,vW.y);
+          float waterEdge = smoothstep(.06,.42,land.a);
+          float moss = smoothstep(.29,.78,pools+.18*(grain-.5));
+          float canopy = clamp(land.g*(.85+.32*moss) + .32*waterEdge + .26*upland,0.,1.);
+          // 留出引桥与三处精细步行街的原有铺装，远处街坊收成深浅两层浅赭。
+          float detail = 1.-smoothstep(80.,320.,vSpan);
+          float inner = min(length((p-vec2(-62.,-4.))*.011),min(
+            length((p-vec2(-264.,-20.))*.009),length((p-vec2(-67.,-286.))*.009)));
+          float streetVis = survey*mix(.24,1.,smoothstep(.55,1.2,inner))*(1.-.85*close);
+          float blocks = land.b * (1.-waterEdge) * (1.-upland);
+          float wash = .055+.10*pools+.07*(1.-land.r);
+          col = mix(col, vec3(.61,.56,.46), blocks*survey*wash*(1.-.7*detail));
+          col = mix(col, vec3(.26,.29,.28), blocks*streetVis*road.b*.59);
+          vec3 leaf = mix(vec3(.28,.39,.35),vec3(.63,.65,.47),.30+.46*land.r+.2*pools);
+          leaf = mix(leaf,vec3(.67,.40,.21),uAutumn*(.34+.51*pools));
+          leaf += uSpring*vec3(.068,.06,.012);
+          float leafInk = canopy*(.35+.25*moss+.10*grain+.12*(1.-land.r));
+          col = mix(col,leaf,survey*leafInk*(1.-.28*close));
+          float brush = smoothstep(.35,.69,grain*.38+pools*.62);
+          col *= 1. - survey*(.12*canopy*brush+.10*max(0.,.5-land.r));
+          streetVis *= (1.-.66*waterEdge)*(1.-smoothstep(.15,.6,length(n.xz)));
+          float edge = max(0.,road.r-road.g*.65);
+          col = mix(col,vec3(.35,.33,.28),edge*streetVis*(.46+.20*pools));
+          col = mix(col,mix(vec3(.87,.81,.67),uFog,.53+.26*grain),streetVis*road.g*.91);
+        }
+      #endif
+      #ifdef LOW_FOLIAGE
+        // 叶丛以不同方向的干湿笔触点染，近地和轮廓处收淡，避免透出几何切边。
+        vec2 twigs = vW.xz*vec2(6.8,7.1) + vW.y*vec2(1.3,7.8);
+        float speckle = vnoise(vW.xy*vec2(17.,27.)+vW.z*vec2(-9.,7.));
+        float dab = .51*vnoise(twigs)+.26*speckle+.23*vnoise(vW.zy*8.+vW.x*vec2(.7,-5.2));
+        float lip = max(0.,dot(n,normalize(uCam-vW)));
+        float leafCover = smoothstep(.15,.81,lip*.24+.29*n.y+2.0*(dab-.42))
+          *smoothstep(.0,.60,lip)*smoothstep(.01,.80,n.y);
+        float head = smoothstep(.16,1.10,.19*n.y+.10*n.z+.66*dab+.40*(speckle-.5)+.1*vnoise(vW.xz*.65));
+        vec3 shrub = mix(vec3(.21,.26,.23),vec3(.66,.69,.52),head);
+        shrub += .3*(speckle-.5)+.055*uSpring+.32*(uTone-.25);
+        shrub = mix(shrub,vec3(.6,.36,.18),uAutumn*(.3+.52*dab));
+        col = mix(shrub,uPaper,.15*smoothstep(115.,320.,vSpan));
+      #endif
       #ifdef ARCHITECTURE_AO
         #ifdef LANDMARK_BOUNCE
           col *= mix(mix(.62, .72, closeBounce), 1., vSky);
@@ -808,6 +930,10 @@
             float spec = pow(max(0., dot(n, halfVec)), 18.) * smoothstep(.22, .80, vSky) * (1. - max(uSnow, uRain) * .6);
             col = mix(col, vec3(.93, .87, .74), spec * uArchReflect * closeBounce);
           }
+        #endif
+        #ifdef BUILDING_WASH
+          float nearWash = 1.-smoothstep(145.,305.,vSpan);
+          if (nearWash>.001) col = mix(col,buildingWash(col,vSky),nearWash);
         #endif
         #ifndef CITY_DETAIL
           if (uCun < .5) {
@@ -930,7 +1056,11 @@
                     vCityPosition.y>3.01 && vCityPosition.y<4.08 && vCityPosition.x>2.26;
                   if (lowerFrame || upperFrame) wood=moulding*.76;
                 }
-                vec3 sash = mix(glass, trim, wood) * mix(.78,1.,vSky);
+                // 窗心留出一层浅花青天光，暗部只压在窗框、下槛和收进去的门下。
+                float daylight = (.17+.29*fadedSky)*(.64+.36*reflection);
+                glass = mix(glass,mix(vec3(.65,.68,.68),vec3(.89,.83,.71),variant),daylight);
+                trim = mix(trim,vec3(.35,.25,.17),.29);
+                vec3 sash = mix(glass, trim, wood) * mix(.88,1.,vSky);
                 col = mix(col, sash, cityNear * .91);
               }
             #elif defined(CITY_TILE)
@@ -948,6 +1078,15 @@
               float overlap = cityLine(row + .042*(clay-.5),.038);
               float relief = slope * roofWash * (.12*channel + .047*overlap + .085*tile);
               col *= 1. - cityNear * (.052 + relief + .12*(1.-clay));
+              // 青瓦背光时仍有冷灰的反光，檐板按木纹方向留一道断续的亮边。
+              float fascia = 1.-smoothstep(.05,.31,abs(localNormal.y));
+              float wood = vnoise(vec2(face*.89,height*49.)+vec2(grain,clay*.39));
+              float split = vnoise(vec2(face*6.7,height*3.1));
+              float woodLine = cityLine(height*4.4+.045*(grain-.5),.024);
+              vec3 soffit = mix(vec3(.39,.39,.37),vec3(.66,.59,.46),.42*split+.42*grain);
+              soffit += .12*(wood-.5)-.15*woodLine*(.13+.87*split);
+              col = mix(col,soffit,cityNear*fascia*.49);
+              col = mix(col,vec3(.68,.72,.72),cityNear*slope*(.16+.16*clay));
             #else
               float upright = 1. - smoothstep(.18,.65,abs(localNormal.y));
               #ifdef CITY_BRICK
@@ -956,7 +1095,7 @@
                 // Exposed courses use the painted brick quadrant. Lime survives in broader patches.
                 vec2 brickUV=vec2(face*.255,height*.35)+vW.xz*.012;
                 vec3 fired=paintedSurface(brickUV,vec2(0.,1.));
-                float exposed=.34+.52*smoothstep(.31,.66,grain);
+                float exposed=.23+.53*smoothstep(.31,.66,grain);
                 float weather=mix(.87+.34*density(lime),.74+.82*density(fired),exposed);
                 col=mix(col,col*weather,cityNear*upright);
               #else
@@ -968,16 +1107,17 @@
               float stain = smoothstep(.24,.78,grain*.64+rain*.36);
               float dusty = vnoise(vec2(face,height)*5.1+vW.xz*.19);
               float shoe = 1.-smoothstep(.28,.60,height+.11*(rain-.5));
-              float surface = .066 + .16*foot + (.16*stain + .045*dusty)*upright;
+              float surface = .024 + .135*foot + (.085*stain + .046*dusty)*upright;
               #ifdef CITY_BRICK
                 float bed = height * 7.65;
-                float brick = face*3.15+mod(floor(bed),2.)*.50;
-                float chipped = vnoise(vec2(floor(brick),floor(bed))+vW.xz*.043);
+                float brick = face*3.15+mod(floor(bed+.5),2.)*.50;
+                vec2 block = floor(vec2(brick,bed)+.5);
+                float chipped = vnoise(block+vW.xz*.043);
                 float runoff = smoothstep(.53,.85,rain) * smoothstep(1.28,2.43,height) *
                   (1.-smoothstep(2.78,3.38,height));
                 surface += .11 * upright * runoff;
                 float courses = cityLine(bed+.059*(dusty-.5),.042);
-                float firing = vnoise(vec2(floor(brick)+.11,floor(bed)+.63)+vW.xz*.018);
+                float firing = vnoise(block+vec2(.11,.63)+vW.xz*.018);
                 // Only the damp plinth, chips and turning edges need every mortar joint.
                 float halfSpan=abs(localNormal.x)>abs(localNormal.z)?2.72:4.8;
                 float turn=1.-smoothstep(.13,1.06,abs(halfSpan-abs(face)));
@@ -990,8 +1130,13 @@
                 col=mix(col,vec3(.66,.645,.58),cityNear*upright*paper*.24*(1.-foot));
                 float limecoat=smoothstep(.52,.76,grain*.6+.4*rain);
                 col=mix(col,vec3(.67,.665,.601),cityNear*upright*(.095+.27*limecoat));
+                // 墙角和溅水处露出成片青砖。砖色、破损和灰缝共用同一块砖的位置。
+                float worn = 1.-smoothstep(.30,.51,.48*grain+.28*rain+.14*dusty+.10*chipped);
+                worn *= drawBrick*(.30+.70*max(turn,foot));
+                vec3 bare = vec3(.41,.44,.435)+.17*(firing-.5)+.06*(dusty-.5);
+                col = mix(col,bare,cityNear*upright*worn*.71);
                 float joints = cityLine(brick,.039);
-                surface -= upright * (.086*courses+.066*joints) * (.30+.70*chipped)*drawBrick;
+                surface -= upright * (.11*courses+.081*joints) * (.30+.70*chipped)*(drawBrick+.63*worn);
               #else
                 surface += upright * (.016 + .018*rain) * cityLine(height * 1.6,.034);
               #endif
@@ -1026,6 +1171,7 @@
             // Walls turned from the light take a second wash, so every corner reads as a brush edge.
             float shadeSide = (1. - smoothstep(-.25, .45, dot(n, normalize(uLight)))) * midUp;
             float load = .36 * pool + .18 * streak + .20 * dryRoof + .18 * quarter + .17 * shadeSide - .08 * upperWall;
+            load *= 1.-.59*cityNear;
             col = load < 0.
               ? mix(col, uPaper, cityMid * clamp(-load, 0., .44))
               : kmMix(col, vec3(.19, .21, .20), cityMid * clamp(load, 0., .46));
@@ -1073,14 +1219,15 @@
           float massing = uMassing * max(focusWash, farCity * step(-9e3, vHouse.x));
           if (massing > .001) {
             float cluster = fbm(vHouse * .018 + vec2(5.1, 2.7));
-            float inMass = smoothstep(.39, .50, cluster);
+            float inMass = .32+.68*smoothstep(.34, .56, cluster);
             float roofFace = smoothstep(.32, .74, n.y);
             vec3 massInk = vec3(.23, .25, .24);
-            vec3 gap = mix(uFog, vec3(.60, .61, .56), .20);
-            vec3 mass = mix(kmMix(gap, massInk, .18), kmMix(gap, massInk, .74), roofFace);
+            vec3 gap = mix(uFog, vec3(.60, .61, .56), .38);
+            float sideShade = 1.-smoothstep(-.54,.48,dot(n,normalize(uLight)));
+            vec3 mass = mix(kmMix(gap, massInk, .09+.20*sideShade), kmMix(gap, massInk, .64), roofFace);
             mass = mix(mass, gap, (1. - smoothstep(.3, 2.2, vCityPosition.y)) * .68);
             vec3 massWash = mix(gap, mass, inMass);
-            massWash = mix(massWash, uFog * .965, mistBand * .62 * smoothstep(.05, .55, massing));
+            massWash = mix(massWash, uFog * .965, mistBand * .41 * smoothstep(.05, .55, massing));
             col = mix(col, massWash, massing);
           }
         #endif
@@ -1095,19 +1242,48 @@
           float nearby=min(length(vW.xz-vec2(-218.,36.)),length(vW.xz-vec2(-62.,80.)));
           float foreground=uStreetLight*(1.-smoothstep(33.,64.,nearby))*(1.-smoothstep(38.,105.,vD));
           float inkLoad=1.-smoothstep(.22,.75,dot(col,vec3(.29,.58,.13)));
-          col*=mix(vec3(1.),vec3(.78,.82,.85),inkLoad*foreground);
+          #ifdef CITY_DETAIL
+            col*=mix(vec3(1.),vec3(.93,.95,.96),inkLoad*foreground);
+          #else
+            col*=mix(vec3(1.),vec3(.78,.82,.85),inkLoad*foreground);
+          #endif
           float receiving=smoothstep(.07,.45,dot(n,normalize(uLight)));
           float shadow=receiving*streetShade(vW+n*.13,vD)*uStreetLight;
           col *= mix(vec3(1.),vec3(.63,.69,.75),shadow);
           col *= 1.+foreground*(1.-shadow)*max(0.,dot(n,normalize(uLight)))*vec3(.055,.028,-.019);
         }
       #endif
-      #ifdef CITY_BRICK
-        // Reflected daylight keeps the grey brick readable beneath the eaves.
-        float wall=1.-smoothstep(.20,.70,abs(normalize(vCityNormal).y));
-        float closeWall=wall*(1.-smoothstep(52.,145.,vD));
-        float daylight=.105+.105*smoothstep(-.3,.72,dot(n,normalize(uLight)));
-        col=mix(col,mix(uFog,vec3(.76,.80,.78),.44),closeWall*daylight*(.78+.22*vSky));
+      #if defined(CITY_BRICK) || defined(CITY_WALL)
+        // 石灰水刷过的墙身反光，墙脚随旧砖和雨脚退回灰墨。每栋的水痕从本地墙面起笔。
+        float closeWall=(1.-smoothstep(52.,155.,vSpan))*(1.-focusWash);
+        if (closeWall>.001) {
+          vec3 wallN=normalize(vCityNormal);
+          float wall=1.-smoothstep(.20,.70,abs(wallN.y));
+          float side=abs(wallN.x)>abs(wallN.z)?vCityPosition.z:vCityPosition.x;
+          float h=vCityPosition.y, seed=hash(floor(vHouse*2.));
+          vec2 wallUV=vec2(side,h)+seed*21.;
+          float bloom=vnoise(wallUV*vec2(.87,.64));
+          float trail=vnoise(wallUV*vec2(4.8,.57));
+          float bristle=vnoise(wallUV*vec2(18.,1.2));
+          float tide=h-(.13+.41*bloom+.17*trail+.055*bristle);
+          float wick=smoothstep(-.06,.28,tide);
+          float limePatch=smoothstep(.27,.71,.62*bloom+.28*trail+.10*bristle);
+          float sun=smoothstep(-.49,.62,dot(n,normalize(uLight)));
+          vec3 lime=mix(vec3(.78,.80,.79),vec3(.97,.94,.85),.54*sun+.24*seed+.20*limePatch);
+          #ifdef CITY_BRICK
+            // 以江汉关和水塔之间的老汉口为中心，连排砖屋中穿插水洗赭红。只染砖身，保留石门框。
+            const vec2 oldPort=vec2(${((AT.customs.x+AT.watertower.x)*.5).toFixed(2)},${((AT.customs.z+AT.watertower.z)*.5).toFixed(2)});
+            float kiln=(1.-smoothstep(58.,119.,distance(vHouse,oldPort)))*smoothstep(.21,.59,seed);
+            vec3 redClay=col*vec3(1.26,.89,.77)+vec3(.04,.012,.009)*(trail-.5);
+            col=mix(col,redClay,closeWall*wall*kiln*(.81-.32*limePatch)*(.42+.58*wick));
+            float coat=.20+.25*limePatch+.065*seed;
+            coat*=1.-.63*kiln;
+          #else
+            float coat=.14+.16*limePatch;
+          #endif
+          col=mix(col,lime,closeWall*wall*coat*(.35+.65*wick)*(.82+.18*vSky));
+          col*=1.-closeWall*wall*(1.-wick)*(.055+.12*trail+.16*uRain);
+        }
       #endif
       #ifdef RIDGE_CLOUD
         // 露出的山腹用减色水墨，山腰云断留白，山脚让平原或后层山色透出。
@@ -1129,7 +1305,7 @@
       if (uSnow > .001) {
         float snowCover = uSnow * smoothstep(uSnowLine, uSnowLine + .20, clamp(n.y, 0., 1.) + (blot - .19) * .45);
         #ifdef WALK_WEAR
-          snowCover *= 1. - .72 * smoothstep(.35, .92, abs(vWalkEdge));
+          snowCover *= 1. - .72 * smoothstep(.35, .92, abs(vWalkUV.x));
         #endif
         #ifdef TIDAL_STONE
           snowCover *= smoothstep(.12, .52, vW.y);
@@ -1140,10 +1316,14 @@
       #if defined(ARCHITECTURE_AO) && !defined(CITY_DETAIL)
         // At eye height retain the lightest ink outline of the inhabited far shore.
         mist*=1.-.21*uStreetLight*smoothstep(95.,180.,vD)*(1.-smoothstep(315.,440.,vD));
+        // 晴川阁背后的龟山塔座只隔一层山肩，按相对景深退墨，前景城门和江岸保持原色。
+        mist=max(mist,uPavilionMist.y*smoothstep(0.,20.,vD-uPavilionMist.x));
       #endif
       col = mix(col, uFog, mist);
       #ifdef RIDGE_CLOUD
         gl_FragColor = vec4(col, ridgeCover);
+      #elif defined(LOW_FOLIAGE)
+        gl_FragColor = vec4(col, leafCover*(.55+.44*speckle));
       #else
         gl_FragColor = vec4(col, 1.);
       #endif
@@ -1158,6 +1338,13 @@
         fogU, camU, sharedInk, seasonU, pedestalU,
         tint ? { uInk: { value: new THREE.Color(tint[0]) }, uPaper: { value: new THREE.Color(tint[1]) } } : {})
     });
+  }
+  function lowFoliage(tone, tint) {
+    const mat = inkMat(tone, false, tint);
+    mat.defines.LOW_FOLIAGE = 1;
+    mat.transparent = true;
+    mat.depthWrite = false;
+    return mat;
   }
   const M = {
     std:  inkMat(0),     land: inkMat(.60),   roof: inkMat(.06, true, ['#29332f', '#9ba49a']), pale: inkMat(.46),
@@ -1174,6 +1361,10 @@
     Object.assign(ground.uniforms, contactU);
   }
   M.land.defines.COURT_EARTH=1;
+  const townU = {uSurvey:{value:townMap}, uStreets:{value:paintStreets(townRoads, URBAN)},
+    uTownRect:{value:new THREE.Vector4(URBAN.x,URBAN.z,URBAN.width*URBAN.step,URBAN.height*URBAN.step)}};
+  Object.assign(M.land.uniforms, townU);
+  Object.assign(M.hill.uniforms, townU);
   M.land.uniforms.uLaneEarth={value:laneEarth};
   M.land.uniforms.uCountry={value:countryMap};
   M.land.uniforms.uCountryRect={value:new THREE.Vector4(COUNTRYSIDE.x,COUNTRYSIDE.z,
@@ -1186,11 +1377,11 @@
   const brushMat = new THREE.MeshBasicMaterial({ color: 0x2a2924, fog: true, side: THREE.DoubleSide });
 
   // 毛笔勾线：两层略错位的描边，模拟笔锋飞白
-  function ink(mesh, thresh, ma, mb) {
+  function ink(mesh, thresh, ma, mb, edgeScale = 1.006) {
     const eg = new THREE.EdgesGeometry(mesh.geometry, thresh || 28);
     const a = new THREE.LineSegments(eg, ma || lineMat);
     const b = new THREE.LineSegments(eg, mb || lineMat2);
-    b.scale.setScalar(1.006); b.position.set(.04, .025, -.04);
+    b.scale.setScalar(edgeScale); b.position.set(.04, .025, -.04);
     a.raycast = b.raycast = function () {};
     mesh.add(a, b);
     return mesh;

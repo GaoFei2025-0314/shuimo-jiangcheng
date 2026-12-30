@@ -34,22 +34,28 @@
         return THREE.MathUtils.lerp(sample(cell), sample(cell + 1), f * f * (3 - 2 * f));
       }
       const ringOffset = (2 - layer) * 360;
+      // 单个方位的最高点可能只占一格。沿环形方位做对称低通，保留山脉走向，消除尖齿。
+      const ridge = useHorizon && Float32Array.from({length:360}, (_,i) => {
+        const read = d => horizonBytes[ringOffset+(i+360+d)%360];
+        const radius = 8-layer;
+        let sum = radius*read(0);
+        for (let d=1; d<radius; d++) sum += (radius-d)*(read(d)+read(-d));
+        return sum/(radius*radius*255);
+      });
       for (let x = 0; x < width; x++) {
         if (useHorizon) {
           // 周期 Catmull-Rom 插值采样 360° 真实远山仰角包络（layer=0 最远环，layer=2 最近环）。
           const deg = ((x / width - 0.15) * 360 + 360) % 360;
           const i1 = Math.floor(deg) % 360, f = deg - Math.floor(deg);
-          const p0 = horizonBytes[ringOffset + (i1 + 359) % 360] / 255;
-          const p1 = horizonBytes[ringOffset + i1] / 255;
-          const p2 = horizonBytes[ringOffset + (i1 + 1) % 360] / 255;
-          const p3 = horizonBytes[ringOffset + (i1 + 2) % 360] / 255;
+          const p0 = ridge[(i1+359)%360], p1 = ridge[i1];
+          const p2 = ridge[(i1+1)%360], p3 = ridge[(i1+2)%360];
           const f2 = f * f, f3 = f2 * f;
           const hNorm = THREE.MathUtils.clamp(
             0.5 * ((2 * p1) + (-p0 + p2) * f + (2 * p0 - 5 * p1 + 4 * p2 - p3) * f2 + (-p0 + 3 * p1 - 3 * p2 + p3) * f3),
             0, 1
           );
-          const raw = 126 - hNorm * (66 + 7 * (2 - layer))
-            + (4 + 4.5 * hNorm) * noise(x, 39, 3) + 2.2 * noise(x, 89, 4) + 1.1 * noise(x, 361, 5);
+          const raw = 122 - hNorm * (50 + 6 * (2 - layer))
+            + (3 + 3.2 * hNorm) * noise(x, 39, 3) + 1.35 * noise(x, 89, 4) + .75 * noise(x, 361, 5);
           crest[x] = THREE.MathUtils.clamp(raw, 36, 136);
         } else {
           // 长卷主次峰包络：三段错落的主山脉之间留出低平山口，破除等高锯齿感。

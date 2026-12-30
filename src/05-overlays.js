@@ -123,6 +123,8 @@
     const coreSubjects = new Set(['tower', 'tv', 'bridge', 'qc']);
     const lakeSubjects = new Set(['chutian', 'xingyin']);
     const lakeOrder = [...MARKS].sort((a,b) => Number(lakeSubjects.has(b.key)) - Number(lakeSubjects.has(a.key)));
+    // 一桥视角只有一个牌位，先标远处的鹦鹉洲大桥，避免蛇山高度决定显示哪座地标。
+    const bridgeOrder = [...MARKS].sort((a,b) => Number(b.key === 'yingwuzhou') - Number(a.key === 'yingwuzhou'));
     // At the river junction, keep the two crossing points legible from either bank.
     const riverKeys = ['tower', 'bridge', 'tv', 'yingwuzhou', 'qc', 'customs'];
     const riverOrder = [...riverKeys.map(key => MARKS.find(m => m.key === key)),
@@ -143,7 +145,8 @@
       const riverView = activeView === 'core';
       const overview = activeView === 'home';
       const fogCull = !overview && !riverView && activeView !== 'lake' && Number.isFinite(fogFar);
-      const priority = activeView === 'lake' ? lakeOrder : riverView ? riverOrder : MARKS;
+      const priority = activeView === 'lake' ? lakeOrder : activeView === 'bridge' ? bridgeOrder
+        : riverView ? riverOrder : MARKS;
       const limit = riverView ? 4 : overview ? 3 : activeView === 'lake' ? 3 : 1;
       const ordered = focused ? [focused, ...priority.filter(m => m !== focused)] : priority;
       ordered.forEach(m => {

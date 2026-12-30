@@ -205,7 +205,8 @@
       result.bounds.union(bounds);
     }
 
-    const lower=4.66, middle=10.88, upper=14.36;
+    // 与蛇山整坡同步。各梯段在实测街口、平台、主楼侧阶的标高之间分配踏步。
+    const summit=tower.position.y+.3, lower=4.08, middle=summit-1.62, upper=summit-.07;
     const lowCourt=[[-47.6,-20.8],[-45.3,-22.6],[-42.3,-22.2],[-40.6,-20.0],[-40.6,-16.8],[-42.1,-15.7],[-45.3,-15.7],[-47.5,-17.3]];
     const gateCourt=[[-29.0,-20.35],[-25.6,-20.35],[-24.20,-18.4],[-24.20,-10.2],[-25.65,-8.15],[-29.0,-8.15]];
     const highCourt=[[-19.0,-10.4],[-16.45,-10.55],[-13.65,-9.65],[-12.55,-7.9],[-12.55,9.15],[-14.05,10.55],
@@ -274,13 +275,17 @@
     const lowerMouth=at(-43.2,-15.7,lower);
     const doorSection=flatWalk('西区 · 山脚街口',[[streetLocal.x,streetLocal.z],[streetTurn.x-.72,streetTurn.z+.12],[-36.56,-12.60],[-37.45,-12.97]],.94);
     const threshold=doorSection[0].clone().lerp(doorSection[1],.5);
-    stepped('西区 · 西门石阶',[threshold,at(-39.0,-13.51,3.84),at(-41.20,-13.85,4.11),at(-42.40,-14.23,4.37),
-      at(-43.20,-14.96,4.52),lowerMouth],1.65,[.94,1.54],doorSection);
-    const trailSection=stepped('西区 · 宝塔上行至山径',[at(-40.6,-18.05,lower),at(-37.8,-17.55,5.65),crossing],2.50);
-    stepped('西区 · 山径上行至牌坊',[crossing,at(cross.x+1.62,cross.z+.36,9.18),at(-30.25,-14.74,10.29),
-      at(-29.70,-14.49,10.56),at(-29,-14.49,middle)],2.50,[2.50,2.50],trailSection);
-    stepped('西区 · 由牌坊至归鹤池',[at(-24.20,-11.15,middle),at(-23.30,-11.15,11.28),at(-22.69,-10.51,11.62),
-      at(-22.52,-8.90,11.81),at(-22.34,-7.18,12.30),at(-21.48,-5.62,13.45),at(-20.30,-5.62,upper)],1.70,[.86,1.15]);
+    const blend = THREE.MathUtils.lerp;
+    const entry = t => blend(threshold.y, lower, t);
+    const climb = t => blend(crossing.y, middle, t);
+    const pondStep = t => blend(middle, upper, t);
+    stepped('西区 · 西门石阶',[threshold,at(-39.0,-13.51,entry(.28)),at(-41.20,-13.85,entry(.58)),at(-42.40,-14.23,entry(.77)),
+      at(-43.20,-14.96,entry(.91)),lowerMouth],1.65,[.94,1.54],doorSection);
+    const trailSection=stepped('西区 · 宝塔上行至山径',[at(-40.6,-18.05,lower),at(-37.8,-17.55,blend(lower,crossing.y,.48)),crossing],2.50);
+    stepped('西区 · 山径上行至牌坊',[crossing,at(cross.x+1.62,cross.z+.36,climb(.38)),at(-30.25,-14.74,climb(.78)),
+      at(-29.70,-14.49,climb(.9)),at(-29,-14.49,middle)],2.50,[2.50,2.50],trailSection);
+    stepped('西区 · 由牌坊至归鹤池',[at(-24.20,-11.15,middle),at(-23.30,-11.15,pondStep(.14)),at(-22.69,-10.51,pondStep(.26)),
+      at(-22.52,-8.90,pondStep(.43)),at(-22.34,-7.18,pondStep(.66)),at(-21.48,-5.62,pondStep(.86)),at(-20.30,-5.62,upper)],1.70,[.86,1.15]);
 
     const existing = landmarkGrounds.tower.steps.find(s=>s.side===-1).sections;
     const westEdge=i=>existing[i].reduce((a,b)=>a.x<b.x?a:b);
@@ -288,7 +293,7 @@
     const stairThroat=[3,5].map(i=>oldTread.clone().add(westEdge(i).clone().sub(west)));
     const courtEdge=x=>at(x,-10.55+.90*(x+16.45)/2.8,upper);
     const courtThroat=[courtEdge(-14.78),courtEdge(-16.22)];
-    stepped('西区 · 绕台接主楼侧阶',[courtEdge(-15.50),at(-13.25,-14.55,14.48),at(-9.70,-16.2,west.y),oldTread],1.33,[1.33,.60],courtThroat,stairThroat);
+    stepped('西区 · 绕台接主楼侧阶',[courtEdge(-15.50),at(-13.25,-14.55,blend(upper,west.y,.52)),at(-9.70,-16.2,west.y),oldTread],1.33,[1.33,.60],courtThroat,stairThroat);
 
     const streetOrigin=at(streetLocal.x,streetLocal.z);
     const oldWay=districtPaths.filter(s=>s.name==='蛇山东麓土径' && s.a.z<streetOrigin.z-.25 && s.a.z>-16.4)
@@ -310,12 +315,16 @@
       [[-19.36,4.45,.56,.68],[-19.02,5.73,.73,1.17],[-18.72,6.72,.47,.58],[-18.90,7.64,.56,.80],[-18.05,8.19,.61,.95]],
       [[-27.8,-2.3,1.1,1.5],[-26.9,-1.4,.82,1.26],[-26.4,.25,.68,1.05],[-25.8,1.5,1.17,1.32]],
       [[-23.1,5.6,.86,1.28],[-22.4,6.8,1.12,1.65],[-22.8,7.8,.77,1.15]],
-      [[-20.4,10.8,.87,1.16],[-19.7,12,1.05,1.6],[-19.1,13.1,.79,1.26],[-18.8,14.2,.67,.92]]
+      [[-20.4,10.8,.87,1.16],[-19.7,12,1.05,1.6],[-19.1,13.1,.79,1.26],[-18.8,14.2,.67,.92]],
+      [[-25.6,-6.1,1.1,1.4],[-25,-5.3,1.4,1.3],[-24,-3.4,1.4,1.5],[-23.7,-2.1,1,1.3],[-24.2,.3,1.24,1.15]],
+      [[-24.7,2.6,1.08,.94],[-23.5,3.4,1.56,1.86],[-22.2,4.3,1.02,1.61],[-22.6,5.45,1.3,1.42],[-23.8,6.65,.8,1.31]],
+      [[-20.2,6.2,1.4,1.75],[-20.4,7.5,1.2,1.21],[-21.5,8.55,.9,1.24],[-22.65,9.05,.85,.89]],
+      [[-17.3,12.15,1.35,1.64],[-16,12.63,1.26,1.41],[-15,13.80,1.29,1.25],[-13.5,14,1.48,1.82],[-12.1,14.72,.9,1.25]]
     ];
     const leaf = new THREE.IcosahedronGeometry(1,1), lowLeaf = new THREE.IcosahedronGeometry(1);
     const foliage = new Acc(), shadedFoliage = new Acc();
-    const leafWash = inkMat(.26,false,['#51634d','#879879']);
-    const shadeWash = inkMat(.18,false,['#455744','#75896d']);
+    const leafWash = lowFoliage(.26,['#51634d','#879879']);
+    const shadeWash = lowFoliage(.18,['#455744','#75896d']);
     const parkStreets = cityGround.streets.filter(s=>s.group===group ||
       (!s.group && s.a.x>-32 && s.a.x<15 && Math.abs(s.a.z)<28));
     function distanceFrom(p,a,b) {
@@ -437,7 +446,7 @@
     const stair = landmarkGrounds.tower.steps.find(s => s.side === -1).sections[3];
     const join = stair[0].clone().lerp(stair[1], .042);
     const apron = [join, ...[[9.75,-16.27], [13.33,-12.55], [13.33,-4.6]].map(([x, z]) =>
-      tower.localToWorld(V(x, 0, z))), ridgeRoute[0]].map(({x, z}) => ({x, z, y:15.24}));
+      tower.localToWorld(V(x, 0, z))), ridgeRoute[0]].map(({x, z}) => ({x, z, y:join.y-.076}));
     for (let i=1; i<apron.length; i++) section(apron[i-1], apron[i], 1.02, '蛇山 · 北阶绕台至钟亭');
     for (let i=1; i<ridgeRoute.length; i++) {
       const a=ridgeRoute[i-1], b=ridgeRoute[i];
@@ -445,9 +454,9 @@
     }
     // Cross the last apron along Baiyun's entrance axis. Sink the paving
     // slightly at the junction so its top is not coplanar with the main path.
-    section({x:50.40, z:-.53, y:15.796}, {x:49.82, z:2.03, y:15.796}, 1.50, '蛇山 · 白云阁前庭');
+    section({x:50.40, z:-.53, y:baiyunLevel-.004}, {x:49.82, z:2.03, y:baiyunLevel-.004}, 1.50, '蛇山 · 白云阁前庭');
     // On the south terrace, skirt the west gable and meet Luomei's front steps.
-    const turn = [...ridgeSpur, {x:61.8,z:25.85,y:9.75}, {x:68.25,z:26.95,y:9.75}, {x:68.58,z:24.66,y:9.75}];
+    const turn = [...ridgeSpur, {x:61.8,z:25.85,y:luomeiLevel}, {x:68.25,z:26.95,y:luomeiLevel}, {x:68.58,z:24.66,y:luomeiLevel}];
     for (let i=1; i<turn.length; i++) section(turn[i-1],turn[i],1.18,'蛇山 · 落梅轩西侧坡阶');
     for (const [name, tiles, mat, material] of [
       ['山脊游线 · 平台和石阶',paving,tread,'Path'],

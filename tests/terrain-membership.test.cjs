@@ -59,7 +59,36 @@ test('land and lake membership matches the original on a 512 × 512 map grid and
   }
 });
 
-function hillFixture() {
+test('East Lake keeps its measured bays and peninsulas after smoothing, with a navigable boat loop', () => {
+  const { GEO, geo, LAKES, onLand } = compileFunction([
+    read('geodata.gen.js'), read('01-core.js').split('  const stage =')[0],
+    read('03-terrain.js').split('  // Bridge-local stationing')[0],
+    'return { GEO, geo, LAKES, onLand };'
+  ].join('\n'), ['THREE'])(require('three'));
+  // Independent wet and dry samples in the GLO-30 water mask, including bays formerly
+  // split into detached ponds by the 300 m blur. Check the rendered ring, not the raw grid.
+  for (const [wet, sites] of [
+    [true, [[114.42542, 30.52653], [114.38097, 30.52125], [114.39736, 30.53486],
+      [114.34597, 30.55375], [114.41958, 30.59819], [114.45458, 30.53014]]],
+    [false, [[114.41264, 30.56736], [114.38792, 30.58792], [114.39542, 30.54486]]]
+  ]) {
+    for (const ll of sites) {
+      const { x, z } = geo(...ll);
+      assert.equal(originalInPoly(LAKES[0], x, z), wet, 'East Lake at ' + ll);
+      assert.equal(onLand(x, z), !wet);
+    }
+  }
+  const { c, rx, rz } = GEO.lakeBoat, centre = geo(...c);
+  for (let i = 0; i < 360; i++) {
+    const a = i * Math.PI / 180;
+    assert.ok(originalInPoly(LAKES[0], centre.x + rx / 13 * Math.cos(a), centre.z + rz / 13 * Math.sin(a)));
+  }
+  for (const ring of LAKES.slice(1)) {
+    assert.ok(!ring.some(([x,z]) => originalInPoly(LAKES[0], x, z)), 'a bay was also cut out as a separate lake');
+  }
+});
+
+function terrainMesh() {
   // Build the actual hill meshes and their ground sampler without the renderer or river materials.
   const terrain = read('03-terrain.js');
   const source = [
@@ -70,13 +99,13 @@ function hillFixture() {
     terrain.split('  const FLOW_H')[0],
     read('architecture-sites.js'), read('architecture-atlas.gen.js'),
     terrain.slice(terrain.indexOf('  const VEX ='), terrain.indexOf('  // Restore Snake Hill')),
-    'return { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField, atlasLayout, ridgeSites, ridgeRoute };'
+    'return { AT, HILL, HILLS, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField, atlasLayout, ridgeSites, ridgeRoute };'
   ].join('\n');
   return compileFunction(source, ['THREE'])(require('three'));
 }
 
 test('the Snake Hill ridge supports six footings and leaves Luomeixuan on the south slope', () => {
-  const { terrainTop, atlasLayout, ridgeSites, ridgeRoute } = hillFixture();
+  const { terrainTop, atlasLayout, ridgeSites, ridgeRoute } = terrainMesh();
   const hall = atlasLayout.find(s => s.key === 'luomei'), pavilion = atlasLayout.find(s => s.key === 'baiyun');
   assert.ok(hall.at.z > pavilion.at.z && hall.level < pavilion.level);
   assert.deepEqual(ridgeSites.map(s => s.key), ['park_bell', 'park_spring', 'park_summer',
@@ -97,8 +126,40 @@ test('the Snake Hill ridge supports six footings and leaves Luomeixuan on the so
   }
 });
 
+function edgeSlopes(geometry) {
+  const p = geometry.attributes.position, index = geometry.index.array;
+  const slopes = [];
+  for (let i = 0; i < index.length; i += 3) for (let k = 0; k < 3; k++) {
+    const a = index[i+k], b = index[i+(k+1)%3];
+    const span = Math.hypot(p.getX(b) - p.getX(a), p.getZ(b) - p.getZ(a));
+    slopes.push(Math.abs(p.getY(b) - p.getY(a)) / span);
+  }
+  return slopes.sort((a,b) => a-b);
+}
+
+test('hill meshes have continuous shoulders, including the outer edge of the tower terrace', () => {
+  const { HILLS } = terrainMesh();
+  for (const hill of HILLS) {
+    const slopes = edgeSlopes(hill.mesh.geometry);
+    assert.ok(slopes.at(-1) <= .70, hill.name + ' abrupt edge ' + slopes.at(-1));
+    assert.ok(slopes[Math.floor(.95 * slopes.length)] < .50, hill.name + ' too steep');
+  }
+});
+
+test('the lower Baotong halls stay at the foot of the pagoda court', () => {
+  const { AT, terrainTop, LAND_Y } = terrainMesh();
+  const { x,z } = AT.hongshan;
+  const floor = terrainTop(x,z)-.3-3.85*.74; // lower and middle slabs in tools/blender/hongshan.py
+  for (const [center,w,d] of [[16.95,5.2,1.6], [22.55,4.1,1.45]]) {
+    for (const u of [-w,0,w]) for (const v of [-d,0,d]) {
+      const y = terrainTop(x+u*.74, z+(center+v)*.74);
+      assert.ok(y >= LAND_Y && Math.abs(y-floor) <= .6, 'buried hall at '+[u,center+v,y]);
+    }
+  }
+});
+
 test('Luojia and Moshan slopes keep their landmark floors and meet the plain at tile edges', () => {
-  const { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField } = hillFixture();
+  const { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField } = terrainMesh();
   const luojia = HILL['珞珈山'], moshan = HILL['磨山'];
   for (const [hill, site, drop] of [[luojia, AT.wuda, 0], [moshan, AT.chutian, .64]]) {
     const pad = hillRise(sampleField(hill.f, site.x, site.z)) - drop;
@@ -229,6 +290,37 @@ test('both Yangtze cuts and the Han taper into their banks along the city perime
   assert.equal(water.count / 3, faces, 'no missing or extra water faces');
 });
 
+test('the street survey aligns with measured boulevards in all three towns and the East Lake woods', async () => {
+  const core = read('01-core.js'), start = core.indexOf('  async function unpackCountryside(');
+  const { URBAN, geo, AT, map, roads } = compileFunction([
+    read('urban.gen.js'), core.split('  const stage =')[0],
+    read('architecture-codec.js').split('  async function')[0], 'const app = { cleanups: [] };',
+    core.slice(start, core.indexOf('\n  }', start) + 4),
+    read('03-urban.js').split('  function paintStreets(')[0],
+    'return {URBAN, geo, AT, map:unpackCountryside(URBAN), roads:unpackStreets(URBAN.roads)};'
+  ].join('\n'), ['THREE'])(require('three'));
+  const routes = await roads, { data, width } = (await map).image;
+  const sample = ({x,z}, channel) => data[4*(Math.floor((z-URBAN.z)/URBAN.step)*width +
+    Math.floor((x-URBAN.x)/URBAN.step))+channel];
+  assert.ok(routes.length >= 10000);
+  assert.ok(sample(AT.chutian,1) > 100, 'Moshan canopy');
+  assert.ok(sample(geo(114.38819,30.56486),3) > 220, 'open water');
+  for (const [name, lon, lat] of [['解放大道',114.292542,30.6013588],['琴台大道',114.2123518,30.5715332],
+    ['珞喻路',114.3908952,30.5097567],['东湖路',114.3422758,30.5561042]]) {
+    const { x,z } = geo(lon,lat);
+    let dist = Infinity;
+    for (const { points, rank } of routes) {
+      if (rank === 0) continue;
+      for (let i=1; i<points.length; i++) {
+        const [a,b]=points[i-1], dx=points[i][0]-a, dz=points[i][1]-b;
+        const t=Math.max(0, Math.min(1, ((x-a)*dx+(z-b)*dz)/(dx*dx+dz*dz)));
+        dist=Math.min(dist, Math.hypot(x-a-dx*t,z-b-dz*t));
+      }
+    }
+    assert.ok(dist < 1, name + ' offset ' + dist);
+  }
+});
+
 async function countryside() {
   const core = read('01-core.js'), start = core.indexOf('  async function unpackCountryside(');
   const source = [
@@ -298,6 +390,9 @@ test('pedestal hills support the woodland and camera without leaving the city or
   const frame = group.userData.frame.points;
   hills.computeBoundingBox();
   assert.ok(hills.boundingBox.max.y > 70);
+  const slopes = edgeSlopes(hills);
+  assert.ok(slopes.at(-1) <= .86, 'abrupt countryside edge ' + slopes.at(-1));
+  assert.ok(slopes[Math.floor(.75 * slopes.length)] < .57, 'outer ridges need gentler shoulders');
   for (let k = 0; k < grid.width * grid.height; k++) {
     if (data[4*k+1] < 128) continue;
     const x = grid.x + (k % grid.width + .5)*grid.step, z = grid.z + (Math.floor(k/grid.width) + .5)*grid.step;

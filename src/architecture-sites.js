@@ -128,12 +128,12 @@
     },
     baiyun: {
       title: '白云阁', mark: '白云阁', region: '武昌',
-      point: [114.2998286, 30.5467486], bearing: 193, scale: 0.37, shift: [30, -6], terrace: 15.8, camera: [-39, 24],
+      point: [114.2998286, 30.5467486], bearing: 193, scale: 0.37, shift: [30, -6], terrace: 6.35, camera: [-39, 24],
       text: '从黄鹤楼向东，重檐攒聚成另一处高点。站在回廊上，目光越过蛇山伸向江面。'
     },
     luomei: {
       title: '落梅轩', mark: '落梅轩', region: '武昌',
-      point: [114.2999535, 30.5460113], bearing: 188.7, scale: 0.32, shift: [46, 14], terrace: 9.75, camera: [-12, 32],
+      point: [114.2999535, 30.5460113], bearing: 188.7, scale: 0.32, shift: [46, 14], terrace: 5.25, camera: [-12, 32],
       text: '蛇山上的落梅轩，名字取自李白的诗句「江城五月落梅花」。转到侧面，能看清长廊和主楼屋檐的高低变化。'
     },
     changchun: {

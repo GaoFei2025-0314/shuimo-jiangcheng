@@ -92,7 +92,8 @@
     qcSlate: .19, qcRed: .23, qcPaint: .24, qcScreen: .10, qcGilt: .33, qcWood: .14,
     brownAshlar: .18, blueTile: .26, paleGranite: .09,
     firedBrick: .32, redPantile: .25, patina: .28, deepGlass: .08, pineNeedles: .21,
-    vermilion: .20, timber: .13, shadow: .06, ink: .08
+    vermilion: .20, timber: .13, shadow: .06, ink: .08,
+    plaster: .09, stone: .10, granite: .08, oldOchre: .10, cobalt: .10, enamelWhite: .11
   };
   const liftedTints = {
     vermilion: ['#704539', '#bc8266'],
@@ -104,6 +105,10 @@
     const material = inkMat(tone, true, tint);
     material.defines = { ARCHITECTURE_AO: 1, LANDMARK_BOUNCE: 1 };
     material.uniforms.uArchReflect = { value: landmarkReflect[key] ?? .10 };
+    if (buildingWashes.has(key)) {
+      material.defines.BUILDING_WASH = 1;
+      Object.assign(material.uniforms, buildingWashes.get(key));
+    }
     return material;
   }
   const landmarkFinishes = Object.fromEntries(
@@ -121,6 +126,11 @@
     ink: litLandmark('ink', .31, ['#494a3e', '#918565']),
     qcSlate: litLandmark('qcSlate', .30, ['#586361', '#969f94'])
   };
+  const specialFinishes = {
+    gateScreen: litLandmark('gateScreen', .04, architectureTints.plaqueInk),
+    towerRib: landmarkFinishes.roofGold.clone()
+  };
+  specialFinishes.towerRib.uniforms = { ...landmarkFinishes.roofGold.uniforms, ...buildingWashes.get('towerRib') };
   // In the river-facing view the pass is backlit by the sky over the quay.
   const passFinishes = {
     brownAshlar: litLandmark('brownAshlar', .30),
@@ -153,6 +163,7 @@
       if (name === 'tiemen' && passFinishes[key]) material = passFinishes[key];
       if (name === 'park_yuefei' && memorialFinishes[key]) material = memorialFinishes[key];
       if (['greenland', 'minsheng', 'corporateavenue'].includes(name) && glassTowerFinishes[key]) material = glassTowerFinishes[key];
+      material = specialFinishes[washKey(name, key)] ?? material;
       return { geometry, material, key, level, transforms };
     });
   }

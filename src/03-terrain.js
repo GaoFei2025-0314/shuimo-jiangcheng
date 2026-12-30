@@ -243,7 +243,7 @@
     const [ax,az] = line[i], dx = bx-ax, dz = bz-az;
     return { ax, az, dx, dz, squared: dx*dx+dz*dz };
   }));
-  const ROAD_CUT_FLOOR = 2.6, ROAD_CUT_BANK = 9;
+  const ROAD_CUT_FLOOR = 2.6, ROAD_CUT_BANK = 17;
   function cutForInlandRoads(x,z,y) {
     if (y <= LAND_Y) return y;
     let nearest = Infinity;
@@ -285,6 +285,21 @@
       if (u >= -1e-5 && v >= -1e-5 && w >= -1e-5) height = Math.max(height, u*a[1]+v*b[1]+w*c[1]);
     }
     return height;
+  }
+  // 从低处沿两轴传播限坡，只削峰、不抬高路面或水面。两个方向都扫描，消除网格朝向偏差。
+  function limitRelief(heights, cols, rows, riseX, riseZ) {
+    function line(start, count, stride, rise) {
+      for (const sign of [1,-1]) {
+        let i = start + (sign < 0 ? count-1 : 0)*stride;
+        for (let n = 1; n < count; n++) {
+          const j = i + sign*stride;
+          heights[j] = Math.min(heights[j], heights[i] + rise);
+          i = j;
+        }
+      }
+    }
+    for (let j = 0; j < rows; j++) line(j*cols, cols, 1, riseX);
+    for (let i = 0; i < cols; i++) line(i, rows, cols, riseZ);
   }
   function registerPlantingSurface(geometry) {
     const p = geometry.attributes.position, index = geometry.index.array;
@@ -680,9 +695,10 @@
             float barMask = max(nananzuiBar, baishaBar);
             float shoal = clamp((1. - smoothstep(.02, .27, band)) * smoothstep(-.05, .04, shore) + .62 * nananzuiBar + .55 * baishaBar, 0., 1.) * (1. - lake);
             base = mix(base, shoalSand, .45 * shoal);
-            vec3 tint = mix(vec3(.63,.66,.56),vec3(.44,.63,.59),drift.b);
+            vec3 tint = mix(vec3(.60,.66,.55),vec3(.38,.58,.57),drift.b);
             float pigment = (.30+.28*away+.075*fbm(stream*vec2(.013,.043)))*wet*(1.-lake);
-            base = kmGlaze(base,tint,pigment*.82);
+            base = kmGlaze(base,tint,pigment*.95);
+            base = mix(base,tint,wet*(1.-lake)*(.14+.16*away)*(1.-shoal*.74));
             // 偏心主深泓（外弯深、内弯浅），沙洲处相应减薄深水墨层。
             float channel = smoothstep(.16,.84,asymBand)*(.64+.36*vnoise(stream*vec2(.006,.03)))*(1.-.55*barMask);
             float thalwegCore = smoothstep(.42,.92,asymBand)*(1.-lake)*(1.-.55*barMask);
@@ -738,6 +754,17 @@
             base = kmGlaze(base,vec3(.36,.51,.52),lakeDepth*.12);
             float lakeEdgeShoal = (1.-smoothstep(.0,.24,band))*lake*wet;
             base = mix(base,uPaper*vec3(.92,.89,.82),lakeEdgeShoal*.16);
+            // 窄湾先染，开阔水面横向留白。岸线明度来自水深梯度，与江心的纵向流势分开。
+            float windWash = fbm(wind*vec2(.009,.065));
+            float reflection = fbm(p*vec2(.064,.023)+.36*windWash);
+            float deep = smoothstep(.04,.78,band);
+            vec3 mineral = mix(vec3(.58,.72,.64),vec3(.36,.57,.64),.29+.55*deep);
+            mineral += .16*(windWash-.46)+.07*smoothstep(.54,.81,windWash);
+            mineral = mix(mineral,vec3(.23,.38,.36),littoral*reflection*.64);
+            base = mix(base,mineral,lake*wet*(.41+.09*reflection));
+            float breeze = vnoise(wind*vec2(.053,.024));
+            float dry = smoothstep(.68,.87,vnoise(wind*vec2(.046,.45)+vec2(breeze,.48*windWash)));
+            paperLight += dry*.24*smoothstep(.34,.72,breeze)*smoothstep(.09,.55,band)*lake;
             paperLight = max(paperLight,.28*smoothstep(.24,.66,band)*smoothstep(.44,.76,vnoise(wind*vec2(.011,.016)))*lake);
             ink += lakeInk*lake;
           }
@@ -992,7 +1019,9 @@
     (holes || []).forEach(h => sh.holes.push(new THREE.Path(h.map(p => new THREE.Vector2(p[0], -p[1])))));
     const g = new THREE.ExtrudeGeometry(sh, { depth: 1.3, bevelEnabled: false });
     g.rotateX(-Math.PI / 2);
-    const m = new THREE.Mesh(g, M.land); m.position.y = LAND_Y - 1.3; ink(m, 35, ...coastInk);  // 挤出体的顶面与地形、街巷共用 LAND_Y
+    const m = new THREE.Mesh(g, M.land); m.position.y = LAND_Y - 1.3;
+    // 岸线使用全城坐标，只错开笔锋，避免复线随离城心的距离放大而穿过湖面。
+    ink(m, 35, ...coastInk, 1);
     m.raycast = function () {};
     return m;
   }
@@ -1101,8 +1130,8 @@
 
   /* ═════════ 六、山：DEM 决定形状和高度 ═════════
      Catmull-Rom 加密格点。山脚在低起伏处缓缓归入平原，网格与地表采样共用三角面。 */
-  const VEX = 5 / MPU;                                  // 米 → 场景单位，竖向五倍
-  const MICRO_VEX = 1.45 / MPU;                         // 低地微地形竖向缩放：温和显出三镇岗垄，与一层街屋比例协调
+  const VEX = 1.36 / MPU;                               // 山势轻微夸张，建筑比例保持独立
+  const MICRO_VEX = .82 / MPU;                          // 平原以连贯的低坡衔接街道和河岸
   const microGround = new Map();
   function segDistToRings(x, z, rings, cutoff) {
     let bestSq = cutoff * cutoff;
@@ -1153,10 +1182,25 @@
       && [[a,b], [b,c], [c,a]].every(([p,q]) => onLand((p[0]+q[0])/2, (p[2]+q[2])/2));
   }
   function hillField(t) {
-    const bytes = decodeBase64(t.q), a = new Float32Array(bytes.length);
-    for (let i = 0; i < bytes.length; i++) a[i] = bytes[i] * .5 * VEX;
+    const bytes = decodeBase64(t.q);
     const o = geo(t.lon0, t.lat0), e = geo(t.lon0 + t.dlon, t.lat0 + t.dlat);
-    return { a, nx: t.nx, nz: t.nz, x0: o.x, z0: o.z, dx: e.x - o.x, dz: e.z - o.z };
+    // 在实测高程周围续一圈平原，给台基放坡留出余地。先低通再加密，避免放大树冠、屋顶和量化台阶。
+    const dx = e.x-o.x, dz = e.z-o.z, pad = t.name ? Math.ceil(10 / dx) : 0;
+    const nx = t.nx + 2*pad, nz = t.nz + 2*pad;
+    const a = new Float32Array(nx*nz), tmp = new Float32Array(nx*nz);
+    // 蛇山保留跨江大桥与西园三级平台之间的净高。
+    const scale = .5 * (t.name === '蛇山' ? 2.7/MPU : VEX);
+    for (let j = 0; j < t.nz; j++) for (let i = 0; i < t.nx; i++)
+      a[(j+pad)*nx+i+pad] = bytes[j*t.nx+i] * scale;
+    for (let pass = 0; pass < 6; pass++) {
+      for (let j = 1; j < nz-1; j++) for (let i = 1; i < nx-1; i++) {
+        const k = j*nx+i;
+        tmp[k] = (a[k-1]+2*a[k]+a[k+1])*.25;
+      }
+      for (let k = nx; k < a.length-nx; k++)
+        a[k] = (tmp[k-nx]+2*tmp[k]+tmp[k+nx])*.25;
+    }
+    return { a, nx, nz, x0: o.x-pad*dx, z0: o.z-pad*dz, dx, dz };
   }
   const crSpline = (p0, p1, p2, p3, t) =>
     p1 + .5 * t * (p2 - p0 + t * (2 * p0 - 5 * p1 + 4 * p2 - p3 + t * (3 * (p1 - p2) + p3 - p0)));
@@ -1292,23 +1336,26 @@
   // A single local scale keeps the four gateways in survey order on the enlarged ridge.
   // The bell court moves clear of the tower plinth. Levels are in the map's exaggerated relief.
   const ridgeSites = [
-    ['park_bell',   114.29797695, 30.54676405, 292.2, .46, 16.35, 6.5, -6.5, 6.5],
-    ['park_spring', 114.3005668,  30.5464944,  280.8, .46, 15.80, 3.5, -1.3, 1.3],
-    ['park_summer', 114.3009703,  30.5464191,  280.8, .46, 15.55, 3.5, -1.3, 1.3],
-    ['park_autumn', 114.3013896,  30.5463478,  280.8, .46, 14.50, 3.5, -1.3, 1.3],
-    ['park_winter', 114.3016736,  30.5463114,  280.8, .46, 13.25, 3.5, -1.3, 1.3],
-    ['park_yuefei', 114.30331,    30.54598,    288.0, .50,  5.70, 13, -11.2, 5]
+    ['park_bell',   114.29797695, 30.54676405, 292.2, .46,  6.75, 6.5, -6.5, 6.5],
+    ['park_spring', 114.3005668,  30.5464944,  280.8, .46,  7.35, 3.5, -1.3, 1.3],
+    ['park_summer', 114.3009703,  30.5464191,  280.8, .46,  7.45, 3.5, -1.3, 1.3],
+    ['park_autumn', 114.3013896,  30.5463478,  280.8, .46,  7.45, 3.5, -1.3, 1.3],
+    ['park_winter', 114.3016736,  30.5463114,  280.8, .46,  7.10, 3.5, -1.3, 1.3],
+    ['park_yuefei', 114.30331,    30.54598,    288.0, .50,  3.25, 13, -11.2, 5]
   ].map(([key, lon, lat, bearing, scale, level, half, back, front]) => {
     const measured = geo(lon, lat), at = { x: measured.x * 2.4, z: measured.z * 2.4 };
     if (key === 'park_bell') { at.x += 5.2; at.z -= 4.9; }
     return {key, at, level, scale, yaw: THREE.MathUtils.degToRad(180-bearing),
       x: [-half, half], z: [back,front]};
   });
+  const ridgeCourts = atlasLayout.filter(s => s.key === 'baiyun' || s.key === 'luomei');
+  const ridgePlatforms = [...ridgeSites, ...ridgeCourts];
+  const baiyunLevel = ATLAS_SITES.baiyun.terrace, luomeiLevel = ATLAS_SITES.luomei.terrace;
   const ridgeRoute = [
-    { x: 11.68, z: -2.13, y: 15.2 }, { x: 13.7, z: -2.2, y: 15.2 },
-    { x: 18, z: -2.4, y: 16.35 }, { x: 29.3, z: -.2, y: 16.35 },
-    { x: 39, z: .1, y: 15.8 }, { x: 48.9, z: 1.7, y: 15.8 },
-    { x: 57.8, z: 4.9, y: 15.8 }
+    { x: 11.68, z: -2.13, y: 7.75 }, { x: 13.7, z: -2.2, y: 7.75 },
+    { x: 18, z: -2.4, y: ridgeSites[0].level }, { x: 29.3, z: -.2, y: ridgeSites[0].level },
+    { x: 39, z: .1, y: baiyunLevel }, { x: 48.9, z: 1.7, y: baiyunLevel },
+    { x: 57.8, z: 4.9, y: 6.6 }
   ];
   for (const seat of ridgeSites.slice(1)) {
     const landing = seat.key === 'park_yuefei' ? 5.5 : 1.34;
@@ -1317,13 +1364,13 @@
     });
   }
   const ridgeSpur = [
-    {x:54.7,z:3.8,y:15.8}, {x:54.75,z:7.3,y:14.9}, {x:55,z:14.45,y:11.3},
-    {x:55.75,z:18,y:9.75}, {x:56,z:23.5,y:9.75}
+    {x:54.7,z:3.8,y:baiyunLevel}, {x:54.75,z:7.3,y:6.1}, {x:55,z:14.45,y:5.5},
+    {x:55.75,z:18,y:luomeiLevel}, {x:56,z:23.5,y:luomeiLevel}
   ];
   function ridgeBed(x, z, grade) {
     // Cut one continuous shelf. Projecting an entire street over the raw DEM leaves a
     // sheer stone wall on the south face of Snake Hill rather than a walkable path.
-    if (x < 11 || x > 128 || z < -14 || z > 36) return grade;
+    if (x < 11 || x > 136 || z < -27 || z > 41) return grade;
     for (let i=1; i<ridgeRoute.length; i++) {
       const a = ridgeRoute[i-1], b = ridgeRoute[i];
       if (x > b.x) continue;
@@ -1345,16 +1392,20 @@
         break;
       }
     }
-    for (const seat of ridgeSites) {
+    let foundation = 0;
+    for (const seat of ridgePlatforms) {
       const dx = x - seat.at.x, dz = z - seat.at.z;
       const c = Math.cos(seat.yaw), s = Math.sin(seat.yaw);
       const along = c*dx - s*dz, across = s*dx + c*dz;
       const distance = Math.hypot(Math.max(0, Math.abs(along) - seat.x[1]*seat.scale),
         Math.max(0, seat.z[0]*seat.scale - across, across - seat.z[1]*seat.scale));
+      // Hold the footprint and the vertices used for interpolation through the
+      // .49 rise/run slope pass. Taper the fill into the surrounding hillside.
+      foundation = Math.max(foundation, seat.level - Math.max(0, distance - 1.65) * .47);
       const width = seat.key === 'park_bell' || seat.key === 'park_yuefei' ? 5.5 : 3.1;
       grade = THREE.MathUtils.lerp(seat.level, grade, THREE.MathUtils.smoothstep(distance, 1.5, width));
     }
-    return grade;
+    return Math.max(grade, foundation);
   }
 
   const SEAT_APRON = 1.6, SEAT_BANK = 7;
@@ -1364,20 +1415,22 @@
     // The Yellow Crane Tower stands on Snake Hill's ridge, which keeps climbing east of it. Level
     // its stone terrace and both stair flights (tools/blender/tower.py: plinth 12.2, flights to
     // 15.4) and cut the eastern ridge back to that floor, so the plinth shows on every side.
-    { at: AT.tower, yaw: .18, scale: .88, x: [-12.4, 12.4], z: [-15.6, 15.6] },
+    { at: AT.tower, yaw: .18, scale: .88, x: [-12.4, 12.4], z: [-15.6, 15.6], fill: 19, bank: 14 },
     // The side courts extend to the back wall and the twin carriage ramps reach the forecourt.
     { at: AT.honglou, yaw: 0, scale: .44, x: [-38.9, 38.9], z: [-22.28, 30.94], level: LAND_Y + .32, apron: 2.2, bank: 11, fill: 5 },
     // Round the drop below the dormitory apron without raising the north edge of this DEM tile.
-    { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27], fill: 4 },
+    { at: AT.wuda, yaw: Math.PI-.08, scale: .74, x: [-24.8, 24.8], z: [-7.83, 7.27], fill: 12 },
     // Baotong's halls step down from the pagoda court to the plain. The court keeps the height
     // the temple was modelled for, 2.97 above the plain, wherever the finer survey puts the crest.
-    { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, 7.5], level: LAND_Y + BAOTONG_COURT, bank: 16 },
+    { at: AT.hongshan, yaw: 0, scale: .74, x: [-13.6, 13.6], z: [-9.6, 7.5], level: LAND_Y + BAOTONG_COURT, bank: 16, fill: 10 },
     // The ancestral hall's step sits a little above the plain; a tight apron keeps the stairs clear.
     { at: AT.hongshan, yaw: 0, scale: .74, x: [-3.2, 3.2], z: [10.2, 12.75], level: LAND_Y + .23, apron: .3, bank: 2.5 },
+    // 大雄宝殿与山门的台基同高。上院的填方在殿后收住，避免覆住中、下院石阶。
+    { at: AT.hongshan, yaw: 0, scale: .74, x: [-8.6, 8.6], z: [14.42, 24.83], level: LAND_Y, apron: .9, bank: 4.4 },
     // Chutian's stone podium (and the foot of its front stair) stands on the summit, not over the
     // gullies the 30 m survey finds beneath its west side: the hill itself is filled up to the
     // podium's footing and falls back to the slope over a broad shoulder.
-    { at: AT.chutian, yaw: 0, scale: .82, x: [-14.3, 14.3], z: [-14.1, 12.5], drop: .64, apron: 1.2, bank: 5, fill: 13 },
+    { at: AT.chutian, yaw: 0, scale: .82, x: [-14.3, 14.3], z: [-14.1, 12.5], drop: .64, apron: 1.2, bank: 14, fill: 22 },
     // Carry the stair shoulder down the south slope to the mountain path, clear of the lake.
     { at: AT.chutian, yaw: 0, scale: .82, x: [-6, 6], z: [12.5, 26.5], drop: .64, apron: .8, bank: 4, fill: 17 }
   ].map(seat => {
@@ -1389,12 +1442,11 @@
     const toe = THREE.MathUtils.smoothstep(h, .04, 1.45);
     return LAND_Y + (.03+h)*toe - .075*(1-toe);
   };
-  // Above the dormitory the fivefold relief would hide the sky over the tiled roofs.
-  // Ease from the original slope at the terrace to nearly natural relief higher up.
+  // Keep the dormitory's low saddle and allow a gradual crest beyond the roof.
   function luojiaRise(y, terrace) {
     const rise = y - terrace;
     if (rise <= 0) return y;
-    const scale = THREE.MathUtils.lerp(1, .195, rise / (rise + .04));
+    const scale = THREE.MathUtils.lerp(1, .75, rise / (rise + .2));
     return terrace + rise * scale;
   }
   function cutForSeats(field, x, z, y) {
@@ -1408,6 +1460,12 @@
       seat.pads ??= new Map();
       if (!seat.pads.has(field)) seat.pads.set(field, seat.level ?? hillRise(sampleField(field, seat.at.x, seat.at.z)) - (seat.drop ?? 0));
       const pad = seat.pads.get(field);
+      // 西园与主台共用山脊标高。牌坊前的坡地与归鹤池池底各留一层铺装厚度。
+      if (seat.at === AT.tower && u < -11) {
+        const court = THREE.MathUtils.smoothstep(u, -25, -20);
+        const d = Math.hypot(Math.max(-29-u, u+13, 0), Math.max(-20.5-v, v-10, 0));
+        y = Math.min(y, THREE.MathUtils.lerp(pad-1.84+1.45*court, y, THREE.MathUtils.smoothstep(d,0,6)));
+      }
       // Level the floor and its apron; beyond that only cut, so the downhill side keeps its own slope,
       // unless the seat also fills: then the ground below the pad swells up to meet it.
       if (outside <= apron) y = pad;
@@ -1422,7 +1480,7 @@
   const HILLS = GEO.hills.map(t => {
     const f = hillField(t), pk = geo(t.peak[0], t.peak[1]), guishan = t.name === '龟山', sheshan = t.name === '蛇山';
     const dormTerrace = t.name === '珞珈山' ? hillRise(sampleField(f, AT.wuda.x, AT.wuda.z)) : null;
-    // 龟蛇双山细化至 ~15m 格距以雕刻岩矶折面；珞珈山与磨山保持 SUB=1 以维持外圈顶点边界契约。
+    // 龟蛇双山在桥头与院落密集处加密，坡面和碰撞取样共用网格。
     const SUB = (guishan || sheshan) ? 2 : (Math.abs(f.dx) > 4 ? 3 : 1);
     const cols = (f.nx - 1) * SUB + 1, rows = (f.nz - 1) * SUB + 1;
     const pos = new Float32Array(cols * rows * 3), idx = [], points = [];
@@ -1432,16 +1490,6 @@
       const y = dormTerrace == null ? hillRise(h) : luojiaRise(hillRise(h), dormTerrace);
       pos[k] = x - pk.x;
       let grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
-      // 龟蛇双山临江陡坡带叠加微幅岩层阶坎折面（< 0.35），避开所有台地、晴川阁台基与引桥。
-      if ((guishan || sheshan) && grade > LAND_Y + 1.4 && grade < LAND_Y + 14.5) {
-        const slopeDist = guishan ? Math.hypot(x - AT.qc.x, z - AT.qc.z) : Math.hypot(x - AT.tower.x, z - AT.tower.z);
-        const noseNear = guishan
-          ? (1 - THREE.MathUtils.smoothstep(slopeDist, 26, 62)) * THREE.MathUtils.smoothstep(x - pk.x, 8, 28)
-          : (1 - THREE.MathUtils.smoothstep(Math.hypot(x - AT.bridge.x, z - AT.bridge.z), 48, 86)) * THREE.MathUtils.smoothstep(slopeDist, 22, 38);
-        const roadClear = (roadAt(x, z)?.distance ?? Infinity) > 12 ? 1 : 0;
-        const strata = (Math.sin(grade * 2.1 + x * .13 - z * .11) * .55 + Math.cos(x * .27 + z * .21) * .45) * .28;
-        grade += strata * noseNear * roadClear * THREE.MathUtils.smoothstep(grade, LAND_Y + 1.4, LAND_Y + 4.2);
-      }
       if (sheshan) grade = ridgeBed(x, z, grade);
       // A seat that fills its footing keeps the hill there even where the shore bank would take over;
       // likewise let Guishan's steep bridgehead bluff (away from Qingchuan's low quay) rise cleanly behind the revetment.
@@ -1462,6 +1510,10 @@
       pos[k+2] = z - pk.z;
       points.push([x, pos[k+1], z]);
     }
+    // 道路切坡、台基回填与临水退让之后统一修坡，网格、种植和相机共用同一组顶点。
+    const heights = Float32Array.from(points, p => p[1]);
+    limitRelief(heights, cols, rows, Math.abs(f.dx)*.49/SUB, Math.abs(f.dz)*.49/SUB);
+    for (let i = 0; i < points.length; i++) pos[3*i+1] = points[i][1] = heights[i];
     for (let j = 0; j < rows - 1; j++) for (let i = 0; i < cols - 1; i++) {
       const a = j * cols + i, b = a + 1, c = a + cols, d = c + 1;
       for (const tri of [[a, c, b], [b, c, d]]) {
@@ -1637,7 +1689,7 @@
       const x = (i - (Lr.n - 1) / 2) * Lr.w * .95 + (rnd() - .5) * 200 + 200;
       const radius = Lr.w * (.88 + rnd() * .5), height = Lr.h * (.55 + rnd() * .7);
       const z = Lr.z + (rnd() - .5) * 160, depth = Lr.w * .46;
-      const geometry = new THREE.PlaneGeometry(2, 2, 56, 12);
+      const geometry = new THREE.PlaneGeometry(2, 2, 56, 8);
       geometry.rotateX(-Math.PI / 2);
       const vertices = geometry.attributes.position;
       for (let j = 0; j < vertices.count; j++) {
@@ -2003,10 +2055,24 @@
   function buildCountryside({width, height, x, z, step}, pixels) {
     const bins = new Map(), vertices = [], positions = [], indices = [];
     const grid = new Map(), stride = 3;
+    const cols = Math.ceil(width/stride), rows = Math.ceil(height/stride), pitch = step*stride;
+    const heights = new Float32Array(cols*rows);
+    const raw = k => Math.max(0,pixels[k*4]-6)*.60;
+    // 沙盘外围的山网比城区稀疏。先在原有山脚范围内用 3×3 二项核滤去单点高值，
+    // 湖面和市界零值固定，再限制坡升，最后削圆山脊。林冠随整形后的三角面落地。
+    for (let j=1; j<rows-1; j++) for (let i=1; i<cols-1; i++) {
+      const k = (j*width+i)*stride;
+      if (!raw(k)) continue;
+      const tap = p => raw(p-stride)+2*raw(p)+raw(p+stride);
+      heights[j*cols+i] = (tap(k-width*stride)+2*tap(k)+tap(k+width*stride))/16;
+    }
+    limitRelief(heights, cols, rows, pitch*.83, pitch*.83);
+    const summit = k => heights[k] && Math.min(heights[k],
+      (8*heights[k]+heights[k-1]+heights[k+1]+heights[k-cols]+heights[k+cols])/12);
     function vertex(k) {
       if (!grid.has(k)) {
-        const point = [x+(k%width+.5)*step, LAND_Y-.08+Math.max(0,pixels[k*4]-6)*.60,
-                       z+(Math.floor(k/width)+.5)*step];
+        const point = [x+(k%cols)*pitch+step*.5, LAND_Y-.08+summit(k),
+                       z+Math.floor(k/cols)*pitch+step*.5];
         grid.set(k, vertices.length);
         vertices.push(point);
         positions.push(...point);
@@ -2018,11 +2084,10 @@
       groundTriangle(bins, vertices[a], vertices[b], vertices[c]);
       indices.push(a,b,c);
     }
-    for (let j = 0; j+stride < height; j += stride) for (let i = 0; i+stride < width; i += stride) {
-      const a = j*width+i, b = a+stride, c = a+stride*width, d = c+stride;
-      const ha = pixels[4*a], hb = pixels[4*b], hc = pixels[4*c], hd = pixels[4*d];
-      if (Math.max(ha,hb,hc,hd) <= 6) continue;
-      if (Math.abs(ha-hd) < Math.abs(hb-hc)) {
+    for (let j=0; j<rows-1; j++) for (let i=0; i<cols-1; i++) {
+      const a = j*cols+i, b = a+1, c = a+cols, d = c+1;
+      if (!(heights[a] || heights[b] || heights[c] || heights[d])) continue;
+      if (Math.abs(summit(a)-summit(d)) < Math.abs(summit(b)-summit(c))) {
         face(a,c,d); face(a,d,b);
       } else {
         face(a,c,b); face(b,c,d);
