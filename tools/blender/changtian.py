@@ -7,7 +7,7 @@ the solid mass it adds below the forecourt. The plan is oriented by the
 ridge and front path in the aerial view. Service rooms are approximate.
 """
 
-from math import cos, pi, sin, tau
+from math import cos, hypot, pi, sin, tau
 
 from mathutils import Vector
 
@@ -145,7 +145,7 @@ def doorway(site, web):
         slab(arch, s * 1.506, -y - 0.222, 0.108, 0.326, HALL, 5.161)
         if not web:
             slab(doors, s * 0.378, -y - 0.094, 0.531, 0.051, 1.442, 1.809)
-            slab(arch, s * 1.907, -LOWER - 0.18, 0.422, 0.068, 2.793, 3.349)
+            slab(arch, s * 1.907, -LOWER - 0.175, 0.422, 0.078, 2.793, 3.349)
 
 
 def parapet(site, web):
@@ -352,10 +352,14 @@ def gallery(site, web):
                 for t in SIGNS:
                     brace.beam((x, y, 3.931), (x + t * 0.776, y, 4.542), 0.139)
         if not web:
+            # The X lights are held between the upper beam and a thin lower rail.
+            slab(brace, mid, y, length, 0.098, 4.025, 4.115)
             for j in range(26):
                 x = start + (j + 0.5) * length / 26
                 for t in SIGNS:
-                    brace.beam((x - 0.276, y, 4.268 + t * 0.176), (x + 0.276, y, 4.268 - t * 0.176), 0.061)
+                    face = y + t * 0.009
+                    brace.beam((x - 0.276, face, 4.268 + t * 0.176),
+                               (x + 0.276, face, 4.268 - t * 0.176), 0.061)
     swept(unit, "长廊", web, mid, 0, 4.951, (length + 3.286, 6.418), (length - 0.469, 0.241),
           1.185, 0.16, tile=TILE, ridge=RIDGE, fascia=WOOD, soffit=DARK, thickness=0.176)
     slab(brace, mid, 0, length - 0.403, 0.306, 5.884, 6.16)
@@ -364,6 +368,17 @@ def gallery(site, web):
     for s in SIGNS:
         x = s * (HALF + 1.063)
         slab(site.part("长廊 · 端墙", STONE), x, 5.146, 2.536, 3.731, TERRACE, 5.112)
+
+
+def diamond_light(part, side, x, y, z, rx, rz, width):
+    """Mitre the four bars at the tips of the transom diamond."""
+    reach = width * hypot(rx, rz) / 2
+    dx, dz = reach / rz, reach / rx
+    for s in SIGNS:
+        for t in SIGNS:
+            profile = [(x + s * (rx + dx), z), (x, z + t * (rz + dz)),
+                       (x, z + t * (rz - dz)), (x + s * (rx - dx), z)]
+            upright(part, side, profile, y - width / 2, y + width / 2)
 
 
 def pavilion(web):
@@ -394,10 +409,7 @@ def pavilion(web):
             if not web:
                 for k in range(-2, 3):
                     slab(lattice, x + k * 0.327, y + s * 0.131, 0.086, 0.082, 1.748, 4.116)
-                for t in SIGNS:
-                    for u in SIGNS:
-                        lattice.beam((x + 0.617 * t, y + 0.147 * s, 4.531),
-                                     (x, y + 0.147 * s, 4.555 + 0.299 * u), 0.087)
+                diamond_light(lattice, 0, x, y + 0.147 * s, 4.531, 0.617, 0.274, 0.087)
         # Side transoms and a small splayed opening on the white panel.
         for j in range(-1, 2):
             x = s * r
@@ -411,10 +423,7 @@ def pavilion(web):
                     slab(lattice, x + s * 0.108, y, 0.084, 2.118, 2.816, 2.891)
             slab(beam, x, y + 1.133, 0.258, 0.185, HALL, 4.955)
             if not web:
-                for t in SIGNS:
-                    for u in SIGNS:
-                        lattice.beam((x + s * 0.134, y + t * 0.691, 4.381),
-                                     (x + s * 0.134, y, 4.381 + u * 0.418), 0.114)
+                diamond_light(lattice, s, s * y, -r - 0.134, 4.381, 0.691, 0.418, 0.114)
         for radius, part, offset in ((0.876, beam, 0.069), (0.784, glass, 0.095)):
             octagon = [(radius * cos((i + 0.5) * tau / 8), 2.83 + radius * sin((i + 0.5) * tau / 8))
                        for i in range(8)]
@@ -446,7 +455,8 @@ def lanterns(web):
     brass.cylinder(0, 0, -0.282, -0.178, 0.093, 6)
     brass.cylinder(0, 0, 0.178, 0.241, 0.118, 6)
     brass.lathe(((0.098, -0.501), (0.055, -0.268)), sides=6)
-    cords.cylinder(0, 0, 0.211, 0.707, 0.022, 4)
+    # Both the porch and the lifted pavilion soffit must take the suspension.
+    cords.cylinder(0, 0, 0.211, 0.824, 0.022, 4)
     poses = [placement((1.934 * s, -7.271, 5.217)) for s in SIGNS]
     poses.extend(placement((CENTRE * s + 2.614 * t, PAVILION_Y - 4.847, 4.955)) for s in SIGNS for t in SIGNS)
     repeat(lamps, poses)

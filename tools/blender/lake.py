@@ -162,6 +162,11 @@ def pavilion(site, web):
             slab(site.part("门联 · 黑漆", "ink"), sign * 1.58, -6.28, 0.4, 0.13, 2.41, 6.43)
         else:
             tablet(site, web, inscription, (sign * 1.58, -6.36, 4.42), 0.41, 4.02, vertical=True, trim="ink")
+    # Hang the vertical plaque from the solid top-storey lintel, clear of
+    # the glazed bay below it. Both cleats lap into the rear of the frame.
+    cleats = site.part("行吟閣 · 挂枋", "bronze")
+    for z in (16.893, 17.321):
+        slab(cleats, 0, -3.871, 0.912, 0.244, z - 0.083, z + 0.083)
     tablet(
         site,
         web,

@@ -335,6 +335,12 @@ def parapet_flags(site):
     cloth = site.part("城台 · 令旗", "roofGold")
     hem = site.part("城台 · 旗边", "vermilion")
     rod = site.part("城台 · 旗杆", "shadow")
+    # The cloth is folded. Match the diagonals of both skins so that its
+    # thickness stays constant and the outward normals meet the edge strip.
+    folds = [(0, 1, 4), (1, 3, 4), (1, 2, 3)]
+    faces = [(a, c, b) for a, b, c in folds]
+    faces += [(a + 5, b + 5, c + 5) for a, b, c in folds]
+    faces += [(j, (j + 1) % 5, (j + 1) % 5 + 5, j + 5) for j in range(5)]
     for side in (-1, 1):
         for i in range(-6, 7):
             x = i * 2.309 + 0.625
@@ -350,8 +356,7 @@ def parapet_flags(site):
             ]
             cloth.solid(
                 pts + [(a, b + 0.018, c) for a, b, c in pts],
-                [(0, 1, 2, 3, 4), (9, 8, 7, 6, 5)]
-                + [(j, (j + 1) % 5, (j + 1) % 5 + 5, j + 5) for j in range(5)],
+                faces,
             )
             for a, b in zip(pts, pts[1:]):
                 hem.beam(a, b, 0.032)

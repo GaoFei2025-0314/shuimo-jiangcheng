@@ -323,6 +323,7 @@ def precinct(site, web, gate, ancestor):
         ridge="glaze",
         fascia="timber",
         soffit="shadow",
+        wall_plate=(site.part("祖师殿 · 承檐", "timber"), 0.505, ancestor + 2.527),
     )
 
 

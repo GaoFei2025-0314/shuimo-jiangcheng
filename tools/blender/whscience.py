@@ -17,7 +17,7 @@ REFERENCE = (353.4, -90, (6.3, 25.8, -21.1))
 DIRECTION = (.605, -1, .311)
 DETAILS = (
     ("arch", "沿江大道 · 拱形门厅", (-13.36, -11.75, 17.24), (.425, -1, .171), 112.6),
-    ("beacon", "武汉港 · 塔楼与甲板", (-107.47, .4, 27.31), (-.628, -1, .252), 107.45),
+    ("beacon", "武汉港 · 塔楼与甲板", (-110.48, .36, 25.99), (-.619, -1, .23), 117.65),
 )
 BACKDROP = (.758, .734, .675, 1)
 SUN = (-.618, .959, -1)
@@ -29,51 +29,95 @@ BACK = 24.17
 SIDES = (-1, 1)
 
 
-def rounded(x0, x1, y0, y1, r, web):
+def rounded(x0, x1, y0, y1, radius, web, projection=None, offset=0.):
     count = 3 if web else 10
+    # The lounge at the north end projects beyond the long gallery.
+    # Its two bands sweep back to the signal tower at different stations.
+    front = y0 - projection[1] if projection else y0
+    corners = [(x1 - radius, y0 + radius), (x1 - radius, y1 - radius),
+               (x0 + radius, y1 - radius), (x0 + radius, front + radius)]
+    if projection:
+        corners.append((projection[0] - radius, front + radius))
+    r = radius - offset
     outline = []
-    for k, (x, y) in enumerate(((x1 - r, y0 + r), (x1 - r, y1 - r),
-                                (x0 + r, y1 - r), (x0 + r, y0 + r))):
+    for k, (x, y) in enumerate(corners):
         for i in range(count + 1):
             a = (k - 1 + i / count) * pi / 2
             outline.append((x + r * cos(a), y + r * sin(a)))
+    if projection:
+        outline.append((projection[0] - offset, y0 + offset))
     return outline
 
 
-def deckhouse(kit, web, x0, x1, y0, y1, z, top, radius, inset=1.88):
+def deckhouse(kit, web, x0, x1, y0, y1, z, top, radius, inset=1.88,
+              *, projection=None, sill=0., band=2.49):
     """Continuous strips of curved glazing behind a white bulwark."""
     rim = kit.part("白色舷板", "tvWhite")
     lip = kit.part("檐口银边", "paleGranite")
     pane = kit.part("甲板长窗", "tvGlass")
     topcoat = kit.part("平屋顶", "granite")
-    outer = rounded(x0, x1, y0, y1, radius, web)
-    r = max(.47, radius - inset)
-    inboard = rounded(x0 + inset, x1 - inset, y0 + inset, y1 - inset, r, web)
-    pane.prism(inboard, z - .06, top - 2.19)
-    rim.prism(outer, top - 2.4, top - .28)
-    lip.prism(rounded(x0 - .19, x1 + .19, y0 - .19, y1 + .19, radius + .19, web),
-              top - 2.49, top - 2.16)
+
+    def profile(offset):
+        return rounded(x0, x1, y0, y1, radius, web, projection, offset)
+
+    outer = profile(0.)
+    inboard = profile(inset)
+    soffit = top - band
+    pane.prism(inboard, z - .06, soffit + .30)
+    rim.prism(outer, soffit + .09, top - .28)
+    lip.prism(profile(-.19), soffit, soffit + .33)
     lip.prism(outer, top - .34, top)
-    topcoat.prism(rounded(x0 + .37, x1 - .37, y0 + .37, y1 - .37, radius - .37, web), top - .06, top + .026)
+    topcoat.prism(profile(.37), top - .06, top + .026)
+    if sill:
+        lip.prism(profile(inset - .235), z - .063, z + sill)
     bars = kit.part("舷窗立梃", "tvSteel")
     spacing = 6.4 if web else 2.23
-    n = max(1, round((x1 - x0 - 2 * radius) / spacing))
-    for i in range(n + 1):
-        x = x0 + radius + (x1 - x0 - 2 * radius) * i / n
-        for y in (y0 + inset, y1 - inset):
-            slab(bars, x, y, .146, .274, z, top - 2.35)
+    for a, b in zip(inboard, inboard[1:] + inboard[:1]):
+        dx, dy = b[0] - a[0], b[1] - a[1]
+        if abs(dx) < .01 and not web:
+            w, d, end = .26, .141, soffit + .12
+        elif abs(dy) < .01:
+            w, d, end = .146, .274, soffit + .14
+        else:
+            continue
+        n = max(1, round((abs(dx) + abs(dy)) / spacing))
+        # One post at the inside corner, shared by the adjoining faces.
+        count = n if projection and b == inboard[-1] else n + 1
+        for i in range(count):
+            slab(bars, a[0] + dx*i/n, a[1] + dy*i/n, w, d, z, end)
     if not web:
-        n = max(1, round((y1 - y0 - 2 * radius) / spacing))
-        for i in range(n + 1):
-            y = y0 + radius + (y1 - y0 - 2 * radius) * i / n
-            for x in (x0 + inset, x1 - inset):
-                slab(bars, x, y, .26, .141, z, top - 2.37)
         for a, b in zip(outer, outer[1:] + outer[:1]):
             length = max(1, round(((b[0] - a[0]) ** 2 + (b[1] - a[1]) ** 2) ** .5 / 3.7))
             for n in range(length):
                 t = n / length
                 x, y = [v + t * (w - v) for v, w in zip(a, b)]
-                slab(lip, x, y, .068, .068, top - 2.31, top)
+                slab(lip, x, y, .068, .068, soffit + .18, top)
+
+
+def north_decks(kit, web):
+    # Scale the stepped street front off the 2026 photograph. The upper
+    # strip is set back behind the lower one, with a low sill in between.
+    deckhouse(kit, web, -158.47, -51.22, -9.51, 22.84, DECK, 11.46, 5.96,
+              projection=(-110.31, 8.81), band=2.32)
+    deckhouse(kit, web, -156.78, -99.97, -5.64, 23.11, 11.44, 15.46, 7.71,
+              projection=(-115.8, 9.30), sill=.49, band=2.11)
+    # The small raised metal casing is visible in the front and north
+    # obliques. Only the exposed faces resolve the pressed square panels.
+    legs = kit.part("北翼 · 屋面钢架", "tvSteel")
+    cover = kit.part("北翼 · 金属箱体", "granite")
+    x, y = -119.37, -2.08
+    for s in SIDES:
+        slab(legs, x, y + s*2.46, 6.08, .24, 15.86, 16.08)
+        for t in SIDES:
+            slab(legs, x + t*2.94, y + s*2.46, .18, .24, 15.42, 15.89)
+    slab(cover, x, y, 2.751, 5.502, 16.057, 17.891)
+    if not web:
+        panels = kit.part("北翼 · 冲压面板", "paleGranite")
+        for z in (16.516, 17.433):
+            for i in range(6):
+                slab(panels, x - 1.374, y + (i - 2.5)*.917, .097, .861, z - .424, z + .424)
+            for i in range(3):
+                slab(panels, x + (i - 1)*.917, y - 2.75, .861, .097, z - .424, z + .424)
 
 
 def outer(x):
@@ -280,8 +324,7 @@ def build(web=False):
     ground("武汉港 · 客运站基座", 324.48, 64.04, x=2.5, y=-1.98, material="paleGranite")
     kit = Assembly("武汉科学技术馆")
     promenade(kit, web)
-    deckhouse(kit, web, -158.47, -51.22, -9.51, 22.84, DECK, 11.46, 5.96)
-    deckhouse(kit, web, -156.78, -113.41, -14.94, 23.11, 8.96, 15.46, 7.71)
+    north_decks(kit, web)
     deckhouse(kit, web, 25.38, 125.36, -8.31, 23.85, DECK, 11.46, 6.3)
     deckhouse(kit, web, 67.56, 122.02, -7.36, 23.42, 11.44, 15.16, 6.22)
     deckhouse(kit, web, 128.78, 163.57, -20.34, 25.51, .19, 6.47, 7.14)

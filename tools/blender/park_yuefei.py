@@ -456,7 +456,9 @@ def poem(site, web):
                               for k,(u,h) in enumerate(stroke)],[(0,1,2,3)])
         else:
             glyph = Part("词迹", "patina")
-            raised_inscription(glyph,text,0,0,0,pitch,.000277,.006,vertical=True,face_only=True)
+            # The 44 mm stone faces are chords of the wall. Inlay each stroke
+            # from 41 to 53 mm so it enters the stone even at the panel edges.
+            raised_inscription(glyph,text,0,0,0,pitch,.000277,.006,vertical=True)
             h = top-(n-1)*pitch/2
             patina.solid([panel(s+x,h+z,.047-y) for x,y,z in glyph.vertices], glyph.faces)
 
@@ -570,7 +572,8 @@ def rider(cut, detail, i, s, z, scale, sign, web):
                 x, y = r*a*cos(2*pi*j/9), r*b*sin(2*pi*j/9)
                 uv = to_wall(cx+x*cos(turn)-y*sin(turn),cz+x*sin(turn)+y*cos(turn))
                 row.append(panel(*uv, depth+f*rise))
-            rings.append(row)
+            # A left-facing rider mirrors the carving across the wall tangent.
+            rings.append(row if sign > 0 else row[::-1])
         loft(cut,rings)
 
     boss(.056,.026,.537,.204,.089)

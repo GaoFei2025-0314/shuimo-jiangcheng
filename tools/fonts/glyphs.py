@@ -148,17 +148,58 @@ def thin(points, tolerance):
     return out
 
 
+# LXGW WenKai TC Medium 1.530. A few simplified brush tips cross the
+# neighbor's boundary. In 夢往觀鐵護續 this also happens before thinning.
+# Keep the same number of points and separate only those tips. Three
+# one-unit offsets in 還橫甲 avoid collinear cap triangles on export.
+TIP_CORRECTIONS = {
+    '黃': {(387, 502): (387, 506)},
+    '鶴': {(513, 33): (508, 34)},
+    '夢': {(425, 579): (425, 583), (562, 588): (562, 591), (536, 588): (536, 589)},
+    '洲': {(815, 329): (812, 329)},
+    '往': {(582, 524): (582, 520)},
+    '觀': {(519, -6): (517, -4), (544, 14): (542, 17), (368, 597): (369, 606), (562, 694): (560, 694)},
+    '藏': {(632, 46): (627, 50)},
+    '鐵': {(279, 102): (282, 102), (376, 528): (374, 535), (594, 306): (594, 300)},
+    '步': {(524, 150): (522, 153)},
+    '機': {(674, 429): (676, 429)},
+    '题': {(517, 44): (519, 52)},
+    '還': {(489, 44): (490, 48), (501, 284): (501, 283)},
+    '橫': {(628, 327): (628, 326)},
+    '甲': {(454, 480): (454, 479)},
+    '護': {(475, 198): (475, 202), (522, 144): (522, 136), (547, 140): (547, 137)},
+    '珠': {(406, 401): (406, 406)},
+    '騎': {(357, 147): (354, 147)},
+    '續': {(471, 357): (471, 353), (504, 421): (504, 426), (583, 58): (583, 55),
+          (604, 58): (604, 55), (865, 473): (858, 473), (851, 440): (858, 440),
+          (859, 534): (863, 534)},
+}
+
+# In these counters, the ray from the first point touches a concave corner
+# of the surrounding outline. Start the same loop one vertex later to keep
+# Blender's 2D curve extruder from turning the counter walls inside out.
+COUNTER_STARTS = {'攬': (700, 544), '寶': (507, 544), '煙': (839, 526)}
+
+
+def adjust_contour(char, points):
+    changes = TIP_CORRECTIONS.get(char, {})
+    loop = [changes.get(p, p) for p in points]
+    if loop and loop[0] == COUNTER_STARTS.get(char):
+        loop = loop[1:] + loop[:1]
+    return loop
+
+
 def outlines(font, char, tolerance):
     glyphs = font.getGlyphSet()
     pen = Flatten(glyphs)
     glyphs[font.getBestCmap()[ord(char)]].draw(pen)
     loops = []
     for contour in pen.contours:
-        loop = thin(contour, tolerance)
+        loop = adjust_contour(char, [(round(x), round(y)) for x, y in thin(contour, tolerance)])
         # Rounding can repeat a point; drop slivers that would fill to nothing.
         loop = [p for i, p in enumerate(loop) if p != loop[i - 1]]
         if len(loop) >= 3:
-            loops.append(' '.join(f'{round(x)},{round(y)}' for x, y in loop))
+            loops.append(' '.join(f'{x},{y}' for x, y in loop))
     return tuple(loops)
 
 

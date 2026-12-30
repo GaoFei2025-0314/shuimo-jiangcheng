@@ -125,14 +125,19 @@ def windows(web, poses):
     stain = panel.part("槅扇 · 边梃", "qcScreen")
     pane(dark, web, 0, 0, 1, 1, 0.094, 0.128)
     for s in SIGNS:
-        pane(frame, web, 0.478 * s, 0, 0.088, 1.034, 0.153, 0.10)
+        # The stiles return into the reveal, including the recessed side bays.
+        pane(frame, web, 0.478 * s, 0, 0.088, 1.034, 0.153, 0.207)
         pane(frame, web, 0, 0.482 * s, 0.971, 0.061, 0.156, 0.082)
     pane(frame, web, 0, 0.242, 0.98, 0.09, 0.161, 0.092)
     pane(stain, web, 0, -0.109, 0.971, 0.042, 0.144, 0.046)
     if not web:
         for s in SIGNS:
             pane(frame, False, s * 0.343, -0.126, 0.048, 0.727, 0.136, 0.08)
-        for z in (-0.303, 0.055, 0.362):
+        for z, stile in ((-0.303, 0.343), (0.055, 0.343), (0.362, 0.478)):
+            # Short tenons join the wide lozenge to the stiles. The transom
+            # has no inner stiles, so its two tenons span the wider opening.
+            for s in SIGNS:
+                pane(frame, False, s * (stile + 0.242) / 2, z, stile - 0.242, 0.016, 0.166, 0.064)
             for dx, dz in ((0.205, 0.078), (0.26, 0.049)):
                 pts = [(0, -0.162, z - dz), (dx, -0.162, z),
                        (0, -0.162, z + dz), (-dx, -0.162, z)]
@@ -184,12 +189,26 @@ def entrance(site, web):
     beam_ends(red, 0, -9.156, GROUND + 4.258, 4.991, 0.617, 0.267)
     slab(shadow, 0, -9.21, 18.368, 0.395, GROUND + 4.907, GROUND + 5.542)
     slab(shadow, 0, -5.198, 9.857, 0.451, GROUND, GROUND + 5.363)
+    # The six north casements sit forward of the white wall, above a stone
+    # flight. Return the frame into the wall rather than filling the lights.
+    slab(stone, 0, 12.625, 9.328, 0.227, GROUND - 0.017, GROUND + 0.108)
+    slab(red, 0, 12.625, 9.328, 0.227, GROUND + 4.156, GROUND + 4.326)
+    if not web:
+        for i in range(-3, 4):
+            slab(red, i * 1.526, 12.623, 0.102, 0.174, GROUND + 0.049, GROUND + 4.225)
     windows(web, panels)
     casements("门厅", web,
               [opening((i - 2.5) * 1.526, y, GROUND + 2.142, 1.47, 4.125, a)
                for i in range(6) for y, a in ((-5.396, 0), (12.659, pi))],
               frame=TIMBER, columns=3, rows=3, margin=True, sill=None)
-    tablet(site, web, "白雲閣", (0, -9.609, GROUND + 4.036), 3.886, 1.501)
+    # Both photographed boards rest on paired gilt shoes. The south pair
+    # project from timber cleats tenoned into the arched lintel and eave beam.
+    shoes = site.part("白雲閣 · 托脚", "bronze")
+    bottom = GROUND + 3.477
+    for s in SIGNS:
+        slab(shadow, 1.382 * s, -9.329, 0.214, 0.342, bottom - 0.079, GROUND + 5.063)
+        slab(shoes, 1.382 * s, -9.536, 0.302, 0.331, bottom - 0.153, bottom + 0.049)
+    tablet(site, web, "白雲閣", (0, -9.609, bottom + 1.501 / 2), 3.886, 1.501)
 
 def pedestal(site, web):
     """Deep windows in a white drum. The stepped cornice carries the third-floor walk."""
@@ -279,6 +298,10 @@ def levels(site, web):
         jamb.beam((x, -4.981, UPPER - 0.901), (x, -6.57, UPPER - 0.179), 0.146)
     slab(jamb, 0, -5.045, 10.393, 0.289, UPPER - 0.426, UPPER + 0.122)
     repeat(upper, [placement((0, 0, 0), a) for a in QUARTERS])
+    shoes = site.part("視通萬里 · 托脚", "bronze")
+    for s in SIGNS:
+        slab(frame, -5.116, s * 1.436, 0.276, 0.199, FOURTH + 0.909, FOURTH + 2.404)
+        slab(shoes, -5.257, s * 1.436, 0.405, 0.299, FOURTH + 0.913, FOURTH + 1.094)
     tablet(site, web, "視通萬里", (0, -5.369, FOURTH + 1.742), 3.986, 1.383, side=3)
 
 

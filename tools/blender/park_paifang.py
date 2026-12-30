@@ -68,7 +68,9 @@ def brocade(site, x, y, z, w, h, sign):
     relief = site.part("彩画 · 海棠纹与回纹", "bronze")
 
     def line(x1, z1, x2, z2, lw=0.032):
-        relief.beam((x + x1, y, z + z1), (x + x2, y, z + z2), lw)
+        # Lap the gilded mitres without two faces at the same depth.
+        face = y + sign * (0.001 if x1 == x2 else 0)
+        relief.beam((x + x1, face, z + z1), (x + x2, face, z + z2), lw)
 
     for s in (-1, 1):
         line(s * w / 2, -h / 2, s * w / 2, h / 2)
@@ -82,9 +84,10 @@ def brocade(site, x, y, z, w, h, sign):
     for j in range(12):
         a, b = j * pi / 6, (j + 1) * pi / 6
         u, v = r * (1 - 0.333 * (j % 2)), r * (1 - 0.333 * ((j + 1) % 2))
+        face = y + sign * (0.01 + 0.001 * (j % 2))
         relief.beam(
-            (x + cos(a) * u, y + sign * 0.01, z + sin(a) * u),
-            (x + cos(b) * v, y + sign * 0.01, z + sin(b) * v),
+            (x + cos(a) * u, face, z + sin(a) * u),
+            (x + cos(b) * v, face, z + sin(b) * v),
             0.027,
         )
 
@@ -97,19 +100,25 @@ def frame(site, web, x, span, bottom, top, main):
     slab(wood, x, 0, span, 0.696, bottom, top)
     slab(red, x, 0, span + 0.116, 0.93, bottom, bottom + 0.451)
     slab(red, x, 0, span + 0.116, 0.93, top - 0.434, top)
+    if main:
+        # The centre panel is rebated on both faces for the two enamel signs.
+        slab(red, x, 0, 4.117, 0.878, bottom + 0.428, top - 0.411)
     slab(wood, x, 0, span + 0.65, 1.298, top - 0.043, top + 0.172)
     for s in (-1, 1):
         for z in (bottom + 0.209, top - 0.228):
             slab(fillet, x, s * 0.47, span - 0.445, 0.03, z - 0.024, z + 0.024)
             if not web:
                 for pos in (-0.401, -0.216, 0.216, 0.401):
-                    brocade(site, x + span * pos, s * 0.498, z, 0.722, 0.332, s)
+                    mid = x + span * pos
+                    # Raised lacquer ground behind the separate gilt curls.
+                    slab(red, mid, s * 0.471, 0.803, 0.056, z - 0.193, z + 0.193)
+                    brocade(site, mid, s * 0.498, z, 0.722, 0.332, s)
         n = 7 if main else 5
         for j in range(n):
             mid = x + (j - (n - 1) / 2) * ((span - 0.47) / n)
             if main and abs(mid) < 1.96:
                 continue
-            slab(red, mid, 0.357 * s, (span - 0.51) / n - 0.115, 0.052, bottom + 0.494, top - 0.481)
+            slab(red, mid, 0.357 * s, (span - 0.51) / n - 0.115, 0.068, bottom + 0.494, top - 0.481)
             if not web:
                 for k in range(3 if main else 1):
                     hh = (h - 1.088) / (3 if main else 1)

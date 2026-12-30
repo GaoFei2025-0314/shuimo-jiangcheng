@@ -251,9 +251,9 @@ def lattice(name, web, poses):
             points = [(0, 0.363), (0.239, 0.374), (0.29, 0.459), (0.201, 0.448),
                       (0.088, 0.691), (0.043, 0.787), (0.131, 0.867)]
             for a, b in zip(points, points[1:]):
-                gold.beam((a[0] * sign, -0.157, a[1]), (b[0] * sign, -0.157, b[1]), 0.039)
+                gold.beam((a[0] * sign, -0.145, a[1]), (b[0] * sign, -0.145, b[1]), 0.063, 0.039)
             for z in (0.526, 0.628):
-                gold.beam((0, -0.153, z - 0.11), (sign * 0.114, -0.153, z), 0.031)
+                gold.beam((0, -0.141, z - 0.11), (sign * 0.114, -0.141, z), 0.055, 0.031)
     repeat(unit, poses)
 
 
@@ -366,12 +366,13 @@ def painted_bands(web):
         else:
             for i in range(6):
                 a, b = outline[i], outline[(i + 1) % 6]
-                gold.beam((u + a[0], -0.224, 0.374 + a[1]),
-                          (u + b[0], -0.224, 0.374 + b[1]), 0.021)
+                # The edge medallions straddle both the recessed and outer fields.
+                gold.beam((u + a[0], -0.205, 0.374 + a[1]),
+                          (u + b[0], -0.205, 0.374 + b[1]), 0.059, 0.021)
             for i in range(8):
                 angle = i * pi / 4
-                color.beam((u, -0.217, 0.382),
-                           (u + w * 0.567 * cos(angle), -0.217, 0.382 + 0.132 * sin(angle)), 0.025)
+                color.beam((u, -0.206, 0.382),
+                           (u + w * 0.567 * cos(angle), -0.206, 0.382 + 0.132 * sin(angle)), 0.025)
     repeat(band, fields)
 
 

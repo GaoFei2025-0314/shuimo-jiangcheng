@@ -224,8 +224,11 @@ def ridge_ends():
     dragons.finish()
 
 
-def strip(part, x, y, z, w, h):
-    """An outward-facing line of paint or fretwork on a vertical panel."""
+def strip(part, x, y, z, w, h, *, back=None):
+    """Keep the projected face for the map, return the full strip into its support."""
+    if back is not None:
+        part.box((x, (y+back)/2, z), (w, back-y, h))
+        return
     part.solid([(x+u*w, y, z+v*h) for u, v in
                 ((-.5, -.5), (.5, -.5), (.5, .5), (-.5, .5))], [(0, 1, 2, 3)])
 
@@ -242,12 +245,12 @@ def joinery(web):
             frame.box((x, -.07, .50), (.021, .07, 1))
             if j < 6:
                 for k in (1, 2, 3):
-                    strip(frame, x+k/24, -.058, .78, .006, .34)
+                    strip(frame, x+k/24, -.058, .75, .006, .36, back=-.046)
     for z in (.02, .26, .57, .93, .985):
-        strip(frame, 0, -.081, z, 1.03, .033)
+        strip(frame, 0, -.081, z, 1.03, .033, back=None if web else -.042)
     if not web:
         for j in range(5):
-            strip(frame, 0, -.06, .62+j*.068, 1, .009)
+            strip(frame, 0, -.06, .62+j*.068, 1, .009, back=-.045)
     mounts = []
     for side in range(4):
         for z, dx, dy, count in ((GROUND, 8.46, 5.975, 3), (GALLERY, 6.16, 4.15, 2)):
@@ -272,10 +275,12 @@ def joinery(web):
     rim = [(cos((i+.5)*tau/8), sin((i+.5)*tau/8)) for i in range(8)]
     upright(stone, 0, [(x*.71, z*.71) for x, z in rim], -.10, .01)
     upright(dark, 0, [(x*.62, z*.62) for x, z in rim], -.114, -.09)
+    # Scribe both ends to the octagonal reveal with 9 mm of bearing.
+    flat, bevel = .62*cos(pi/8), .62*sin(pi/8)
     for i in range(-2, 3):
-        h = 1.05-.038*i*i
-        strip(stone, .17*i, -.13, 0, .026, h)
-        strip(stone, 0, -.135, .17*i, h, .026)
+        h = 1.05-.038*i*i if web else 2*(min(flat, flat+bevel-abs(.17*i))+.009)
+        strip(stone, .17*i, -.13, 0, .026, h, back=None if web else -.095)
+        strip(stone, 0, -.135, .17*i, h, .026, back=None if web else -.097)
     for part in (stone, dark):
         part.instance([placement((x, -5.98, 4.34)) for x in (-7.23, 7.23)])
 
@@ -309,15 +314,18 @@ def framing(web):
     arm = Part('檐下 · 柱头与挑枋', 'qcRed')
     cap = Part('檐下 · 承檐枋', 'qcPaint')
     beam.box((0, 0, 0), (1, .36, .44))
-    strip(paint, 0, -.195, 0, .98, .34)
+    strip(paint, 0, -.195, 0, .98, .34, back=None if web else -.178)
     cartouche = [(-.23, -.14), (.23, -.14), (.26, 0), (.23, .14), (-.23, .14), (-.26, 0)]
-    ivory.solid([(x, -.21, z) for x, z in cartouche], [tuple(range(6))])
+    if web:
+        ivory.solid([(x, -.21, z) for x, z in cartouche], [tuple(range(6))])
+    else:
+        upright(ivory, 0, cartouche, -.21, -.192)
     for sign in (-1, 1):
-        strip(ivory, sign*.37, -.21, 0, .12, .04)
+        strip(ivory, sign*.37, -.21, 0, .12, .04, back=None if web else -.192)
     if not web:
         for i in range(9):
             x = (i-4)*.052
-            strip(paint, x, -.22, 0, .024, .10 if i%2 else .047)
+            strip(paint, x, -.22, 0, .024, .10 if i%2 else .047, back=-.207)
         for i in range(8):
             beam.beam((i/8-.44, .07, .51), (i/8-.44, -2.37, .46), .031, .14)
     upright(arm, 0, [(-.80, -.21), (-.26, -.46), (.26, -.46), (.80, -.21)], -.17, .17)

@@ -6,9 +6,10 @@ scale from local descriptions. Offsets and unseen back rooms are inferred.
 """
 from math import cos, pi, sin, tau
 
-from gardens import Assembly, balcony, slab
+from gardens import Assembly, balcony, loft, slab
 from mesh import Part, placement
 from roofwork import gable_roof, swept, tablet
+from tower import raised_inscription, upright
 
 
 REFERENCE = (12.94, 0., (-5.44, -65.41, -.83))
@@ -18,9 +19,10 @@ BACKDROP = (.807, .769, .675, 1)
 SUN = (-.561, .691, -.955)
 DETAILS = (
     ("portal", "石阙 · 双层挑檐与楚市题额", (0, -91.4, 4.66), (.138, -1., .135), 19.91),
-    ("lane", "檐下 · 商铺木窗与灯市", (-1.01, -56.9, 3.647), (.268, -1., .632), 20.3),
+    ("lane", "市招 · 凤鸟与编钟挂饰", (-3.684, -49.725, 3.241), (.89, -1., .104), 8.48),
     ("terrace", "临湖挑廊与内街", (-1.55, 29., 5.4), (-1., -.513, .79), 55.),
 )
+DETAIL_DISTANCE = {"lane": 5.814}
 SIDES = (-1, 1)
 
 
@@ -29,7 +31,7 @@ def copies(site, places):
         part.instance(places)
 
 
-def cylinders(site, places, web):
+def cylinders(site, places, web, suspension=.352):
     amber = site.part("竹灯 · 罩", "ochre")
     silk = site.part("竹灯 · 穗", "qcRed")
     lock = site.part("竹灯 · 竹骨", "roofGold")
@@ -38,8 +40,8 @@ def cylinders(site, places, web):
         amber.lathe([(.162, -.697), (.205, -.642), (.205, -.056), (.172, 0)],
                     (x, y, z), sides=6 if web else 16)
         silk.cylinder(x, y, z-.783, z-.689, .125, 6 if web else 12)
+        thread.cylinder(x, y, z-.073, z+suspension, .015, 3 if web else 5)
         if not web:
-            thread.cylinder(x, y, z-.073, z+.352, .015, 5)
             for j in range(5):
                 lock.cylinder(x, y, z-.649+j*.146, z-.632+j*.146, .212, 16)
             for k in range(8):
@@ -66,6 +68,8 @@ def shop(style, web):
     slab(sill, 0, front-.826, w-.32, .392, .08, .198)
     slab(plaster, 0, .331, w-.19, d-.842, .264, eave-.263)
     slab(columns, 0, front-.008, w+.21, .256, 3.239, 3.585)
+    # Catch the lantern cords under a projecting rail, tied into the lintel.
+    slab(columns, 0, front-.247, w+.157, .342, 3.488, 3.624)
     for s in SIDES:
         slab(columns, s*(along-.068), .072, .19, d+.254, .247, eave-.149)
         slab(columns, 0, s*(d/2-.411), w+.113, .237, eave-.473, eave-.107)
@@ -92,14 +96,26 @@ def shop(style, web):
                     slab(frame, mid, front+.551, step-.122, .068, z, z+.056)
                 for k in (-.663, 0, .663):
                     slab(columns, mid+k, front+.436, .503, .064, .437, .992)
-        slab(columns, mid, -front-.018, step*.711, .126, 1.35, 2.892)
+        slab(columns, mid, -front-.033, step*.711, .156, 1.35, 2.892)
+        if not web:
+            # Match the jambs and central mullion to each rear opening.
+            for z in (1.278, 2.823):
+                slab(frame, mid, -front+.026, step*.791, .271, z, z+.146)
+            for j in (-1, 0, 1):
+                slab(frame, mid+step*.352*j, -front+.09, .071, .114, 1.35, 2.898)
         if upper:
-            for s in SIDES:
-                slab(glass, mid, -s*(d/2-.629), step*.745, .422, 4.557, 6.37)
-                slab(frame, mid, -s*(d/2-.405), .091, .081, 4.367, 6.511)
+            # The front row recesses behind its posts. The rear row rests
+            # against the outer face of the plaster, above the gallery.
+            slab(glass, mid, front+.629, step*.745, .422, 4.557, 6.37)
+            slab(frame, mid, front+.405, .091, .081, 4.367, 6.511)
+            slab(glass, mid, -front-.162, step*.745, .422, 4.557, 6.37)
+            slab(frame, mid, -front+.059, .091, .081, 4.514, 6.408)
             if not web:
                 for q in range(-3, 4):
                     slab(frame, mid+step*q/10, front+.342, .064, .13, 4.502, 6.397)
+                for z in (4.441, 6.314):
+                    slab(frame, mid, front+.357, step*.791, .192, z, z+.147)
+                    slab(frame, mid, -front-.007, step*.791, .239, z, z+.147)
     if upper:
         swept(site, "腰檐", web, 0, -.05, 3.598, (w+.531, d+2.01), (w-.716, d-.577),
               .654, .163, tile="qcSlate", ridge="ink", fascia="qcScreen", soffit="timber",
@@ -139,9 +155,6 @@ def shop(style, web):
                      eave-.143, eave+rise*(1-abs(i)*.195))
     cylinders(site, [(-along+step*(i+.5), front-.343, 3.252) for i in range(4)], web)
     if not web:
-        for i in range(7):
-            y = -front+.09
-            slab(frame, -w*.45+.15*w*i, y, .071, .114, 1.35, 2.898)
         for j in range(4):
             slab(site.part("柜台", "qcWood"), -along+.51+j*.527, front-.318,
                  .474, .614, .289, 1.059)
@@ -192,20 +205,141 @@ def market_gate(web):
 def lanterns(web):
     line = Assembly("灯市")
     cable = line.part("挑线", "qcScreen")
+    # The narrowest return of the roofs lies 2.97 m off axis. Keep both
+    # poles inside that limit and suspend the end lanterns clear of them.
+    span = 2.767
+    last = (-span, 0, 4.999)
     coords = []
     for i in range(-4, 5):
-        a = i*1.229
-        z = 4.398+(i/4.)**2*.601
+        a = i*.604
+        z = 4.398+(a/span)**2*.601
         coords.append((a, 0, z-.211))
-        if i > -4:
-            cable.beam((a-1.229, 0, 4.383+((i-1)/4.)**2*.601), (a, 0, z), .038)
-    cylinders(line, coords, web)
+        cable.beam(last, (a, 0, z), .038)
+        last = (a, 0, z)
+    cable.beam(last, (span, 0, 4.999), .038)
+    cylinders(line, coords, web, suspension=.217)
     for s in SIDES:
-        cable.cylinder(s*4.916, 0, .076, 5.172, .066, 6)
-        cable.cylinder(s*4.916, 0, .096, .627, .129, 8)
+        cable.cylinder(s*span, 0, .076, 5.172, .066, 6)
+        cable.cylinder(s*span, 0, .096, .627, .129, 8)
     copies(line, [placement((0, y+.236*j, 0), 0)
                   for y in (-64.3, -15.5, 30.9, 70.64)
                   for j in (-8, 0, 8)])
+
+
+def phoenix(mast, web):
+    """A red bird with outstretched wings over the bronze crossbar."""
+    bird = mast.part("凤鸟", "qcRed")
+    if web:
+        upright(bird, 0, [(-.354, 5.422), (-.251, 5.101), (0, 4.91), (.251, 5.101),
+                          (.354, 5.422), (.065, 5.216), (0, 5.304), (-.065, 5.216)], -.03, .03)
+        return
+    gold = mast.part("凤羽金边", "qcGilt")
+    shape = [(.01, 4.932), (.134, 4.967), (.273, 5.066), (.34, 5.168),
+             (.309, 5.161), (.369, 5.259), (.337, 5.249), (.374, 5.337),
+             (.349, 5.32), (.349, 5.437), (.309, 5.391), (.306, 5.44),
+             (.239, 5.341), (.21, 5.365), (.152, 5.235), (.135, 5.248), (.058, 5.13)]
+    for s in SIDES:
+        upright(bird, 0, [(x*s, z) for x, z in shape], -.026, .026)
+        for face in SIDES:
+            gold.beam((.121*s, .025*face, 5.067), (.306*s, .025*face, 5.344), .018)
+    upright(bird, 0, [(-.071, 4.926), (.074, 4.926), (.078, 5.08), (.026, 5.195),
+                      (.063, 5.259), (-.039, 5.236), (-.108, 5.161), (-.033, 5.17)], -.038, .038)
+    upright(bird, 0, [(-.066, 4.967), (-.216, 4.964), (-.317, 5.008), (-.37, 5.089),
+                      (-.441, 5.124), (-.433, 5.067), (-.465, 5.103), (-.448, 5.016),
+                      (-.368, 4.952), (-.258, 4.921), (-.07, 4.923)], -.018, .018)
+
+
+def pennant(web):
+    """Tapered textile field and the free ribbons below the lettering."""
+    flag = Assembly("楚市 · 今楚日月城")
+    red = flag.part("朱边", "qcRed")
+    silk = flag.part("素绢", "jhTrim")
+    upright(red, 0, [(-.361, 4.61), (-.361, 1.827), (0, 1.446), (.361, 1.827),
+                     (.361, 4.61)], -.026, .026)
+    upright(silk, 0, [(-.307, 4.53), (-.307, 1.894), (0, 1.581), (.307, 1.894),
+                      (.307, 4.53)], -.042, -.021)
+    raised_inscription(flag.part("题字", "qcScreen"), "今楚日月城", 0, -.052, 3.197,
+                       .496, .000461, .013, vertical=True, face_only=web)
+    clip = flag.part("挂钩", "bronze")
+    fringe = flag.part("垂带", "qcRed")
+    if not web:
+        slab(red, 0, 0, .949, .079, 4.55, 4.618)
+        # Gold corner embroidery on the light textile and the pointed hem.
+        stitch = flag.part("绲边", "roofGold")
+        for s in SIDES:
+            upright(stitch, 0, [(.303*s, 4.53), (.125*s, 4.53), (.228*s, 4.483),
+                                (.303*s, 4.375)], -.052, -.037)
+        upright(stitch, 0, [(-.171, 1.861), (0, 1.677), (.171, 1.861),
+                             (0, 1.792)], -.052, -.037)
+    for s in SIDES:
+        slab(clip, s*.267, 0, .046, .077, 4.546, 4.779)
+        if not web:
+            x = s*.432
+            upright(fringe, 0, [(x-.037, 4.582), (x-.037, 1.207), (x+.01, 1.114),
+                                 (x+.037, 1.239), (x+.037, 4.582)], -.019, .019)
+    for k in range(-2, 3):
+        x, z = .136*k, 1.128 + .019*abs(k)
+        if web:
+            fringe.solid([(x-.052, 0, z), (x+.052, 0, z), (x+.052, 0, 1.831),
+                          (x-.052, 0, 1.831)], [(0, 1, 2, 3)])
+        else:
+            upright(fringe, 0, [(x-.051, z+.089), (x, z), (x+.051, z+.089),
+                                (x+.051, 1.829), (x-.051, 1.829)], -.014, .014)
+    return flag
+
+
+def chime(web):
+    """Bell-shaped pendants, with an arched mouth and rows of raised studs."""
+    pendant = Assembly("楚市 · 编钟挂饰")
+    body = pendant.part("钟身", "qcGilt")
+    if web:
+        body.lathe([(.241, .023), (.188, .565)], sides=5)
+        return pendant
+    lip = pendant.part("钟口与枚", "bronze")
+    angles = [tau*i/16 for i in range(16)]
+
+    def ring(radius, h, lift=0.):
+        return [(radius*cos(a), .812*radius*sin(a), h + lift*sin(a)**2) for a in angles]
+
+    loft(body, [ring(.194, .219), ring(.212, .018, .077), ring(.241, .018, .077),
+                ring(.224, .236), ring(.184, .521), ring(.193, .564), ring(.17, .586)])
+    loft(lip, [ring(.229, 0, .077), ring(.248, .006, .077), ring(.246, .039, .077),
+               ring(.226, .037, .077), ring(.229, 0, .077)], cap=False)
+    for z, r in ((.252, .22), (.339, .209), (.426, .197)):
+        for i in range(12):
+            a = tau*i/12
+            x, y = r*cos(a), .812*r*sin(a)
+            lip.beam((x*.928, y*.928, z), (x*1.129, y*1.129, z), .033)
+    return pendant
+
+
+def shop_signs(web):
+    # The street and detail photographs show a textile on one arm of
+    # each pole, with four chime ornaments hanging from the other.
+    mast = Assembly("楚市 · 凤鸟市招")
+    pole = mast.part("旗杆与挑梁", "bronze")
+    pole.cylinder(0, 0, .095, 4.994, .072, 6 if web else 12)
+    pole.beam((-.661, 0, 4.754), (1.092, 0, 4.754), .083)
+    pole.beam((-.576, 0, 1.587), (.011, 0, 1.587), .055)
+    pole.cylinder(-.397, 0, 1.571, 4.774, .018, 4 if web else 8)
+    if not web:
+        pole.lathe([(.082, 4.861), (.144, 4.923), (.147, 4.963)], sides=16)
+        for s in SIDES:
+            pole.beam((0, 0, 4.443), (s*.234, 0, 4.724), .03)
+        for k in range(4):
+            h = 1.73 + k*.753
+            pole.cylinder(-.397, 0, h+.569, h+.637, .057, 8)
+    phoenix(mast, web)
+    masts, flags, bells = [], [], []
+    # Draw the stands a little closer to the walk at projecting shop eaves.
+    for y, offset in ((-88., 2.86), (-49., 2.86), (4., 2.52), (54., 2.36), (83., 2.86)):
+        for s in SIDES:
+            masts.append(placement((s*offset, y, 0), 0 if s < 0 else pi))
+            flags.append(placement((s*(offset-.58), y, 0)))
+            bells.extend(placement((s*(offset+.397), y, 1.73 + k*.753)) for k in range(4))
+    copies(mast, masts)
+    copies(pennant(web), flags)
+    copies(chime(web), bells)
 
 
 def build(web=False):
@@ -244,14 +378,5 @@ def build(web=False):
         copies(shop(style, web), places)
     market_gate(web)
     lanterns(web)
-    for y in (-88., -49., 4., 54., 83.):
-        for s in SIDES:
-            x = s*3.873
-            pole = lane.part("旗杆", "bronze")
-            pole.cylinder(x, y, .095, 5.018, .072, 6 if web else 10)
-            pole.beam((x, y, 4.754), (x+1.216*s, y, 4.754), .083)
-    banner = Assembly("市招")
-    tablet(banner, web, "今楚日月城", (0, 0, 3.076), .831, 3.089,
-           face="jhTrim", trim="qcRed", letters="qcScreen", vertical=True)
-    copies(banner, [placement((4.487*s, y, 0)) for y in (-88., -49., 4., 54., 83.) for s in SIDES])
+    shop_signs(web)
     return lane.finish()

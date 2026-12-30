@@ -151,20 +151,25 @@ def tablet(
     rim = min(w, h) * 0.072
     box(site.part(title + " · 匾心", face), 0, -0.023, 0, w - 2 * rim, 0.045, h - 2 * rim)
     if not web:
+        # Stop the horizontal trim at the inside faces of the upright strips.
+        inset, strip_width = rim * 1.28, rim * 0.25
         for sign in (-1, 1):
-            box(frame, (w * 0.5 - rim * 1.28) * sign, -0.05, 0, rim * 0.25, 0.024, h - 2 * rim)
-            box(frame, 0, -0.05, (h * 0.5 - rim * 1.28) * sign, w - 2 * rim, 0.024, rim * 0.25)
+            box(frame, (w * 0.5 - inset) * sign, -0.05, 0, strip_width, 0.024, h - 2 * rim)
+            box(frame, 0, -0.05, (h * 0.5 - inset) * sign,
+                w - 2 * inset - strip_width, 0.024, strip_width)
     pitch = ((h if vertical else w) - 4 * rim) / len(title)
     em = min(pitch, (w if vertical else h) - 3 * rim)
+    # Keep the glyph face 74 mm proud of the origin. Its back now keys
+    # 1.5 mm into the panel at 45.5 mm, including vertically set characters.
     raised_inscription(
         site.part(title + " · 题字", letters),
         title,
         side,
-        y - 0.061,
+        y - 0.059,
         z,
         pitch,
         em * 0.00096,
-        0.013,
+        0.015,
         center_x=x,
         vertical=vertical,
         face_only=web,

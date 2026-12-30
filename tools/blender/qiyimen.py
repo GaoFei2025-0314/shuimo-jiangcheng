@@ -205,22 +205,50 @@ def court(site, web):
 
 
 def guns(web):
-    """The two fixed historical exhibits to the west of the tower."""
+    """Stationary replicas on the west walk, with a stone rest under each wheel."""
     exhibit = Assembly("城台")
-    wheel = exhibit.part("陈列 · 轮廓", "ink")
+    iron = exhibit.part("陈列 · 轮廓", "ink")
     carriage = exhibit.part("陈列 · 台座", "glaze")
+    stone = exhibit.part("陈列 · 石墩", "granite")
+    # The west-walk photograph shows daylight between the spokes. A single
+    # crosspiece links the two hubs and carries the sloping exhibit frame.
+    hub = .696
+    if web:
+        slab(iron, 0, 0, 1.31, .184, hub - .092, hub + .092)
+    else:
+        axis = [(.092 * cos(pi * i / 5), hub + .092 * sin(pi * i / 5)) for i in range(10)]
+        upright(iron, 1, axis, -.741, .741)
     for s in SIGNS:
-        slab(carriage, s * 0.423, 0.063, 0.179, 1.789, 0.355, 0.647)
-        outline = [(0.548 * cos(pi * i / 6), 0.556 + 0.548 * sin(pi * i / 6)) for i in range(12)]
-        upright(wheel, 1, outline, s * 0.638 - 0.082, s * 0.638 + 0.084)
-        if not web:
-            for j in range(8):
-                a = j * pi / 4
-                x = s * 0.723
-                carriage.beam((x, 0, 0.556), (x, 0.501 * cos(a), 0.556 + 0.501 * sin(a)), 0.067)
-    wheel.beam((0, 0.724, 0.719), (0, -1.778, 0.982), 0.301)
-    carriage.beam((0, -1.612, 0.969), (0, -1.823, 0.995), 0.337)
-    repeat(exhibit, [placement((12.61, y, DECK + 0.022), pi / 2) for y in (-4.803, -2.781)])
+        x = s * .638
+        slab(stone, x, 0, .361, 1.137, -.008, .156)
+        if web:
+            outline = [(.548 * cos(pi * i / 6), hub + .548 * sin(pi * i / 6)) for i in range(12)]
+            upright(iron, 1, outline, x - .049, x + .049)
+        else:
+            n = 28
+            profile = ((-.045, .497), (.045, .497), (.045, .548), (-.045, .548))
+            points = [(x + dx, r * cos(2 * pi * j / n), hub + r * sin(2 * pi * j / n))
+                      for dx, r in profile for j in range(n)]
+            faces = []
+            for i in range(4):
+                a, b = i * n, (i + 1) % 4 * n
+                for j in range(n):
+                    k = (j + 1) % n
+                    faces.append((a + j, b + j, b + k, a + k))
+            iron.solid(points, faces)
+            for j in range(14):
+                a = pi * j / 7
+                iron.beam((x, .077 * cos(a), hub + .077 * sin(a)),
+                          (x, .507 * cos(a), hub + .507 * sin(a)), .037, .052)
+        carriage.beam((s * .233, -.307, .847), (s * .089, 2.118, .208), .147, .187)
+    slab(stone, 0, 2.038, .538, .424, -.008, .152)
+    slab(iron, 0, -.057, .716, .557, .731, .903)
+    slab(iron, 0, -.264, 1.006, .062, .749, 1.255)
+    # A closed, faceted silhouette reads clearly even in the map overview.
+    sides = 6 if web else 12
+    loft(iron, [[(r * cos(2 * pi * i / sides), y, z + r * sin(2 * pi * i / sides)) for i in range(sides)]
+                for y, z, r in ((.691, .837, .144), (-.299, .948, .155), (-1.69, 1.102, .102))])
+    repeat(exhibit, [placement((12.61, y, DECK), pi / 2) for y in (-4.803, -2.781)])
 
 
 def lattice(web):

@@ -7,8 +7,9 @@ curve to recover the wall in plan. The landward return is an approximation.
 """
 import bpy
 from math import atan2, ceil, cos, hypot, pi, sin
+from mathutils import Vector
 
-from gardens import Assembly, arcade_body, balcony, loft, slab, voussoirs
+from gardens import Assembly, arcade_body, balcony, elevation_prism, loft, slab, voussoirs
 from mesh import Part, brick_courses, material, placement
 from roofwork import dougong, swept, tablet, xieshan
 
@@ -19,7 +20,7 @@ EXPOSURE = -.217
 SUN = (.712, .956, -.936)
 DETAILS = (
     ("gate", "陆门 · 三券门与双阙", (0, .35, 11.75), (.212, -1, .069), 44.53),
-    ("water", "水门 · 临湖歇山亭", (-44.97, 5.32, 7.7), (-.656, -1, .34), 31.7),
+    ("water", "水门 · 临湖歇山亭", (-44.397, 4.443, 7.471), (.992, .415, .291), 32.65),
     ("crest", "楚式双阙 · 鹿角脊饰", (0, -.69, 17.56), (-.36, -1., .376), 25.4),
 )
 SIDES = (-1, 1)
@@ -50,18 +51,26 @@ def hip(group, label, web, x, y, z, span, rise, throat, curl):
           pitch=.231, compact=web)
 
 
-def passage(site, x, width, depth, opening, spring, high, web):
-    arcade_body(site.part("城砖券洞", "brownAshlar"), x, width,
-                -depth*.5, depth*.5, -.134, spring, opening, high)
+def passage(site, x, width, depth, opening, spring, high, web, *, sill=0):
+    wall = site.part("城砖券洞", "brownAshlar")
+    if sill:
+        slab(wall, x, 0, width, depth, -.134, sill)
+    arcade_body(wall, x, width, -depth*.5, depth*.5, sill or -.134, spring, opening, high)
     lintel = site.part("券脸 · 楔石", "stone")
     r = opening/2
+    band = .184 if sill else .313
     for s in SIDES:
-        y = s * (depth*.5+.087)
-        voussoirs(lintel, x, y+.084, spring, r, .191, .313)
+        # The voussoirs are extruded towards -Y on *both* façades. Keep the
+        # original projection and return the backs into the brickwork.
+        face = s * depth*.5
+        back, stone_depth = (.017, .211) if s < 0 else (.171, .191)
+        voussoirs(lintel, x, face+back, spring, r, stone_depth, band)
         if not web:
             for a in SIDES:
-                for j in range(ceil(spring/.374)):
-                    slab(lintel, x+a*(r+.14), y, .299, .174, j*.374, min(spring, (j+1)*.374-.013))
+                for j in range(ceil((spring-sill)/.374)):
+                    base = sill + j*.374
+                    slab(lintel, x+a*(r+(.083 if sill else .14)), face+s*.077, band-.014, .194,
+                         base, min(spring, base+.361))
 
 
 def battlements(group, x, y, w, d, z):
@@ -134,6 +143,8 @@ def lookout(web):
                 slab(deck, .232*i, side*2.682, .057, .081, 17.185, 17.826)
                 slab(deck, side*2.554, .245*i, .057, .081, 17.185, 17.826)
     hip(upper, "上层", web, 0, 0, 20.239, (7.256, 7.74), 1.829, (.65, .65), .586)
+    # Seat the finial on a cap spanning the 650 mm square opening.
+    slab(deck, 0, 0, .798, .798, 21.837, 22.152)
     crown(upper, "双阙", 0, 0, 22.04, 1.36)
     # A pair of open bell frames below the outer corners.
     if not web:
@@ -141,29 +152,30 @@ def lookout(web):
         for i in SIDES:
             for j in SIDES:
                 bell.lathe([(.137, 20.052), (.184, 20.103), (.104, 20.263),
-                            (.067, 20.316), (.028, 20.565)], (i*3.584, j*3.823, 0), sides=8)
+                            (.067, 20.316), (.028, 20.565), (.022, 20.682)],
+                           (i*3.584, j*3.823, 0), sides=8)
     copies(upper, [placement((s*6.21, .426, 0)) for s in SIDES])
 
 
 def antlers(site, web):
     part = site.part("门楼 · 鹿角脊饰", "bronze")
+    slab(site.part("门楼 · 脊座", "timber"), 0, 0, 2.357, 1.406, 16.084, 16.402)
     slab(part, 0, 0, 2.192, 1.133, 16.29, 16.57)
-    # Low embossed solar disc on the ridge. Front and back carry paired antlers.
+    # Both elevations show the bronze sun face-on. Carry the disc and all
+    # four antlers down into the seat instead of balancing them on the rim.
+    n = 12 if web else 32
+    for radius, depth in ((.623, .172), (.486, .218)):
+        disc = [(radius*cos(i*2*pi/n), 16.918+radius*sin(i*2*pi/n)) for i in range(n)]
+        elevation_prism(part, disc, -depth, depth)
+    horn = [(.21, 16.508), (.753, 16.503), (1.126, 16.788), (1.198, 17.186),
+            (1.124, 17.627), (1.333, 17.948), (1.151, 18.066), (.898, 17.673),
+            (.984, 17.184), (.936, 16.912), (.677, 16.715), (.21, 16.666)]
     for face in SIDES:
+        y = face*.329
         for s in SIDES:
-            line = [(0, 16.561), (.715, 16.609), (1.031, 16.85), (1.091, 17.185),
-                    (1.011, 17.65), (1.242, 18.007)]
-            for (a, b), (c, d) in zip(line, line[1:]):
-                part.beam((s*a, face*.329, b), (s*c, face*.329, d), .192, .217)
+            elevation_prism(part, [(x*s, z) for x, z in horn[::s]], y-.096, y+.096)
             for j in range(3 if not web else 1):
-                part.beam((s*1.046, face*.329, 17.073+j*.26),
-                          (s*.751, face*.329, 17.289+j*.26), .096)
-    part.cylinder(0, 0, 16.53, 16.89, .596, 16)
-    if not web:
-        for j in range(18):
-            t = pi*j/18
-            part.beam((.598*cos(t), 0, 16.819+.598*sin(t)),
-                      (.598*cos(t+pi/18), 0, 16.819+.598*sin(t+pi/18)), .16, .274)
+                part.beam((s*1.046, y, 17.073+j*.26), (s*.751, y, 17.289+j*.26), .096)
 
 
 def flags(places, web):
@@ -185,7 +197,9 @@ def land_gate(web):
     passage(group, 0, 5.17, 11., 3.94, 4.061, DECK, web)
     for s in SIDES:
         passage(group, s*5.175, 5.18, 11., 2.715, 2.849, DECK, web)
-        passage(group, s*9.961, 4.4, 11., .729, 2.094, DECK, web)
+        # Both elevations show brick below the two slits. Scale off the
+        # adjacent portals and the height of the main parapet.
+        passage(group, s*9.961, 4.4, 11., .639, 2.184, DECK, web, sill=1.538)
     battlements(group, 0, 0, 24.32, 11., DECK)
     tablet(group, web, "楚城", (0, -5.564, 7.792), 3.29, 1.027,
            face="stone", trim="wtStone", letters="weatheredAshlar")
@@ -200,6 +214,7 @@ def land_gate(web):
             if not web:
                 dougong(dou, x, s*4.019, 13.32, .844, False)
         slab(columns, 0, s*4.02, 21.394, .37, 13.819, 14.071)
+        slab(dou, 0, s*4.019, 3.09, .19, 14.034, 14.605)
     hip(group, "中殿", web, 0, 0, 14.34, (12.841, 10.874), 1.981, (2.226, 1.274), .473)
     slab(group.part("门额", "plaqueInk"), 0, -3.508, 3.322, .139, 12.207, 13.256)
     if not web:
@@ -231,6 +246,10 @@ def water_gate(web):
         for z in (high+2.527, high+3.497):
             slab(frame, 0, s*2.277, 4.953, .284, z, z+.226)
             slab(frame, s*2.17, 0, .271, 5.14, z, z+.226)
+        # The hip slopes up towards the centre. A ring of purlins transfers
+        # it to all four post heads while leaving the pavilion open below.
+        slab(dou, 0, s*2.278, 4.616, .216, high+3.918, high+4.42)
+        slab(dou, s*2.17, 0, .201, 4.35, high+3.914, high+4.416)
         slab(trim, 0, s*2.27, 4.4, .188, high+2.693, high+3.544)
         slab(trim, s*2.16, 0, .18, 4.36, high+2.693, high+3.544)
         for i in range(-2, 3):
@@ -240,13 +259,60 @@ def water_gate(web):
     battlements(site, 0, 0, 8.965, 8.231, high)
     tablet(site, web, "楚城", (0, -4.106, 6.951), 2.71, .983, face="stone",
            trim="wtStone", letters="weatheredAshlar")
+    # The landing-side photograph resolves the tablet border but not its text.
+    slab(site.part("临水石额", "wtStone"), 0, 4.063, 2.654, .149, 6.343, 7.582)
+    if not web:
+        slab(site.part("临水石额 · 额心", "stone"), 0, 4.131, 2.437, .051, 6.462, 7.491)
     xieshan(site, "水门", web, 0, 0, high+3.942, (8.473, 8.27), (2.974, 3.28),
             2.295, .576, tile="chuTile", ridge="timber", fascia="timber",
             soffit="qcScreen", thickness=.197, pitch=.232)
     copies(site, [placement((*LAKE, 0), -.508)])
 
 
-def wall_run(site, web, stations):
+def water_window(site, web, corners, length, center):
+    """One small vaulted reveal on the landing side of the battered wall.
+
+    The side and lake photographs show two heads and a masonry sill above
+    water. Their heights are estimated from the large arch. The unseen backs
+    of the recesses are left solid.
+    """
+    stone = site.part("城身", "brownAshlar")
+    rim = site.part("临湖券窗 · 砖拱", "weatheredAshlar")
+    v = [Vector(p) for p in corners]
+    sill, spring, radius = 1.19, 3.516, .659
+    back = .735
+
+    def point(x, depth, height):
+        t = x/length
+        bottom = v[0].lerp(v[1], t).lerp(v[3].lerp(v[2], t), depth)
+        top = v[4].lerp(v[5], t).lerp(v[7].lerp(v[6], t), depth)
+        return top if height is None else bottom.lerp(top, (height-bottom.z)/(top.z-bottom.z))
+
+    def ring(x, low, high=None, a=back, b=1):
+        return [point(x, a, low), point(x, b, low), point(x, b, high), point(x, a, high)]
+
+    left, right = center-radius, center+radius
+    loft(stone, [ring(x, v[0].z, a=0, b=back) for x in (0, length)])
+    loft(stone, [ring(x, v[0].z, sill) for x in (0, left, right, length)])
+    for pair in ((0, left), (right, length)):
+        loft(stone, [ring(x, sill) for x in pair])
+    n = 8 if web else 12
+    angles = [pi*i/n for i in range(n+1)]
+    loft(stone, [ring(center-radius*cos(t), spring+radius*sin(t)) for t in angles])
+
+    def wedge(t):
+        return [point(center-r*cos(t), depth, spring+r*sin(t))
+                for r, depth in ((radius, .989), (radius, 1.014),
+                                 (radius+.249, 1.014), (radius+.249, .989))]
+
+    if web:
+        loft(rim, [wedge(t) for t in angles])
+    else:
+        for a, b in zip(angles, angles[1:]):
+            loft(rim, [wedge(a+.006), wedge(b-.006)])
+
+
+def wall_run(site, web, stations, *, windows=()):
     # Keep the masonry, walk and merlons continuous around each bend. The
     # outer and inner parapets follow the same centre line as the stair treads.
     stone = site.part("城身", "brownAshlar")
@@ -276,7 +342,10 @@ def wall_run(site, web, stations):
             return x+dx*width, y+dy*width, -.198 if ground else h-.142
         vtx = [edge_point(i, v, ground) for ground, w in ((True, 2.642), (False, 2.119))
                for i, v in ((idx, -w), (idx+1, -w), (idx+1, w), (idx, w))]
-        loft(stone, [vtx[:4], vtx[4:]])
+        if idx < len(windows):
+            water_window(site, web, vtx, length, windows[idx])
+        else:
+            loft(stone, [vtx[:4], vtx[4:]])
         count = max(1, ceil(abs(h1-h0)/(.383 if web else .168)))
         for i in range(count):
             x, y, z = point((i+.5)/count, 0, -.136)
@@ -301,7 +370,7 @@ def build(web=False):
     site = Assembly("楚城 · 临湖城垣")
     wall_run(site, web, [(-43.38, 4.61, 8.84), (-39.87, 2.71, 7.41), (-34.67, .32, 5.91),
                          (-28.67, -1.254, 5.91), (-22.61, -1.60, 6.39),
-                         (-17.03, -1.01, 7.81), (-11.87, -.515, DECK)])
+                         (-17.03, -1.01, 7.81), (-11.87, -.515, DECK)], windows=(2.811, 1.116))
     wall_run(site, web, [(11.894, .083, DECK), (17.53, .24, 8.671), (23.61, .593, 8.65),
                          (30.83, 1.27, 7.156), (37.17, 2.643, 7.143), (44.83, 4.256, 6.27),
                          (52.31, 6.482, 5.753), (58.87, 10.464, 4.46), (62.48, 13.59, 3.7)])

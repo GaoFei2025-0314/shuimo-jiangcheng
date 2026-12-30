@@ -167,7 +167,7 @@ def gate(web):
                         u = x + sign * (0.474 - 0.103 * i)
                         relief.beam((u, -0.157, h - 0.353), (u - 0.075 * sign, -0.158, h - 0.189), 0.051)
         tablet(site, web, "名山藏古觀" if s > 0 else "盛世樂長春",
-               (s * 2.813, -0.553, 3.16), 0.521, 3.447, vertical=True, trim="plaqueInk")
+               (s * 2.813, -0.506, 3.16), 0.521, 3.447, vertical=True, trim="plaqueInk")
 
     # The gable and the actual shrine continue behind the thin paifang facade.
     slab(wall, 0, 5.114, 15.589, 8.975, 5.517, 5.88)
@@ -249,7 +249,11 @@ def bridge(site, web):
     # The black opening is a recess above the first stone stele.
     arcade_body(stone, 0, 4.22, 23.228, 24.587, MID, MID + 0.196, 3.199, UPPER)
     slab(site.part("会仙桥 · 券洞", "plaqueInk"), 0, 24.446, 3.593, 0.159, MID, MID + 2.124)
-    voussoirs(coping_stone, 0, 23.223, MID + 0.196, 1.6, depth=0.129, width=0.188)
+    voussoirs(coping_stone, 0, 23.239, MID + 0.196, 1.6, depth=0.145, width=0.188)
+    if not web:
+        # Short imposts between the projecting sill and the first two arch stones.
+        for s in SIGNS:
+            slab(coping_stone, s * 1.694, 23.169, 0.184, 0.14, MID + 0.096, MID + 0.222)
     slab(stone, 0, 26.061, 4.221, 3.113, LOWER - 0.148, UPPER)
     slab(block, 0, 25.871, 17.613, 3.415, LOWER - 0.248, MID + 0.517)
     slab(block, 0, 29.241, 18.279, 3.837, QIZHEN - 0.158, UPPER)
@@ -260,10 +264,10 @@ def bridge(site, web):
     slab(coping_stone, 0, 23.158, 0.892, 0.222, LOWER, MID - 0.125)
     slab(coping_stone, 0, 23.158, 1.284, 0.196, UPPER - 0.932, UPPER - 0.222)
     relief = site.part("地步天機 · 石刻", "ink")
-    raised_inscription(relief, "地步天機", 0, 23.019, 6.067, 0.49, 0.000468, 0.023,
+    raised_inscription(relief, "地步天機", 0, 23.023, 6.067, 0.49, 0.000468, 0.027,
                        vertical=True, face_only=web)
-    raised_inscription(site.part("會仙橋 · 石额", "ink"), "會仙橋", 0, 23.023, UPPER - 0.551,
-                       0.364, 0.000363, 0.027, face_only=web)
+    raised_inscription(site.part("會仙橋 · 石额", "ink"), "會仙橋", 0, 23.03, UPPER - 0.551,
+                       0.364, 0.000363, 0.034, face_only=web)
     if not web:
         for i in range(1, 7):
             block.box((0, 23.224, LOWER + i * 0.359), (4.372, 0.041, 0.021))
@@ -436,8 +440,8 @@ def main_halls(site, web):
     if not web:
         for i in range(-5, 6):
             for sign in SIGNS:
-                band.part("彩梁", "qcGilt").beam((i * 0.237, -0.286, 0.236),
-                                                 (i * 0.237 + sign * 0.119, -0.286, 0.11), 0.029)
+                band.part("彩梁", "qcGilt").beam((i * 0.237, -0.266, 0.236),
+                                                 (i * 0.237 + sign * 0.119, -0.266, 0.11), 0.069, 0.029)
     linked(band, cornices)
     window = Assembly("长春观")
     pane(window.part("漏窗", "tvScreen"), web, 0, 0, 1, 1, 0.075, 0.092)
@@ -586,7 +590,8 @@ def terraces(site, web):
     slab(floor, -0.185, -9.371, 24.129, 20.722, 0.038, TAIQING - 0.021)
     slab(floor, -0.159, 1.62, 24.133, 3.094, 0.041, TAIQING - 0.008)
     slab(floor, -0.156, 10.731, 24.111, 16.952, 0.027, QIZHEN - 0.018)
-    slab(floor, 19.089, 10.971, 15.997, 16.688, 0.031, QIZHEN - 0.009)
+    landing = QIZHEN - 0.009
+    slab(floor, 19.089, 10.971, 15.997, 16.688, 0.031, landing)
     slab(floor, 19.279, 0.367, 15.727, 8.852, 0.049, TAIQING - 0.014)
     flight(plinth, 19.086, 0.148, 5.343, 2.55, TAIQING - 0.043, QIZHEN, 8)
     slab(plinth, -15.37, 25.925, 10.616, 13.093, 0.029, MID - 0.069)
@@ -611,10 +616,10 @@ def terraces(site, web):
     slab(upper_support, 0, 37.634, 18.328, 14.075, UPPER - 0.264, SANHUANG - 0.052)
     # Rail the outer edge of the eastern landing and return it towards the round doorway.
     rails(site.part("元辰殿 · 月台", "granite"),
-          [(26.711, 3.936, QIZHEN), (26.711, 2.711, QIZHEN), (22.048, 2.711, QIZHEN)],
+          [(26.711, 3.936, landing), (26.711, 2.711, landing), (22.048, 2.711, landing)],
           height=0.964, pitch=1.493)
     rails(site.part("元辰殿 · 月台", "granite"),
-          [(15.981, 2.711, QIZHEN), (11.291, 2.711, QIZHEN)], height=0.964, pitch=1.595)
+          [(15.981, 2.711, landing), (11.291, 2.711, landing)], height=0.964, pitch=1.595)
     for s in SIGNS:
         for x, y, run, z in ((11.727, -24.142, 9.322, YARD),
                              (11.755, -9.306, 20.103, TAIQING),
