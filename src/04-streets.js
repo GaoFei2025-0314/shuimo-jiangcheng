@@ -238,26 +238,72 @@
       }
     }
     // Houses after the roads, so the tight check sees every core street.
-    const nearStreet = (rect, reach, pad) => [...streets, ...CORE_LATE_PATHS].some(({ a, b, width }) =>
-      Math.min(Math.hypot(a.x - rect.x, a.z - rect.z), Math.hypot(b.x - rect.x, b.z - rect.z)) <
-        reach + Math.hypot(b.x - a.x, b.z - a.z) + width &&
-      rectToSegment(rect, a, b) < width / 2 + pad);
+    function nearStreet(rect, reach, pad) {
+      // Reject distant segments by bounds before measuring their exact clearance.
+      // Keep the live array: bare roads and connectors change it before tree placement.
+      const close = ({ a, b, width }) => {
+        const gap = width / 2 + pad, r = reach + gap;
+        return Math.min(a.x, b.x) - r <= rect.x && rect.x <= Math.max(a.x, b.x) + r &&
+          Math.min(a.z, b.z) - r <= rect.z && rect.z <= Math.max(a.z, b.z) + r &&
+          rectToSegment(rect, a, b) < gap;
+      };
+      return streets.some(close) || CORE_LATE_PATHS.some(close);
+    }
+    // Spare frontages must still face their street after protected road cuts.
+    // One end of a cut piece can be behind a building even on a parallel road.
+    function facesStreet({ x, z, c, s, hd }, area) {
+      const front = { x: x + s * hd, z: z + c * hd, c, s, hw: 0, hd: 0 };
+      return coreRoutes.some(route => {
+        if (route.area !== area) return false;
+        const { a, b, width } = route;
+        const dx = b.x - a.x, dz = b.z - a.z;
+        return (a.x - x) * s + (a.z - z) * c > hd &&
+          Math.abs(s * dx + c * dz) < .259 * Math.hypot(dx, dz) &&
+          rectToSegment(front, a, b) <= width / 2 + 1.2;
+      });
+    }
     for (const [area, layout] of Object.entries(STREETS)) {
       if (!layout) continue;
       const counts = rejects[area] = { offline: layout.lots.length, placed: 0 };
-      for (const [kind, x, z, yaw, scale, height] of layout.lots) {
+      function place([kind, x, z, yaw, scale, height], reserved = false) {
         const c = Math.cos(yaw), s = Math.sin(yaw);
         const rect = { x, z, c, s, hw: 5.25 * scale, hd: 3.95 * scale };
-        let reason = null;
+        const reach = Math.hypot(rect.hw, rect.hd);
         // Streets that never reserve ground (the old grid kept by the guards) are checked here.
         // Walk views keep exactly their base houses: no core lot reaches into a guard.
-        if (inGuard(guards, x, z, Math.hypot(rect.hw, rect.hd))) reason = 'guard';
-        else if (nearStreet(rect, Math.hypot(rect.hw, rect.hd), .15)) reason = 'street';
-        else if (!lot(kind, { x, z }, yaw, scale, height, { tight: true })) reason = explain(x, z, yaw, scale);
-        if (reason) { counts[reason] = (counts[reason] ?? 0) + 1; continue; }
+        if (inGuard(guards, x, z, reach)) return 'guard';
+        if (reserved && cityGround.landmarkBoxes.some(({ min, max }) => rectsOverlap(rect, {
+          x: (min.x + max.x) / 2, z: (min.z + max.z) / 2, c: 1, s: 0,
+          hw: (max.x - min.x) / 2, hd: (max.z - min.z) / 2
+        }))) return 'landmark';
+        if (reserved && !facesStreet(rect, area)) return 'street';
+        if (nearStreet(rect, reach, reserved ? .5 : .15)) return 'street';
+        if (!lot(kind, { x, z }, yaw, scale, height, { tight: true })) return explain(x, z, yaw, scale);
         counts.placed++;
         cityGround.coreLots.push({ x, z, c, s, scale, kind, area });
+        return null;
       }
+      const displaced = [];
+      for (const parcel of layout.lots) {
+        const reason = place(parcel);
+        if (reason === 'landmark') displaced.push(parcel);
+        else if (reason) counts[reason] = (counts[reason] ?? 0) + 1;
+      }
+      // Retain primary lots, old streets and their variant order. Only a site
+      // lost to a landmark can use a spare, once and within the same district.
+      let missing = displaced.length;
+      if (missing && layout.reserveLots) {
+        const ranked = layout.reserveLots.map(parcel => {
+          const [, x, z] = parcel;
+          const distance = Math.min(...displaced.map(([, u, v]) => (u - x) ** 2 + (v - z) ** 2));
+          return { parcel, distance };
+        }).sort((a, b) => a.distance - b.distance);
+        for (const { parcel } of ranked) {
+          if (!place(parcel, true)) missing--;
+          if (!missing) break;
+        }
+      }
+      if (missing) counts.landmark = missing;
     }
     // Short pieces with no house beside them read as stray strips: take them back.
     const houses = houseCentres(), toSegment = (p, a, b) => {

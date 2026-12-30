@@ -456,6 +456,28 @@ class LayoutTest(unittest.TestCase):
                 self.assertFalse(overlap(tuple(p), tuple(q)))
         self.assertEqual(sg.layout('wuchang', street, context())['lots'], [])
 
+    def test_reserve_frontage_uses_existing_buildable_faces_only(self):
+        routes = [{'cls': 'street', 'points': [[0, 0], [36, 0], [70, 0]]}]
+        original = [['lane', 13, -3.8, 0, .55, .8]]
+        district = area({'landuse': 'industrial'}, square(35, 0, 45))
+        park = area({'leisure': 'park'}, square(29, 0, 6))
+        ctx = context(guards=[{'x': 45, 'z': 0, 'r': 6}],
+                      avoidPaths=[{'a': [57, -11], 'b': [57, 11], 'width': 2}])
+        self.assertEqual(sg.reserve_frontage(routes, original, [], 'hankou', ctx), [])
+        reserve = sg.reserve_frontage(routes, original, [district, park], 'hankou', ctx)
+        self.assertEqual(reserve, sg.reserve_frontage(routes, original, [district, park], 'hankou', ctx))
+        self.assertGreater(len(reserve), 4)
+        for i, lot in enumerate(reserve):
+            self.assertEqual(lot[0], 'wharf')
+            face, mid = front(lot)
+            self.assertLess(face[1] * lot[2], 0)
+            self.assertGreaterEqual(abs(mid[1]), sg.CLASS_WIDTH['street'] / 2 + .5)
+            self.assertLessEqual(abs(mid[1]), sg.CLASS_WIDTH['street'] / 2 + 1.2)
+            self.assertTrue(all(abs(x - 29) > 6 and abs(x - 57) >= 1.15 for x, _ in corners(lot)))
+            self.assertTrue(all(math.hypot(x - 45, z) >= 6 for x, z in corners(lot)))
+            for other in original + reserve[:i]:
+                self.assertFalse(overlap(lot, other))
+
 
 if __name__ == '__main__':
     unittest.main()
