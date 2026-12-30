@@ -84,9 +84,13 @@ def fretwork(name, poses):
 def tracery(poses):
     """Diamond grilles end against the narrow margin lights of the lower sash."""
     lattice = Part("端厅 / 金属花窗 · 菱格", "wtSash")
+    # Seat each diagonal inside the margin bars of the unit sash. Their inside
+    # edges are at ±0.376 and ±0.4165, and the grille stands clear of the glass.
+    half_width, half_height = 0.38, 0.42
     for index in range(-7, 8):
         z = index * 0.083
-        xa, xb = max(-0.351, (-0.379 - z) * 1.5), min(0.351, (0.379 - z) * 1.5)
+        xa = max(-half_width, (-half_height - z) * 1.5)
+        xb = min(half_width, (half_height - z) * 1.5)
         if xa >= xb:
             continue
         for sign in SIGNS:

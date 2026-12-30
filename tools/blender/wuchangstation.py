@@ -32,6 +32,7 @@ PARAPET = 25.82
 LEAN = .172
 BAY = 9.15
 SIDES = (-1, 1)
+END_LIGHTS = sorted(s * (2.86 + 3.35 * j) for s in SIDES for j in range(5))
 
 
 def rectangle(x, y, w, d, z):
@@ -67,6 +68,48 @@ def hip(kit, x, y, z, w, d, ridge, rise, web):
                 seams.beam(point(0), point(limit), .053, .062)
 
 
+def wing_block(tile, glass, sign, inset):
+    """Two groups of five narrow reveals cut into the battered end wall."""
+    # Ring order starts on the outer facade, proceeding from left to right.
+    jambs = [u + dx for u in END_LIGHTS for dx in (-.515, .515)]
+    base = DECK - .19
+    verts, faces = [], []
+    for z in (base, DECK + 16.57, DECK + 18.10, PARAPET):
+        taper = inset * (z - base) / (PARAPET - base)
+        outer, inner = sign * (119.59 - taper), sign * (39.49 + taper)
+        half = 28.02 - taper
+        verts.extend((outer, sign * u - .32, z) for u in (-half, *jambs, half))
+        verts.extend((inner, sign * u - .32, z) for u in (half, -half))
+
+    count = len(jambs) + 4
+    # Fan each cap from the inboard corner to keep collinear jambs out of
+    # the same triangle.
+    for i in range(count - 2):
+        faces.append((count - 1, i + 1, i))
+        faces.append((4 * count - 1, 3 * count + i, 3 * count + i + 1))
+    for level in range(3):
+        for i in range(count):
+            a = level * count + i
+            b = level * count + (i + 1) % count
+            edge = (a, b, b + count, a + count)
+            if level != 1 or i >= len(jambs) or i % 2 == 0:
+                faces.append(edge)
+                continue
+            pocket = [(verts[j][0] - sign * .54, *verts[j][1:]) for j in edge]
+            back = list(range(len(verts), len(verts) + 4))
+            verts.extend(pocket)
+            faces.append(back)
+            for j in range(4):
+                faces.append((edge[j-1], edge[j], back[j], back[j-1]))
+            # Seat the pane within the rebate, including a small bite into
+            # all four returns so no glass edge is coplanar with the stone.
+            loft(glass, [[(x + sign * d, y + sign * du, z + dz)
+                          for (x, y, z), du, dz in zip(pocket, (-.012, .012, .012, -.012),
+                                                       (-.012, -.012, .012, .012))]
+                         for d in (-.041, .031)])
+    tile.solid(verts, faces)
+
+
 def wings(kit, web):
     tile = kit.part("西站房 · 斜收石墙", "jhTrim")
     stone = kit.part("顶部女儿墙", "paleGranite")
@@ -78,8 +121,11 @@ def wings(kit, web):
     inset = (PARAPET - DECK) * LEAN
     for sign in SIDES:
         x = 79.54 * sign
-        loft(tile, [rectangle(x, -.32, 80.1, 56.04, DECK - .19),
-                    rectangle(x, -.32, 80.1 - 2 * inset, 56.04 - 2 * inset, PARAPET)])
+        if web:
+            loft(tile, [rectangle(x, -.32, 80.1, 56.04, DECK - .19),
+                        rectangle(x, -.32, 80.1 - 2 * inset, 56.04 - 2 * inset, PARAPET)])
+        else:
+            wing_block(tile, glass, sign, inset)
         slab(stone, x, -.32, 80.48 - 2 * inset, 56.35 - 2 * inset, PARAPET - .23, PARAPET + .06)
         slab(glass, 72.78 * sign, .6, 74.46, 40.05, PARAPET, 30.97)
         for i in range(9):
@@ -141,8 +187,9 @@ def wings(kit, web):
         slab(mullion, 0, -.297, 27.94, .188, j * 2.25, j * 2.25 + .157)
     for sign in SIDES:
         slab(mullion, sign * 15.37, -.139, .72, .327, 0, 13.61)
-        for j in range(5):
-            slab(mullion, sign * (2.86 + 3.35 * j), -.154, 1.03, .303, 16.81, 18.36)
+    if web:
+        for x in END_LIGHTS:
+            slab(mullion, x, -.019, 1.03, .086, 16.81, 18.36)
     copies(side, [placement((s * 119.59, -.32, DECK), s * pi / 2) @ tilt for s in SIDES])
 
 
@@ -323,7 +370,7 @@ def forecourt(kit, web):
     slab(shade, 0, -28.45, 207.3, .43, .12, DECK - .36)
     slab(paving, 0, -38.41, 243.1, 20.1, DECK - .57, DECK + .04)
     slab(paving, 0, -54.48, 197.52, 12.14, DECK - .57, DECK + .04)
-    slab(street, 0, -53.72, 197.32, 10.27, DECK + .045, DECK + .125)
+    slab(street, 0, -53.72, 197.32, 10.27, DECK + .029, DECK + .125)
     slab(paving, 0, -68.88, 53.36, 16.86, DECK - .47, DECK + .04)
     for i in range(21):
         slab(paving, 0, -85.48 + .398 * i, 29.62, .414, .041, .072 + (i + 1) * .197)
@@ -333,7 +380,7 @@ def forecourt(kit, web):
             slab(base, sign * x, -53.4, 1.33, 9.7, .01, DECK)
             slab(base, sign * x, -35.1, 1.18, 6.14, .01, DECK)
         for x in range(6, 98, 6):
-            slab(paint, sign * x, -53.7, 2.69, .16, DECK + .126, DECK + .18)
+            slab(paint, sign * x, -53.7, 2.69, .16, DECK + .116, DECK + .139)
         for i in range(5):
             x = sign * (34.28 + 14.98 * i)
             slab(base, x, -68.79, 13.41, 16.94, DECK - .43, DECK)

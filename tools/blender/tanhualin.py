@@ -9,7 +9,7 @@ The distances across the two courts are estimates, not a cadastral plan.
 from math import cos, pi, sin
 
 from civic import _course, _head, _opening, _point, _section, _stairs
-from gardens import Assembly, loft, slab
+from gardens import Assembly, elevation_prism, loft, slab
 from honglou import pitched
 from industrial import copies, ground, shell
 from mesh import Part, placement
@@ -50,9 +50,17 @@ def _gable(site, x, y0, y1, w, eave, rise, web, *, grey=False):
     shell(roof, [[p(u, v, h) for u, h in ((-half, low), (0, z), (half, low))]
                  for v in (front, back)], .15)
     wood.beam(p(0, front, z + .024), p(0, back, z + .024), .135)
-    for s in (-1, 1):
-        wood.beam(p(s * half, front, low - .12), p(0, front, z - .12), .155, .196)
-        if not web:
+    # Mitre the two bargeboards at the ridge without overlapping faces.
+    slope = rise / r
+    dz = .098 / (1 + slope**2)**.5
+    dx = slope * dz
+    tip = dz + slope * dx
+    trim = [(x - half - dx, low - .12 + dz), (x - half + dx, low - .12 - dz),
+            (x, z - .12 - tip), (x + half - dx, low - .12 - dz),
+            (x + half + dx, low - .12 + dz), (x, z - .12 + tip)]
+    elevation_prism(wood, trim, y0 + front - .0775, y0 + front + .0775)
+    if not web:
+        for s in (-1, 1):
             n = max(2, round(half / .18))
             for i in range(1, n):
                 u = s * i * half / n
@@ -310,7 +318,18 @@ def _cloister(site, web, windows):
             _gable(site, cx, front - .272, 18.38, w + .34, eave - .02, 3.17, web)
             shade.box((cx, front - .314, eave + 1.34), (.913, .16, .865))
             trim.box((cx, front - .404, eave + 1.34), (.061, .121, .905))
-            trim.box((cx, front - .418, eave + 1.934), (1.2, .205, .149))
+            # The little hood projects over the shutters. Its return seats
+            # 22.5 mm into the gable at front - .272.
+            trim.box((cx, front - .385, eave + 1.934), (1.2, .271, .149))
+            if not web:
+                trim.box((cx, front - .352, eave + 1.853), (1.123, .226, .056))
+                shutters = site.part("山花 · 木百叶", "qcWood")
+                for s in (-1, 1):
+                    shutters.box((cx + s * .452, front - .387, eave + 1.34), (.062, .086, .895))
+                    shutters.box((cx, front - .385, eave + 1.34 + s * .428), (.945, .103, .061))
+                    for i in range(-4, 5):
+                        shutters.box((cx + s * .225, front - .4, eave + 1.34 + i * .084),
+                                     (.403, .053, .041))
     _course(roof, [(eave, 27.2, 11.92), (eave + .145, 27.2, 11.92),
                    (15.71, 21.01, .106)], CENTER, 17.61)
     for s in (-1, 1):
