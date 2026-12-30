@@ -498,18 +498,19 @@ def save_project(scene, filepath):
         # The macOS launcher checks Metal availability before starting the isolated writer.
         blender = str(Path.home() / ".local/bin/blender") if sys.platform == "darwin" else bpy.app.binary_path
         subprocess.run([blender, "--background", "--factory-startup", "--python-exit-code", "1",
-                        "--python", __file__, "--", str(source), str(filepath)],
+                        "--python", __file__, "--", str(source), str(filepath), scene.name],
                        check=True, stdout=subprocess.DEVNULL)
 
 
-def save_with_workspace(source, target):
-    with bpy.data.libraries.load(source) as (available, loaded):
-        loaded.scenes = [available.scenes[0]]
-    scene = loaded.scenes[0]
+def save_with_workspace(source, target, scene_name=None):
+    # This runs in a separate factory process. Keep its workspace while reading
+    # the scene directly, avoiding per-object library localisation in large cities.
+    if not bpy.app.background:
+        raise RuntimeError("The project writer needs a separate background process")
+    bpy.ops.wm.open_mainfile(filepath=str(Path(source).resolve()), load_ui=False, use_scripts=False)
     window = bpy.context.window
-    startup = window.scene
+    scene = bpy.data.scenes[scene_name] if scene_name else window.scene
     window.scene = scene
-    bpy.data.scenes.remove(startup)
     bpy.data.orphans_purge(do_recursive=True)
     for area in window.screen.areas:
         if area.type == 'VIEW_3D':
@@ -519,7 +520,8 @@ def save_with_workspace(source, target):
             view.overlay.show_overlays = False
     scene.render.filepath = "//" + Path(target).stem + ".png"
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=target, compress=True)
+    if 'FINISHED' not in bpy.ops.wm.save_as_mainfile(filepath=target, compress=True):
+        raise RuntimeError(f"Could not save {target}")
 
 
 if __name__ == "__main__":
