@@ -293,6 +293,21 @@ test('the gallery pairs Tiemen with Qingchuan at one scale without changing the 
   for (const axis of ['x', 'y', 'z']) near(onMap.scale[axis] * quay[axis], .274, 1e-6);
 });
 
+test('the portable gallery follows the GLB package order and the original map starts at the tower', () => {
+  const portable = readFileSync(join(__dirname, '..', 'tools/blender/study-gallery.js'), 'utf8');
+  const sourceOrder = ['gude', 'bagong', 'tower', 'qc'];
+  const load = compileFunction([
+    source('architecture-sites'), source('05-overlays'), source('gallery'), 'return galleryKeys;'
+  ].join('\n'), ['ATLAS_MODELS', 'LANDMARK_PLATES', 'window', 'location']);
+  const context = {};
+  const map = () => load(atlas, { tower: '', qc: '' }, context, { search: '?map' });
+  assert.deepEqual(map().slice(0, 2), ['tower', 'qc']);
+  compileFunction(portable, ['window', 'document'])(context, {
+    querySelectorAll: () => sourceOrder.map(key => ({ id: 'glb-' + key }))
+  });
+  assert.deepEqual(map(), sourceOrder);
+});
+
 test('every baked view is listed once under its exhibit, including the west courtyard', () => {
   const gallery = compileFunction([
     source('architecture-plates.gen'), source('architecture-sites'), source('05-overlays'),

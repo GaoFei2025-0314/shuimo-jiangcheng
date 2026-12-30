@@ -1,6 +1,7 @@
   // 地图图录和三维展厅共用同一套全貌条目。行吟阁的模型键和地图键不同。
   function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
-  const galleryKeys = Object.keys(LANDMARK_PLATES).filter(key => Object.hasOwn(SITE_NAMES, atlasView(key)));
+  const galleryKeys = window.wuhanStudio?.order ||
+    Object.keys(LANDMARK_PLATES).filter(key => Object.hasOwn(SITE_NAMES, atlasView(key)));
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const originalDetails = {
     guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],

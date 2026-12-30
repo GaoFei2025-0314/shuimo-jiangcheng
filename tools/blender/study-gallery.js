@@ -46,7 +46,8 @@ window.wuhanStudio = async function (key, decodeBase64, instancedPart) {
     meshes,
     present(name) {
       url = URL.createObjectURL(new Blob([data], { type: 'model/gltf-binary' }));
-      download.download = name + ' - ' + key + '.glb';
+      const number = String(window.wuhanStudio.order.indexOf(key) + 1).padStart(2, '0');
+      download.download = number + ' ' + name + ' - ' + key + '.glb';
       download.href = url;
       download.hidden = false;
     },
@@ -68,3 +69,6 @@ window.wuhanStudio = async function (key, decodeBase64, instancedPart) {
     }
   };
 };
+
+// The embedded blocks and the two ZIPs are emitted by handoff.py in the same order.
+window.wuhanStudio.order = Array.from(document.querySelectorAll('script[id^="glb-"]'), entry => entry.id.slice(4));
