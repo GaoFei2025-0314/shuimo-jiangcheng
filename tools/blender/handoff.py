@@ -2,6 +2,10 @@
 
     python3 tools/blender/handoff.py
 
+After rendering the full map with city.py, the scene archive can be produced separately.
+
+    python3 tools/blender/handoff.py --city-only
+
 No Tripo credentials or photos are read. The layered Blender files retain
 their hidden comparison collection. The standalone viewer and GLBs do not.
 """
@@ -115,6 +119,78 @@ def plate_catalogue(sites):
     return groups
 
 
+# Explicit names exclude the local reference photos, studies and trial renders in OUT.
+CITY_VIEWS = {
+    "01 鸟瞰": ("city", "city-wide", "city-hillside"),
+    "02 黄鹤楼公园": ("tower-park", "tower-west", "tower-ridge"),
+    "03 两桥与引道": ("bridge-river", "bridge-wuhan-wuchang", "bridge-wuhan-hanyang",
+                    "bridge-yingwuzhou-wuchang", "bridge-yingwuzhou-hanyang"),
+    "04 沿江视线": ("waterfront-hanyang-wuhan", "waterfront-hanyang-yingwuzhou",
+                  "waterfront-wuchang-wuhan", "waterfront-wuchang-yingwuzhou",
+                  "waterfront-hanyang-mooring", "waterfront-wuchang-bench",
+                  "waterfront-hanyang-tea-lane", "waterfront-wuchang-courtyard-lane",
+                  "waterfront-hanyang-lane-to-bridge", "waterfront-wuchang-lane-to-bridge"),
+    "05 街巷与货轮": ("river-freighter", "lane-hy-door", "lane-hy-court", "lane-wc-door",
+                    "lane-wc-court", "lane-hy-above", "lane-wc-above"),
+}
+CITY_NOTES = """# 水墨江城 · 城市与公园
+
+打开 `city.blend` 可从两江鸟瞰开始，切换到全城、蛇山或沿江相机。场景按网页地图的表现比例制作，含 77 处地点。草木和街屋由多个实例共用网格，编辑单栋时可以先把网格转为单用户。
+
+打开 `tower-park.blend` 可从三个相机查看黄鹤楼公园。全园鸟瞰展示整条山脊，西区从胜像宝塔望向主楼，山脊镜头覆盖吉祥钟、白云阁与岳飞广场。
+
+建议用 Blender 5.2.2 LTS 或更高版本打开。视图目录内有 28 张静帧，六个街巷观察位置另外保存在全城场景的 `walkViews` 属性中。
+
+地图调整了地形高差、建筑倍率和相邻位置，方便在全景中辨认地标。需要核对单栋模型尺寸、拆件或查看隐藏的 Tripo 层时，请使用独立工程包 `wuhan-blender.zip`。
+"""
+
+
+def add_view(bundle, name, filename):
+    data = (OUT / (name + ".png")).read_bytes()
+    if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
+        raise ValueError(f"Incomplete PNG for {name}")
+    # A fresh ZIP checksum cannot detect damage that predates packaging.
+    offset = 8
+    chunks = []
+    while offset + 12 <= len(data):
+        size, kind = struct.unpack_from(">I4s", data, offset)
+        end = offset + 8 + size
+        if (end + 4 > len(data)
+                or zlib.crc32(memoryview(data)[offset + 4:end]) != struct.unpack_from(">I", data, end)[0]):
+            raise ValueError(f"Corrupt PNG for {name}")
+        chunks.append(kind)
+        offset = end + 4
+    if offset != len(data) or not chunks or chunks[0] != b"IHDR" or b"IDAT" not in chunks or chunks[-1] != b"IEND":
+        raise ValueError(f"Corrupt PNG for {name}")
+    bundle.writestr(filename, data)
+    return f"{hashlib.sha256(data).hexdigest()}  {filename}"
+
+
+def city_archive():
+    """Package just the two editable scenes and their published stills after city.py."""
+    with tempfile.TemporaryDirectory(dir=OUT) as temporary:
+        target = Path(temporary) / "wuhan-city.zip"
+        sums = []
+        with zipfile.ZipFile(target, "w") as bundle:
+            for name in ("city.blend", "tower-park.blend"):
+                path = OUT / name
+                if not path.stat().st_size:
+                    raise ValueError(f"Empty scene {name}")
+                with path.open("rb") as file:
+                    sums.append(f"{hashlib.file_digest(file, 'sha256').hexdigest()}  {name}")
+                bundle.write(path, name)
+            for section, names in CITY_VIEWS.items():
+                for key in names:
+                    sums.append(add_view(bundle, key, f"视图/{section}/{key}.png"))
+            bundle.writestr("README.md", CITY_NOTES)
+            bundle.writestr("SHA256SUMS", "\n".join(sums) + "\n")
+        with zipfile.ZipFile(target) as bundle:
+            if bundle.testzip() or len(bundle.namelist()) != len(sums) + 2:
+                raise ValueError(f"Failed verifying {target}")
+        print(f"{target.name}   2 scenes, {len(sums) - 2} views   {target.stat().st_size:,} bytes")
+        target.replace(OUT / target.name)
+
+
 def plate_archive(target, sites):
     groups = plate_catalogue(sites)
     sums = []
@@ -123,11 +199,7 @@ def plate_archive(target, sites):
             folder = f"{number:02} {site['title']} - {key}"
             for view, name in enumerate(groups[key], 1):
                 filename = f"{folder}/{view:02} {name}.png"
-                data = (OUT / (name + ".png")).read_bytes()
-                if not data.startswith(b"\x89PNG\r\n\x1a\n") or not data.endswith(b"IEND\xaeB`\x82"):
-                    raise ValueError(f"Incomplete PNG for {name}")
-                bundle.writestr(filename, data)
-                sums.append(f"{hashlib.sha256(data).hexdigest()}  {filename}")
+                sums.append(add_view(bundle, name, filename))
         bundle.writestr("SHA256SUMS", "\n".join(sums) + "\n")
     with zipfile.ZipFile(target) as bundle:
         if bundle.testzip() or len(bundle.namelist()) != len(sums) + 1:
@@ -170,8 +242,13 @@ def archive(target, sites, suffix):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--plates", action="store_true", help="Include a separate ZIP of all Blender PNG views")
+    options = parser.add_mutually_exclusive_group()
+    options.add_argument("--plates", action="store_true", help="Also include the PNG views of each study")
+    options.add_argument("--city-only", action="store_true", help="Only archive the output of city.py")
     args = parser.parse_args()
+    if args.city_only:
+        city_archive()
+        return
     sites = catalogue()
     with tempfile.TemporaryDirectory(dir=OUT) as temporary:
         folder = Path(temporary)

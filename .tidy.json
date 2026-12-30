@@ -6,7 +6,8 @@
     "tests/": "构建、建筑几何编解码、地形判定、地图交互、截图与浏览器回归工具",
     "docs/": "设计资料、历史视觉样板、验收记录与字体许可证",
     "dist/": "构建生成的单文件地图",
-    "output/": "本地地形数据、可编辑工程、渲染和浏览器检查结果"
+    "output/": "本地地形数据、可编辑工程、渲染和浏览器检查结果",
+    ".claude/": "项目目录约定入口，tidy.json 指向根目录的 .tidy.json"
   },
   "rootAllow": [
     "build.sh"
@@ -16,6 +17,12 @@
     "output/architecture/*.glb": "付费生成的 Tripo 多视图参考及 Blender 精修交换模型",
     "output/architecture/*.png": "Blender 相机渲染、网页截图与模型对照图",
     "output/architecture/*.jpg": "建筑图录、实景参考裁片与场景对照图",
-    "output/architecture/*.json": "本地实拍参考来源、SHA256 与 Tripo 任务对账记录"
+    "output/architecture/*.json": "本地实拍参考来源、SHA256 与 Tripo 任务对账记录",
+    "output/architecture/*.heic": "保留四季牌坊的原始取景，供题额、鹤纹和石鼓校形",
+    "output/architecture/*.md": "本地交付物的构建版本、核验命令和检查结果",
+    "output/architecture/*.webp": "原始参考图，和本机来源记录一同保留",
+    "output/architecture/*.html": "内嵌精修 GLB 的本地展厅",
+    "output/architecture/*.zip": "可编辑工程、独立模型、按模型编号归档的视图包及城市和公园场景包",
+    "output/architecture/*.gz": "全城工程的场景快照，按本机实测重建"
   }
 }

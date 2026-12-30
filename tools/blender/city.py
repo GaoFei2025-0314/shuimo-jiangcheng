@@ -524,6 +524,12 @@ def validate_landmarks(capture):
             raise ValueError(f"Invalid landmark transform: {key}")
     if not expanded:
         return
+    park = capture.get("parkAssets", [])
+    if Counter(item["key"] for item in park) != Counter(tower_park.BUILDERS.keys()):
+        raise ValueError("Incomplete Yellow Crane Tower park")
+    for item in park:
+        if not item.get("name") or len(item.get("matrix", ())) != 16 or not all(map(math.isfinite, item["matrix"])):
+            raise ValueError(f"Invalid park transform: {item['key']}")
     supports = {key: 2 if key in atlas.BRIDGES else 1 for key in atlas.KEYS}
     if dict(sites) != supports:
         raise ValueError(f"Incomplete foundations or approaches: {dict(sites)}")
@@ -1066,19 +1072,21 @@ def bridgehead_views(scene, camera_group, landmark_roots):
 def waterfront_views(scene, camera_group):
     """Follow both banks to the bridges and look inland from the central landings."""
     views = []
-    for name, filename, eye, target, lens in (
-            ("汉阳江岸 · 望武汉长江大桥", "hanyang-wuhan", (-184,-23,6.1), (-137,59,1.5), 26),
-            ("汉阳江岸 · 望鹦鹉洲长江大桥", "hanyang-yingwuzhou", (-183,-32,5.6), (-191,-109,3), 23),
-            ("武昌江岸 · 望武汉长江大桥", "wuchang-wuhan", (-85,-45,5.9), (-81,23,2), 25),
-            ("武昌江岸 · 望鹦鹉洲长江大桥", "wuchang-yingwuzhou", (-88,-65,6.4), (-120,-139,4), 24),
-            ("汉阳水阶 · 系船石与街巷", "hanyang-mooring", (-187.8,-47.8,2.7), (-197.8,-39.5,1.2), 27),
-            ("武昌江岸 · 石凳与街巷", "wuchang-bench", (-96,-97.8,3), (-80,-89.5,1.3), 29),
-            ("汉阳通街支巷 · 入巷望茶棚", "hanyang-tea-lane", (-206,-35,2.8), (-230,-34,2), 25),
-            ("武昌通街支巷 · 入巷望里分", "wuchang-courtyard-lane", (-72,-86,3.35), (-43,-72,2.1), 31),
-            ("汉阳通街支巷 · 回望武汉长江大桥", "hanyang-lane-to-bridge", (-205,-35,2.9), (-143,37,4), 25),
-            ("武昌通街支巷 · 回望鹦鹉洲长江大桥", "wuchang-lane-to-bridge", (-74,-84,3.3), (-126,-134,7), 26)):
+    # Raise the frame with lens shift so the towers stay upright at street level.
+    for name, filename, eye, target, lens, shift_y in (
+            ("汉阳江岸 · 望武汉长江大桥", "hanyang-wuhan", (-184,-23,6.1), (-125,59,10.1), 10.9, 0.179),
+            ("汉阳江岸 · 望鹦鹉洲长江大桥", "hanyang-yingwuzhou", (-183,-32,5.6), (-166,-110,5.6), 21.75, 0.076),
+            ("武昌江岸 · 望武汉长江大桥", "wuchang-wuhan", (-85,-45,5.9), (-98,23,5.9), 13.3, 0.151),
+            ("武昌江岸 · 望鹦鹉洲长江大桥", "wuchang-yingwuzhou", (-88,-65,6.4), (-151,-127,6.4), 20.3, 0.035),
+            ("汉阳水阶 · 系船石与街巷", "hanyang-mooring", (-187.8,-47.8,2.7), (-197.8,-39.5,1.2), 27, 0),
+            ("武昌江岸 · 石凳与街巷", "wuchang-bench", (-96,-97.8,3), (-80,-89.5,3), 29, 0.024),
+            ("汉阳通街支巷 · 入巷望茶棚", "hanyang-tea-lane", (-206,-35,2.8), (-230,-34,2), 25, 0),
+            ("武昌通街支巷 · 入巷望里分", "wuchang-courtyard-lane", (-72,-86,3.35), (-44.94,-68.04,3.35), 31, 0.092),
+            ("汉阳通街支巷 · 回望武汉长江大桥", "hanyang-lane-to-bridge", (-205,-35,2.9), (-143,37,2.9), 10.65, 0.137),
+            ("武昌通街支巷 · 回望鹦鹉洲长江大桥", "wuchang-lane-to-bridge", (-74,-84,3.3), (-134,-125,3.3), 21.85, 0.141)):
         data = bpy.data.cameras.new(name)
         data.lens = lens
+        data.shift_y = shift_y
         data.clip_end = scene.camera.data.clip_end
         camera = bpy.data.objects.new(name, data)
         camera_group.objects.link(camera)
@@ -1110,17 +1118,17 @@ def render_walk_views(scene, views):
     bpy.data.objects.remove(camera, do_unlink=True)
 
 
-def park_view(scene, park_roots, tower_root, camera_group):
-    parts = [part for root in [tower_root, *park_roots] for part in root.children if part.type == 'MESH']
+def park_view(scene, roots, camera_group, title, eye):
+    parts = [part for root in roots for part in root.children if part.type == 'MESH']
     corners = [part.matrix_world @ Vector(point) for part in parts for point in part.bound_box]
-    direction = Vector((-.81, -.64, .66)).normalized()
+    direction = Vector(eye).normalized()
     rotation = (-direction).to_track_quat('-Z', 'Y')
     axes = [rotation @ Vector(v) for v in ((1,0,0), (0,1,0), (0,0,1))]
     spans = [(min(p.dot(axis) for p in corners), max(p.dot(axis) for p in corners)) for axis in axes]
     centre = sum((axis * ((lo+hi)/2) for axis, (lo,hi) in zip(axes, spans)), Vector())
     camera = scene.camera.copy()
     camera.data = camera.data.copy()
-    camera.name = camera.data.name = "蛇山西区 · 从胜像塔到黄鹤楼"
+    camera.name = camera.data.name = title
     camera_group.objects.link(camera)
     camera.location = centre + direction * 360
     camera.rotation_euler = rotation.to_euler()
@@ -1128,9 +1136,10 @@ def park_view(scene, park_roots, tower_root, camera_group):
     return camera, corners
 
 
-def export_park(scene, camera, corners):
+def export_park(scene, shots, corners, intact):
     """A local editable working set with the actual city relief, street edges and planting."""
-    region = bpy.data.scenes.new("黄鹤楼公园 · 蛇山西区")
+    camera = shots[0][0]
+    region = bpy.data.scenes.new("黄鹤楼公园 · 蛇山游线")
     region.world = scene.world
     region.view_settings.view_transform = scene.view_settings.view_transform
     region.view_settings.exposure = scene.view_settings.exposure
@@ -1143,7 +1152,8 @@ def export_park(scene, camera, corners):
     region.render.resolution_x, region.render.resolution_y = scene.render.resolution_x, scene.render.resolution_y
     region.render.resolution_percentage = 100
     region.render.filepath = "//tower-park.png"
-    region.collection.objects.link(camera)
+    for view, _ in shots:
+        region.collection.objects.link(view)
     region.camera = camera
     for light in (obj for obj in scene.objects if obj.type == 'LIGHT'):
         region.collection.objects.link(light)
@@ -1154,11 +1164,11 @@ def export_park(scene, camera, corners):
     ground_frame = [p - direction*(p.z/direction.z) for p in frame]
     limits = [(min(min(p[i] for p in corners)-50, min(p[i] for p in ground_frame)-9),
                max(max(p[i] for p in corners)+50, max(p[i] for p in ground_frame)+9)) for i in (0,1)]
-    context = collection(region.collection, "蛇山西段 · 周边实景")
+    context = collection(region.collection, "蛇山 · 周边实景")
     copies = []
     try:
         for group in scene.collection.children:
-            if group.name in ("黄鹤楼", "黄鹤楼公园西区", "蛇山"):
+            if group.name in intact:
                 region.collection.children.link(group)
                 continue
             for original in group.all_objects:
@@ -1196,8 +1206,11 @@ def export_park(scene, camera, corners):
         bpy.context.view_layer.update()
         print(f"Saving the park with {len(region.objects)} objects", flush=True)
         mesh.save_project(region, OUT / "tower-park.blend")
-        region.render.filepath = str(OUT / "tower-park.png")
-        bpy.ops.render.render(write_still=True, scene=region.name)
+        region.render.use_persistent_data = True
+        for view, filename in shots:
+            region.camera = view
+            region.render.filepath = str(OUT / filename)
+            bpy.ops.render.render(write_still=True, scene=region.name)
     finally:
         bpy.context.window.scene = scene
         bpy.context.view_layer.update()
@@ -1300,15 +1313,30 @@ def build():
             landmark_roots[key] = place_building(scene, builders[key], record, group(record["name"]))
             print(f"Placed {len(landmark_roots)}/{len(capture['landmarks'])} · {record['name']}", flush=True)
         pier_contact_wash(river_material, landmark_roots)
-        park_roots = []
+        west, ridge = [], []
         for record in capture.get("parkAssets", []):
-            park_roots.append(place_building(scene, tower_park.BUILDERS[record["key"]], record, group("黄鹤楼公园西区")))
+            key = record["key"]
+            on_ridge = key in tower_park.RIDGE
+            dest = group("黄鹤楼公园山脊" if on_ridge else "黄鹤楼公园西区")
+            root = place_building(scene, tower_park.BUILDERS[key], record, dest)
+            (ridge if on_ridge else west).append(root)
         bpy.context.view_layer.update()
         overview, hillside = lighting(scene, group("镜头与光"))
         bpy.context.view_layer.update()
-        if park_roots:
-            camera, corners = park_view(scene, park_roots, landmark_roots["tower"], group("镜头与光"))
-            export_park(scene, camera, corners)
+        if west:
+            cameras = group("镜头与光")
+            west.append(landmark_roots["tower"])
+            entrance = park_view(scene, west, cameras, "蛇山西区 · 从胜像塔到黄鹤楼", (-.81, -.64, .66))
+            intact = {"黄鹤楼", "黄鹤楼公园西区", "蛇山"}
+            if ridge:
+                ridge.extend(landmark_roots[k] for k in ("baiyun", "luomei"))
+                intact.update(["黄鹤楼公园山脊", *(capture["landmarks"][k]["name"] for k in ("baiyun", "luomei"))])
+                full, corners = park_view(scene, west + ridge, cameras, "黄鹤楼公园 · 全园鸟瞰", (.22, -1, .9))
+                east, _ = park_view(scene, ridge, cameras, "蛇山山脊 · 从千禧钟到岳飞广场", (-.38, -1, .84))
+                shots = [(full, "tower-park.png"), (entrance[0], "tower-west.png"), (east, "tower-ridge.png")]
+            else:
+                shots, corners = [(entrance[0], "tower-park.png")], entrance[1]
+            export_park(scene, shots, corners, intact)
         detail_views = bridgehead_views(scene, group("镜头与光"), landmark_roots)
         detail_views.extend(waterfront_views(scene, group("镜头与光")))
         if capture.get("wakes"):
