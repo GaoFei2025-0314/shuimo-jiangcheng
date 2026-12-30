@@ -157,7 +157,7 @@
     scene.add(...details);
   }
   const tower   = place(builtLandmark('tower'), AT.tower, .88, .18, '黄鹤楼', 'tower');
-  summitGround(tower, 12.1, 17.4, 17.4, 13.5, -.78);
+  summitGround(tower, 12.5, 17.4, 17.4, 16.8, -.78);
   // Preserve the skyline height while scaling the metre model uniformly on all axes.
   const tv = place(builtLandmark('tv'), AT.tv, 146.85 / 221.2, 0, '龟山电视塔', 'tv');
   // Keep the exaggerated architectural footprints on the surveyed land side of the bank.
@@ -416,6 +416,7 @@
   // Blend a grass shoulder under each footing without burying the entrance steps.
   function summitGround(site, halfWidth, back, front, margin, baseLocal, wet = false) {
     const divisions = 32, vertices = [], points = [], indices = [], raised = [];
+    const heights = new Float32Array((divisions+1)**2), original = [];
     const base = site.position.y + site.scale.y*baseLocal;
     const bridgeAxis = new THREE.Vector2(bB.x-bA.x,bB.z-bA.z).normalize();
     site.updateMatrixWorld(true);
@@ -445,13 +446,25 @@
         const terraceClearance = THREE.MathUtils.smoothstep(wx,podiumEast,qcSite.x-8);
         height = THREE.MathUtils.lerp(height,cutForQingchuan(wx,wz,height),terraceClearance);
       }
-      const point = [wx, height, wz];
-      points.push(point); vertices.push(...point);
-      raised.push(height-ground > .045);
+      heights[points.length] = height;
+      original.push(ground);
+      points.push([wx, height, wz]);
+    }
+    // 补土受道路和临水退界的约束，地基向外的坡升也要连续。先修整后登记种植面。
+    const dx = 2*(halfWidth+margin)*site.scale.x/divisions;
+    const dz = (front+back+2*margin)*site.scale.z/divisions;
+    limitRelief(heights, divisions+1, divisions+1, dx*.78, dz*.78);
+    for (const [i,p] of points.entries()) {
+      p[1] = heights[i];
+      raised.push(p[1]-original[i] > .045);
+      vertices.push(...p);
     }
     for (let row = 0; row < divisions; row++) for (let col = 0; col < divisions; col++) {
       const a = row*(divisions+1)+col, b = a+1, c = a+divisions+1, d = c+1;
-      for (const tri of [[a,c,b], [b,c,d]])
+      // 选择高差较小的对角线，避免两轴斜率叠加成一道折痕。
+      const faces = Math.abs(heights[a]-heights[d]) < Math.abs(heights[b]-heights[c])
+        ? [[a,c,d], [a,d,b]] : [[a,c,b], [b,c,d]];
+      for (const tri of faces)
         if (tri.some(i => raised[i]) && (wet || triangleOnLand(...tri.map(i => points[i])))) indices.push(...tri);
     }
     const geometry = new THREE.BufferGeometry();
@@ -466,7 +479,7 @@
     scene.add(bank);
   }
   summitGround(tv, 17.4, 18.4, 17.4, 26.4, .068);  // the podium footing (local 0) meets the summit soil
-  summitGround(chutian, 14.5, 26.7, 14.3, 16.2, -.38, true);
+  summitGround(chutian, 14.7, 18.7, 14.3, 17.6, -.38, true);
   // The map exaggerates the hill vertically. Carry the stair down a longer shoulder
   // so each flight has a walkable pitch. The DEM, summit and shoreline stay in place.
   function moshanApproach(site) {
@@ -529,7 +542,8 @@
   moshanGate.position.copy(moshanStair.gate);
   scene.add(moshanGate);
   const hongshan   = place(builtLandmark('hongshan'), AT.hongshan, .74, 0, '洪山宝塔 · 宝通禅寺', 'hongshan');
-  summitGround(hongshan, 13.2, 14, 25.4, 11.3, -.43);
+  // 殿脚落在分级地面上，外侧的护坡延至山门踏步，遮住石基底部的施工余量。
+  summitGround(hongshan, 13.2, 14, 25.4, 14.5, -.43);
   // 米制水塔等比放到原景点高度，突出楼梯间朝西南，石基压入地面少许。
   const watertower = place(builtLandmark('watertower'), AT.watertower,
     31.64 * .82 / 41.32, -Math.PI / 4, '汉口水塔', 'watertower', terrainTop(AT.watertower.x, AT.watertower.z) + .24);
@@ -741,14 +755,15 @@
   }
 
   const riverfrontStoneInk=new Map();
-  function riverfrontPavingInk(base,worn=false,slabs=false) {
+  function riverfrontPavingInk(base,{ribbon=false,slabs=false}={}) {
     if (!riverfrontStoneInk.has(base)) riverfrontStoneInk.set(base,new Map());
-    const variants=riverfrontStoneInk.get(base), variant=worn+'/'+slabs;
+    const variants=riverfrontStoneInk.get(base), variant=ribbon+'/'+slabs;
     if (variants.has(variant)) return variants.get(variant);
     const stone=base.clone();
     stone.uniforms=base.uniforms;
-    if (worn) stone.defines={...base.defines,WALK_WEAR:1};
-    if (slabs) { stone.defines={...stone.defines,CORE_SLABS:1}; stone.extensions.derivatives=true; }
+    stone.defines={...base.defines,WALK_WEAR:1};
+    if (ribbon) stone.defines.PAVED_RIBBON=1;
+    if (slabs) stone.defines.CORE_SLABS=1;
     stone.fragmentShader=stone.fragmentShader.replace('vec3 col = kmMix(uPaper, uInk, 1. - tone);',`
       vec3 col = kmMix(uPaper, uInk, 1. - tone);
       float quartz = vnoise(vW.xz*29.4) - .5;
@@ -760,8 +775,8 @@
     variants.set(variant,stone);
     return stone;
   }
-  const walkJointInk=inkMat(.49,false,['#827866','#b4ab91']);
-  const walkEdgeInk=inkMat(.41,false,['#a49b84','#c8b99a']);
+  const walkJointInk=inkMat(.35,false,['#645f53','#a59c85']);
+  const walkEdgeInk=inkMat(.41,false,['#817c6c','#b3ad97']);
   const insetStoneInk=inkMat(.38,false,['#797e70','#b6b09b']);
   const walkSlabInk=inkMat(.51,false,['#aaa28a','#c9c2a8']);
 
@@ -829,18 +844,18 @@
   function buildRiverfrontAlleys(lots) {
     const {lane:lanes, apartment:apartments}=lots;
     const colors = {
-      Masonry:inkMat(.38,false,['#8d7d6e','#d6c6ac']),
+      Masonry:inkMat(.46,false,['#ac9c87','#e8dfca']),
       FaceClay:inkMat(.31,false,['#846b57','#cbb49a']),
       Ink:inkMat(.21,false,['#463b33','#756558']),
       Paper:inkMat(.53,false,['#9a896c','#e3d4af']),
-      AgedWood:inkMat(.24,false,['#544b40','#988674']),
+      AgedWood:inkMat(.29,false,['#614b3a','#b99775']),
       BoatAccent:inkMat(.22,false,['#774d3c','#ac7856']),
-      Slate:inkMat(.22,false,['#495954','#859287']),
+      Slate:inkMat(.28,false,['#536363','#929e9a']),
       ShoreStone:inkMat(.17,false,['#4e5952','#7b8279']),
       BoatGlass:inkMat(.23,true,['#2e424b','#758488']),
       Reeds:inkMat(.21,true,['#475842','#9aab66']),
       BoatLoad:inkMat(.20,false,['#6d563b','#b29965']),
-      BankStone:inkMat(.22,false,['#786c62','#b2a08f']),
+      BankStone:inkMat(.30,false,['#948375','#d0bfa9']),
       BoatCanopy:inkMat(.26,true,['#74674e','#b7a581']),
     };
     for (const key of ['AgedWood','Ink']) {
@@ -957,7 +972,8 @@
       material='Path', liftAt=t=>THREE.MathUtils.lerp(.092,.071,t), routeName, inset=false,
     } = {}) {
       const curve=new THREE.CatmullRomCurve3(controls.map(p=>p.clone().setY(0)));
-      const points=curve.getSpacedPoints(count), vertices=[], indices=[], sections=[];
+      const points=curve.getSpacedPoints(count), vertices=[], indices=[], sections=[], pavingUV=[];
+      let run=0;
       for (let i=0;i<points.length;i++) {
         const p=points[i], a=points[Math.max(i-1,0)], b=points[Math.min(i+1,points.length-1)];
         const axis=V(b.z-a.z,0,a.x-b.x).normalize(), t=i/count;
@@ -966,6 +982,8 @@
           return [q.x,floor(q)+liftAt(t),q.z];
         });
         vertices.push(...section.flat());
+        if (i) run+=p.distanceTo(points[i-1]);
+        pavingUV.push(-1,run,1,run);
         sections.push([section[0],section[0].map((v,j)=>(v+section[1][j])*.5),section[1]]);
         if (!i) continue;
         const j=2*(i-1);
@@ -981,15 +999,16 @@
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(vertices,3));
       geometry.setIndex(indices); geometry.computeVertexNormals();
-      const ink=riverfrontPavingInk(material==='BankStone' ? M.bankStone : M.bankPath);
+      geometry.setAttribute('pavingUV',new THREE.Float32BufferAttribute(pavingUV,2));
+      const ink=riverfrontPavingInk(material==='BankStone' ? M.bankStone : M.bankPath,{ribbon:true});
       add(group,name,material,new THREE.Mesh(geometry,ink));
       layWalkDetails(group,name,sections,null,true,inset);
     }
     const dripTile=new THREE.CylinderGeometry(.50,.45,1,7,1,false,Math.PI*.5,Math.PI).rotateX(Math.PI*.5);
     const closeTilePalette=[
-      ['Slate',.15,['#3a443d','#7c877b']],
-      ['ShoreStone',.15,['#414b43','#80897b']],
-      ['BankStone',.14,['#464d45','#848b7b']],
+      ['Slate',.18,['#495455','#929d97']],
+      ['ShoreStone',.21,['#4b5759','#a1aba8']],
+      ['BankStone',.20,['#525d5e','#96a1a0']],
     ].map(([key,tone,tint])=>{
       const ink=inkMat(tone,false,tint);
       // Stipple into the baked roof over the mid range without changing depth order.
@@ -1006,7 +1025,10 @@
         vec3 col = kmMix(uPaper, uInk, 1. - tone);
         float clayGrain = (vnoise(vW.xz * 16.) - .5) * .105;
         float clayWear = (vnoise(vW.xz * 3.6) - .5) * .115;
-        col *= 1. + (clayGrain + clayWear) * (1. - smoothstep(20., 40., vD));
+        float gleam = smoothstep(.70,.97,n.y)*(.46+.54*vnoise(vW.xz * 2.6));
+        float wash = 1.-smoothstep(20.,40.,vD);
+        col *= 1. + wash*(clayGrain+clayWear+.085*gleam-.092*(1.-gleam));
+        col = mix(col,vec3(.84,.85,.79),gleam*wash*.08);
       `);
       return {key,ink};
     });
@@ -3234,6 +3256,9 @@
     cityGround.coreRouteEnds = [];
     const cells = new Map(), cellSize = 14;
     const streetsMesh = new Acc(), streetSurface = new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2);
+    const streetCorners=streetSurface.getAttribute('position');
+    const streetUV=new THREE.BufferAttribute(new Float32Array(streetCorners.count*2),2);
+    streetSurface.setAttribute('pavingUV',streetUV);
     const plannedStreets = [], routeEnds = [], districtPaving = new Map(), protectedPaths = new Map();
     const deferredRiverfront = [];
     let citySeed = 571;
@@ -3258,9 +3283,10 @@
     function oldStreetBed(a,b,width,bank,looseAtStart,court='') {
       const length=Math.hypot(b.x-a.x,b.z-a.z), steps=Math.ceil(length/.65);
       const nx=(b.z-a.z)/length, nz=(a.x-b.x)/length;
-      const positions=[],cover=[],indices=[],rows=[],visible=[];
+      const positions=[],cover=[],indices=[],rows=[],visible=[],pavingUV=[];
       const lerp=THREE.MathUtils.lerp, smooth=THREE.MathUtils.smoothstep;
       const ink=court ? vergeWash(.28,['#797e71','#b6af95']) : vergeWash(.50,['#9a917b','#d2c5a9']);
+      ink.defines={WALK_WEAR:1,PAVED_RIBBON:1};
       for (let i=0;i<=steps;i++) {
         const t=i/steps, fromEnd=(looseAtStart?t:1-t)*length;
         const neck=court && looseAtStart===null ? 1 : smooth(fromEnd,0,Math.min(2.2,length*.33));
@@ -3272,6 +3298,7 @@
           const p=[px,(plantingSurface(px,pz)??LAND_Y)+.046,pz];
           positions.push(...p);
           cover.push(alpha*neck);
+          pavingUV.push(s,t*length);
           course.push(p);
         }
         rows.push([course[1],course[2],course[3]]);
@@ -3285,6 +3312,7 @@
       const geometry=new THREE.BufferGeometry();
       geometry.setAttribute('position',new THREE.Float32BufferAttribute(positions,3));
       geometry.setAttribute('vergeCover',new THREE.Float32BufferAttribute(cover,1));
+      geometry.setAttribute('pavingUV',new THREE.Float32BufferAttribute(pavingUV,2));
       geometry.setIndex(indices);
       geometry.computeVertexNormals();
       const mesh=new THREE.Mesh(geometry,ink), group=bank+'两桥滨水岸线';
@@ -3334,7 +3362,11 @@
         const sub = Math.max(1, Math.ceil(length / 10));
         for (let s = 0; s < sub; s++) {
           const tm = (s + .5) / sub, mx = a.x + dx * tm, mz = a.z + dz * tm;
-          streetsMesh.place(streetSurface, mx, terrainTop(mx, mz) + .046, mz, length / sub + .04, 1, width, Math.atan2(-dz, dx));
+          // 按整条街累计里程，分片接缝处的错缝条石仍然连续。
+          const span = length / sub + .04;
+          for (let i=0;i<streetCorners.count;i++)
+            streetUV.setXY(i,streetCorners.getZ(i)*2,tm*length+streetCorners.getX(i)*span);
+          streetsMesh.place(streetSurface, mx, terrainTop(mx, mz) + .046, mz, span, 1, width, Math.atan2(-dz, dx));
         }
       }
       cityGround.streets.push({ a: { x: a.x, z: a.z }, b: { x: b.x, z: b.z }, width });
@@ -3804,8 +3836,7 @@
     buildHanyangTeaStreetApartments(lots);
     buildWuchangStreetEaves(lots);
 
-    // 三镇外围图底补齐：在不扰动既有街区与步行保护圈随机序列的前提下，
-    // 沿高可见空洞铺开次级街廊、双侧带状坊巷与 14 三角形极简坡顶体块。
+    // 三镇外围沿真实路网布置屋群，近处保留街屋细节，外围共用低面数坡顶。
     function buildOuterFabric() {
       let seed = 0x20261205;
       const rng = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
@@ -3814,58 +3845,11 @@
         [AT.tower, 50], [AT.honglou, 36], [AT.qc, 32], [AT.tv, 34], [AT.customs, 30],
         [AT.watertower, 28], [AT.guiyuan, 38], [AT.qintai, 34]
       ];
-      const clearOfSites = (x, z, extra = 0) =>
-        coreAreaAt(x, z) === null &&
+      const stoneSteps = { a:chutian.position, b:moshanStair.gate };
+      const clearOfSites = (x, z) =>
+        coreAreaAt(x, z) === null && distanceToPath(x,z,stoneSteps) > 32 &&
         !inGuard(cityGround.coreGuards, x, z, 14) &&
-        keepClear.every(([at, r]) => !at || Math.hypot(x - at.x, z - at.z) > r + extra);
-
-      // 1. 外围骨架街廊：串联武昌南片、沙湖—水果湖—省博走廊、青山北岸、汉口两翼与汉阳南岸。
-      const rawCorridors = [
-        ['水果湖至八一路', 2.6, [[156,-258],[215,-222],[278,-186],[342,-154],[396,-126],[428,-88],[436,-36],[438,24]]],
-        ['东湖西岸南路', 2.2, [[444,-196],[446,-152],[448,-106],[452,-60],[454,-12],[454,36]]],
-        ['沙湖南岸支街', 2.0, [[92,-132],[146,-116],[208,-108],[268,-112],[322,-132]]],
-        ['中山路南延至白沙洲', 3.0, [[2,138],[18,186],[36,240],[54,298],[72,358],[88,418]]],
-        ['雄楚大道走廊', 3.1, [[26,196],[94,212],[168,228],[246,242],[326,256],[406,268],[482,278]]],
-        ['丁字桥纵街', 2.2, [[148,82],[154,148],[164,224],[174,302],[182,374]]],
-        ['晒湖至南湖纵街', 2.2, [[288,154],[296,216],[304,284],[312,352]]],
-        ['珞狮南延支路', 2.1, [[402,190],[412,248],[422,308],[432,362]]],
-        ['武昌临江北延', 2.5, [[84,-162],[128,-226],[176,-292],[226,-358]]],
-        ['汉口解放大道西延', 2.8, [[-258,-296],[-324,-254],[-392,-210],[-458,-168]]],
-        ['汉口二七沿江北延', 2.5, [[22,-344],[72,-402],[124,-460],[174,-512]]],
-        ['汉阳鹦鹉大道南延', 2.7, [[-244,116],[-268,176],[-294,240],[-320,302]]],
-        ['汉阳琴台西延', 2.3, [[-364,-20],[-422,-10],[-482,6],[-536,24]]]
-      ];
-
-      lotSource = 'corridor';
-      const corridorLines = [];
-      for (const [name, width, pts] of rawCorridors) {
-        // 按陆地与平坡裁成合法连续段，避免跨湖或爬山。
-        const dense = [];
-        for (let i = 1; i < pts.length; i++) {
-          const [ax, az] = pts[i - 1], [bx, bz] = pts[i];
-          const steps = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az) / 18));
-          for (let k = i === 1 ? 0 : 1; k <= steps; k++) {
-            dense.push({ x: ax + (bx - ax) * k / steps, z: az + (bz - az) * k / steps });
-          }
-        }
-        let run = [];
-        const flush = () => {
-          if (run.length >= 4) {
-            districtRoute({ group: '三镇外围街廊', name, points: run, width, plain: true, planted: true });
-            corridorLines.push({ points: run, width });
-          }
-          run = [];
-        };
-        for (const p of dense) {
-          if (onLand(p.x, p.z) && offBridge(p.x, p.z, true) && hillOnlyTop(p.x, p.z) <= LAND_Y + .45 && clearOfSites(p.x, p.z, -8)) {
-            run.push(p);
-          } else flush();
-        }
-        flush();
-      }
-
-      const nearLandmark = (x, z) =>
-        [AT.museum, AT.wuda, AT.hongshan].some(at => at && Math.hypot(x - at.x, z - at.z) < 125);
+        keepClear.every(([at, r]) => !at || Math.hypot(x - at.x, z - at.z) > r);
 
       const massingMatrices = [];
       function placeMassing(x, z, yaw, scale, hScale) {
@@ -3883,51 +3867,7 @@
         return true;
       }
 
-      // 沿新走廊与既有稀疏内陆干道做双侧带状生长：近地标处放精细街屋，其余放 14 面极简坡顶体块以守住面数预算。
-      const existingRibbons = ['north', 'northEdge', 'south', 'campus'].map(k => ({
-        points: INLAND_ROADS[k].map(([x, z]) => ({ x, z })), width: 3.1
-      }));
-      for (const { points: line, width } of [...corridorLines, ...existingRibbons]) {
-        let passed = 0, next = 9 + rng() * 6, station = 0;
-        for (let j = 1; j < line.length; j++) {
-          const a = line[j - 1], b = line[j], dx = b.x - a.x, dz = b.z - a.z, len = Math.hypot(dx, dz);
-          if (len < .01) continue;
-          while (next < passed + len - 2) {
-            const t = Math.max(0, (next - passed) / len), nx = -dz / len, nz = dx / len;
-            const x = a.x + t * dx, z = a.z + t * dz;
-            for (const side of [-1, 1]) {
-              if (rng() < .26) continue;
-              const setback = side * (width * .5 + 5.6 + rng() * 2.4);
-              const px = x + nx * setback, pz = z + nz * setback;
-              if (!clearOfSites(px, pz)) continue;
-              const fineHere = nearLandmark(px, pz) && rng() < .55;
-              const kind = rng() < .72 ? 'lane' : 'arcade';
-              const scale = .64 + rng() * .22;
-              const hScale = .58 + rng() * .24;
-              const yaw = Math.atan2(-nx * side, -nz * side);
-              const built = fineHere
-                ? buildLot(kind, { x: px, z: pz }, yaw, scale, hScale)
-                : placeMassing(px, pz, yaw, scale, hScale);
-              if (built && rng() < .40) {
-                const rx = px + nx * side * (8.4 + rng() * 2.2) + (dx / len) * (rng() - .5) * 3.5;
-                const rz = pz + nz * side * (8.4 + rng() * 2.2) + (dz / len) * (rng() - .5) * 3.5;
-                if (clearOfSites(rx, rz)) placeMassing(rx, rz, yaw, scale * .92, .54 + rng() * .20);
-              }
-            }
-            if (station % 4 === 0) {
-              const ts = (station % 8 === 0 ? 1 : -1) * (width * .5 + 2.8 + rng() * .9);
-              const tx = x + nx * ts, tz = z + nz * ts;
-              if (Math.hypot(tx, tz) > 350 && clearOfSites(tx, tz, -6)) cityGround.verges.push({ x: tx, z: tz });
-            }
-            station++;
-            next += 12 + rng() * 6.5 + (station % 5 === 0 ? 9 : 0);
-          }
-          passed += len;
-        }
-      }
-
-      // 2. 极简坡顶连排体块（Massing：8 三角形墙体 + 6 三角形悬山坡顶 = 14 三角形/栋）。
-      // 共享 cityWall / cityRoof 材质，自动走 ARCHITECTURE_WASH 团块淡墨与地面接触烘焙。
+      // 墙体和屋顶共 12 面，继续使用原街屋的淡墨与地面接触场。
       function makeMassingGeometries() {
         const hw = 4.85, hd = 3.55, eaveY = 3.05, ridgeY = 4.38, ow = 5.32, od = 3.98;
         const addQuad = (pos, nor, sky, a, b, c, d, sA, sB, sC, sD) => {
@@ -3959,76 +3899,38 @@
         return { wallGeo: build(wPos, wNor, wSky), roofGeo: build(rPos, rNor, rSky), hw, hd };
       }
 
-      // 按城乡断面补齐各空洞片区（内圈混入精细里分屋，外圈与村落用极简坡顶体块）。
-      const patches = [
-        // 武昌南片（鹦鹉洲南江岸—白沙洲—丁字桥—晒湖—南湖北岸）
-        { x: -12, z: 245, rx: 68,  rz: 95,  deg: 22,  step: 24, fine: .28 },
-        { x: 62,  z: 215, rx: 95,  rz: 85,  deg: -12, step: 24, fine: .28 },
-        { x: 185, z: 225, rx: 115, rz: 95,  deg: -8,  step: 25, fine: .22 },
-        { x: 315, z: 245, rx: 115, rz: 95,  deg: -6,  step: 26, fine: .18 },
-        { x: 435, z: 265, rx: 95,  rz: 80,  deg: 8,   step: 27, fine: .14 },
-        { x: 120, z: 345, rx: 110, rz: 75,  deg: -10, step: 28, fine: .08 },
-        { x: 275, z: 355, rx: 110, rz: 70,  deg: -4,  step: 29, fine: .06 },
-        // 沙湖周边、水果湖与省博西侧衬景
-        { x: 185, z: -155, rx: 95, rz: 75,  deg: 18,  step: 25, fine: .32 },
-        { x: 315, z: -165, rx: 95, rz: 80,  deg: 14,  step: 25, fine: .34 },
-        { x: 412, z: -135, rx: 72, rz: 78,  deg: 6,   step: 24, fine: .40 },
-        { x: 385, z: -35,  rx: 82, rz: 72,  deg: -10, step: 26, fine: .30 },
-        { x: 265, z: -45,  rx: 85, rz: 68,  deg: -14, step: 26, fine: .28 },
-        // 武昌北岸（徐家棚—青山过渡带）
-        { x: 155, z: -265, rx: 95, rz: 85,  deg: 32,  step: 26, fine: .20 },
-        { x: 245, z: -355, rx: 95, rz: 80,  deg: 28,  step: 28, fine: .12 },
-        { x: 435, z: -385, rx: 105, rz: 85, deg: 22,  step: 32, fine: .08, village: true },
-        // 东湖北岸、落雁/吹笛半岛与磨山外侧散居村舍（疏朗水乡聚落）
-        { x: 645, z: -365, rx: 120, rz: 95, deg: 18,  step: 38, fine: .06, village: true },
-        { x: 855, z: -265, rx: 135, rz: 105, deg: -14, step: 38, fine: .06, village: true },
-        { x: 935, z: -95,  rx: 125, rz: 105, deg: 12,  step: 38, fine: .06, village: true },
-        { x: 885, z: 65,   rx: 110, rz: 85,  deg: -10, step: 40, fine: 0,   village: true },
-        { x: 585, z: 185,  rx: 80,  rz: 65,  deg: 16,  step: 36, fine: .10, village: true },
-        // 汉口西翼（硚口—汉西）与二七北翼
-        { x: -355, z: -235, rx: 110, rz: 90, deg: 28, step: 26, fine: .22 },
-        { x: -455, z: -165, rx: 90,  rz: 75, deg: 20, step: 28, fine: .12 },
-        { x: 85,   z: -415, rx: 95,  rz: 85, deg: 34, step: 27, fine: .18 },
-        // 汉阳南岸（洲头—四新）、琴台东北与月湖西侧（十里铺）
-        { x: -175, z: -55, rx: 48,  rz: 32, deg: -8,  step: 22, fine: .35 },
-        { x: -295, z: 205, rx: 95,  rz: 95, deg: 12,  step: 26, fine: .22 },
-        { x: -355, z: 305, rx: 90,  rz: 75, deg: 16,  step: 29, fine: .10 },
-        { x: -435, z: 15,  rx: 95,  rz: 90, deg: 6,   step: 27, fine: .18 }
-      ];
-
-      lotSource = 'transect';
-      for (const { x: cx, z: cz, rx, rz, deg, step, fine, village } of patches) {
-        const baseYaw = deg * Math.PI / 180, cb = Math.cos(baseYaw), sb = Math.sin(baseYaw);
-        const cols = Math.ceil(2 * rx / step), rows = Math.ceil(2 * rz / (step * .84));
-        for (let r = 0; r < rows; r++) for (let col = 0; col < cols; col++) {
-          const u = (col + .5 - cols / 2) * step, v = (r + .5 - rows / 2) * step * .84;
-          const norm = (u / rx) ** 2 + (v / rz) ** 2;
-          // 正弦呼吸带留出街坊间的疏林与空白，避免死板棋盘
-          const wave = .58 + .26 * Math.sin(u * .043 + v * .031) + .20 * Math.cos(v * .057 - u * .027);
-          if (norm > wave || rng() < (village ? .52 : .18) + norm * .32) continue;
-          const bx = cx + cb * (u + Math.sin(v * .11) * 4.5) + sb * (v + Math.cos(u * .09) * 3.8);
-          const bz = cz - sb * (u + Math.sin(v * .11) * 4.5) + cb * (v + Math.cos(u * .09) * 3.8);
-          if (!clearOfSites(bx, bz)) continue;
-          const yaw = baseYaw + (village ? (rng() - .5) * .45 : 0);
-          const c = Math.cos(yaw), s = Math.sin(yaw);
-          const pairs = village ? [[-1, 0], [1, 0]] : [[-1, -1], [1, -1], [-1, 1], [1, 1]];
-          let builtBlock = 0;
-          for (const [li, si] of pairs) {
-            if (rng() < (village ? .28 : .16)) continue;
-            const lx = bx + c * (li * 6.2) + s * (si * 5.2 + (village ? (rng() - .5) * 3 : 0));
-            const lz = bz - s * (li * 6.2) + c * (si * 5.2 + (village ? (rng() - .5) * 3 : 0));
-            const scale = (village ? .56 : .68) + rng() * .22;
-            const hScale = (village ? .52 : .66 + rng() * .26) * (1 - norm * .18);
-            const lotYaw = yaw + (si > 0 ? Math.PI : 0);
-            const useFine = nearLandmark(lx, lz) && rng() < fine * (1 - norm * .5);
-            const ok = useFine
-              ? buildLot(rng() < .75 ? 'lane' : 'arcade', { x: lx, z: lz }, lotYaw, scale, hScale)
-              : placeMassing(lx, lz, lotYaw, scale, hScale);
-            if (ok) builtBlock++;
-          }
-          if (builtBlock >= 1 && rng() < (village ? .55 : .24)) {
-            const tx = bx + (rng() - .5) * 9, tz = bz + (rng() - .5) * 9;
-            if (Math.hypot(tx, tz) > 230 && clearOfSites(tx, tz, -6)) cityGround.verges.push({ x: tx, z: tz });
+      // 依街段长轴对齐屋脊。先打散街段顺序，再沿同一侧连续排屋，避免预算集中在某个区。
+      // 近景批次保留完整门窗，远处用简化墙瓦，两个批次合计控制在全景 150 万面预算内。
+      const fineBudget = 1210, massingBudget = 1470;
+      const frontages = streetIndex.segments.map(road => ({ road, order: rng() }));
+      frontages.sort((a,b) => a.order-b.order);
+      let detailed = Object.values(lots).reduce((n, batch) => n+batch.length,0);
+      lotSource = 'frontage';
+      for (const { road: { a,b,length,width,rank } } of frontages) {
+        if (detailed >= fineBudget && massingMatrices.length >= massingBudget) break;
+        const dx = (b.x-a.x)/length, dz = (b.z-a.z)/length;
+        const yaw = Math.atan2(-dz,dx);
+        const focus = Math.min(Math.hypot(a.x-160, a.z-55), Math.hypot(a.x+220, a.z+130),
+          Math.hypot(a.x-465,a.z+105));
+        if (focus > 530 || (focus > 310 && rng() < .56)) continue;
+        const setback = width*.5 + 4.6 + rng() * 1.8;
+        for (const side of [-1, 1]) {
+          const angle = yaw + (side > 0 ? Math.PI : 0);
+          const scale = .62 + rng()*.22, height = .73 + rng()*.69;
+          const pitch = 11.7*scale + .7;
+          for (let u = pitch*.5+rng()*1.2; u < length-pitch*.44; u += pitch) {
+            const offset = side*(setback+rng()*.5);
+            const x = a.x+u*dx-offset*dz, z = a.z+u*dz+offset*dx;
+            const cover = townCover(x,z);
+            if (!cover || cover.built < .34 || cover.water > .12 || cover.trees > .44 || !clearOfSites(x,z)) continue;
+            const rect = { x, z, c:dx, s:-dz, hw:halfWidth*scale, hd:halfDepth*scale };
+            if (streetIndex.at(x,z).some(r => rectToSegment(rect,r.a,r.b) < r.width*.5+.35)) continue;
+            const h = height * (.88+.22*rng());
+            if (detailed < fineBudget && focus < 320 && rank < 2) {
+              if (buildLot(rng()<.78 ? 'lane' : 'arcade',{x,z},angle,scale,h)) detailed++;
+            } else if (massingMatrices.length < massingBudget) {
+              placeMassing(x,z,angle,scale,h);
+            }
           }
         }
       }
@@ -4047,13 +3949,16 @@
       }
     }
     buildOuterFabric();
-    const streets = streetsMesh.mesh(inkMat(.42, false, ['#b3a895', '#dfd8c7']), false);
+    const streetInk = inkMat(.42, false, ['#a79d8b', '#d6d1c2']);
+    streetInk.defines = { WALK_WEAR:1, PAVED_RIBBON:1, CORE_SLABS:1 };
+    const streets = streetsMesh.mesh(streetInk, false);
     streets.name = 'City streets';
     scene.add(streets);
     const earthPath = inkMat(.23, false, ['#867d65', '#b5ae96']);
+    earthPath.defines.PACKED_EARTH = 1;
     for (const { name, group, material, earthy, riverfront, edged, tiles } of districtPaving.values()) {
       const base=earthy ? earthPath : material==='BankStone' ? M.bankStone : M.bankPath;
-      const mesh=tiles.mesh(edged ? riverfrontPavingInk(base,true,true) : riverfront ? riverfrontPavingInk(base,true) : base,false);
+      const mesh=tiles.mesh(edged || riverfront ? riverfrontPavingInk(base,{slabs:edged}) : base,false);
       mesh.name = name;
       mesh.userData.landscapeSurface = { group, name, material };
       mesh.raycast = function () {};

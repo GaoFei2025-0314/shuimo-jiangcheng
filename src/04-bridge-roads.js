@@ -493,7 +493,7 @@
       undercroftMat.vertexShader.replace('vW = w.xyz;', 'vWalkAlpha = walkAlpha; vW = w.xyz;');
     undercroftMat.fragmentShader = 'varying float vWalkAlpha;\n' +
       undercroftMat.fragmentShader.replace('gl_FragColor = vec4(col, 1.);',
-        'gl_FragColor = vec4(col, vWalkAlpha * (1. - .18 * smoothstep(.78, 1., abs(vWalkEdge))) * (.90 + .10 * vnoise(vW.xz * .75)));');
+        'gl_FragColor = vec4(col, vWalkAlpha * (1. - .18 * smoothstep(.78, 1., abs(vWalkUV.x))) * (.90 + .10 * vnoise(vW.xz * .75)));');
     undercroftMat.transparent = true;
     undercroftMat.depthWrite = false;
     const riprapMat = inkMat(.15, false, ['#636b60', '#a5a796']);
