@@ -15,7 +15,7 @@ from mathutils import Matrix, Vector
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from build import OUTPUT, STUDIES, atlas  # noqa: E402
+from build import OUTPUT, STUDIES, atlas, tower_park  # noqa: E402
 
 
 def collect(scene, name, objects):
@@ -205,7 +205,8 @@ def package(key):
     study = STUDIES.get(key) or atlas.study(key)
     bpy.ops.wm.open_mainfile(filepath=str(OUTPUT / (key + ".blend")))
     refs = [(getattr(study, "REFERENCE_KEY", key), study.REFERENCE)]
-    package_scene(key, study.__doc__.splitlines()[0], refs, contact=key in atlas.KEYS)
+    package_scene(key, study.__doc__.splitlines()[0], refs,
+                  contact=key in atlas.KEYS or key in tower_park.STUDIES or key in ("tiemen", "moshan_gate"))
 
 
 def package_scene(key, label, references, *, contact=True):

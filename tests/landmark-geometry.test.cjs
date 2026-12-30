@@ -311,11 +311,15 @@ test('the portable gallery follows the GLB package order and the original map st
 test('every baked view is listed once under its exhibit, including the west courtyard', () => {
   const gallery = compileFunction([
     source('architecture-plates.gen'), source('architecture-sites'), source('05-overlays'),
-    source('gallery'), 'return { galleryKeys, plateTitles, plates: Object.keys(LANDMARK_PLATES) };'
+    source('gallery'), 'return { galleryKeys, atlasKeys, atlasView, plateTitles, plates: Object.keys(LANDMARK_PLATES) };'
   ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, {}, { search: '' });
   const views = gallery.galleryKeys.flatMap(key => [key, ...Object.keys(gallery.plateTitles(key))]);
-  assert.equal(gallery.galleryKeys.length, 77);
-  assert.equal(views.length, 251);
+  assert.equal(gallery.atlasKeys.length, 77);
+  assert.equal(gallery.galleryKeys.length, 84);
+  assert.equal(gallery.atlasView('moshan_gate'), 'chutian');
+  assert.equal(gallery.atlasView('park_pavilion_north'), 'tower');
+  assert.equal(gallery.atlasView('tiemen'), 'qc');
+  assert.equal(views.length, 253);
   assert.deepEqual(views.sort(), gallery.plates.sort());
 });
 

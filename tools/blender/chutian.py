@@ -108,7 +108,17 @@ def phoenix_casting():
     return casting
 
 
-def foothill():
+class PhoenixGate:
+    """磨山 · 双凤标"""
+
+    # The same casting is repeated on opposing plinths. Register a single
+    # unscaled-aspect scan against the right bird, at the top of its bronze foot.
+    REFERENCE = (6.82 * .75, 90, (5.1, 0, 1.26))
+    DIRECTION = (.19, -1, .23)
+    DETAILS = (("scroll", "铜凤与卷羽", (4.15, 0, 3.84), (.28, -1, .15), 7.27),)
+
+
+def foothill(web=False):
     """A separate gate at the lower end of the trail, placed at terrain height by the map."""
     site = Assembly("磨山凤标")
     stone = site.part("凤标 · 石座", "stone")

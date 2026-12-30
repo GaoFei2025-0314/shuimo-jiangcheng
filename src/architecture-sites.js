@@ -244,7 +244,7 @@
     baishazhou: {
       title: '白沙洲长江大桥', mark: '白沙洲大桥', region: '桥梁',
       point: [114.2383101, 30.4886768], bearing: 126.94, scale: 0.085, shift: [-11, -8.25],
-      text: '两座索塔像一对窄长的字母 A。两侧各二十四对斜拉索托起桥面，红色护栏顺着主跨延伸六百一十八米。'
+      text: '两座索塔像一对窄长的字母 A。每座塔向两侧各伸出二十四对斜拉索托起桥面，红色护栏顺着主跨延伸六百一十八米。'
     },
     tianxingzhou: {
       title: '天兴洲长江大桥', mark: '天兴洲大桥', region: '桥梁',
@@ -311,4 +311,15 @@
       point: [114.1605, 30.6038], bearing: 137.5, scale: .088, shift: [3.43, 3.74],
       text: '蓝色主拱从桥面下穿出，在汉江上方合拢。拱脚两侧各有一道短弧向岸上挑起，像飞燕展开的双翼。'
     }
+  };
+
+  // Keep independent exhibits together on their parent map sheet.
+  const COMPANION_SITES = {
+    tiemen: { title: '铁门关', region: '汉阳', view: 'qc' },
+    moshan_gate: { title: '磨山 · 双凤标', region: '东湖', view: 'chutian' },
+    park_stupa: { title: '胜像宝塔', region: '武昌', view: 'tower' },
+    park_paifang: { title: '三楚一楼牌坊', region: '武昌', view: 'tower' },
+    park_pavilion: { title: '瞰川亭', region: '武昌', view: 'tower' },
+    park_pavilion_north: { title: '揽虹亭', region: '武昌', view: 'tower' },
+    park_cranes: { title: '黄鹤归来铜雕', region: '武昌', view: 'tower' }
   };

@@ -742,7 +742,7 @@
   const atlasPlate = document.getElementById('atlas-plate'), detailButton = document.getElementById('atlas-detail');
   const atlasTrigger = document.getElementById('atlas-open');
   const details = { ...originalDetails };
-  for (const key of galleryKeys) {
+  for (const key of atlasKeys) {
     if (ATLAS_MODELS[key]) {
       details[key] = Object.entries(ATLAS_MODELS[key].details).map(([id, label]) => [id, '看' + label.split(' · ').at(-1)]);
     }
@@ -751,8 +751,7 @@
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
   function craftPlates(key) {
-    if (key === 'tower') return westCourt;
-    if (key === 'qc') return passPlates;
+    if (companionPlates[key]) return companionPlates[key];
     return bridgeCraft[key] ? [bridgeCraft[key]] : [];
   }
   let plateMode = 'whole', detailIndex = 0, craftIndex = 0;
@@ -909,7 +908,11 @@
   }
   document.getElementById('gallery-open').addEventListener('click', () =>
     openGallery(activeView === 'xingyin' ? 'lake' : activeView));
-  document.getElementById('atlas-gallery').addEventListener('click', () => openGallery(atlasSite.value));
+  document.getElementById('atlas-gallery').addEventListener('click', () => {
+    const key = atlasSite.value;
+    const companion = plateMode === 'craft' && companionPlates[key]?.[craftIndex]?.plate.split('-')[0];
+    openGallery(COMPANION_SITES[companion] ? companion : key);
+  });
   atlasTrigger.addEventListener('click', event => {
     clearTip();
     layout.closeSeasonMenu();

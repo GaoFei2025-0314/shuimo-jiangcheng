@@ -32,8 +32,13 @@ class HandoffTests(unittest.TestCase):
         from tools.blender.handoff import catalogue
 
         sites = catalogue()
-        self.assertEqual(tuple(sites), (*KEYS, *ORIGINAL))
-        self.assertEqual(len(sites), 77)
+        companions = ("tiemen", "moshan_gate", "park_stupa", "park_paifang",
+                      "park_pavilion", "park_pavilion_north", "park_cranes")
+        self.assertEqual(tuple(sites), (*KEYS, *ORIGINAL, *companions))
+        self.assertEqual(len(sites), 84)
+        for key in companions:
+            self.assertIn(sites[key]["view"], sites)
+            self.assertEqual(sites[key]["region"], sites[sites[key]["view"]]["region"])
         self.assertEqual(len(set(s["title"] for s in sites.values())), len(sites))
         self.assertEqual(sum(s["region"] == "桥梁" for s in sites.values()), 13)
         self.assertEqual(sites["qc"]["title"], "晴川阁 · 铁门关")

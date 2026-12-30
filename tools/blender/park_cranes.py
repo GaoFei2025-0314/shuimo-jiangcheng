@@ -20,7 +20,7 @@ from mathutils import Vector
 from gardens import Assembly, loft
 
 REFERENCE = (5.10, 0, (0.0, 0.0, 0.36))
-DIRECTION = (0.48, -1.0, 0.16)
+DIRECTION = (-0.48, -1.0, 0.20)
 BACKDROP = (0.76, 0.72, 0.62, 1)
 SUN = (0.58, 0.45, -1.0)
 EXPOSURE = -0.10

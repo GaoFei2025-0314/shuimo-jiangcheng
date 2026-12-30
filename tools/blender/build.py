@@ -33,7 +33,7 @@ import atlas
 for module in (mesh, bridge_profile, landmarks, bridge_metric, neighborhood, tower_park, trees, architecture_codec, atlas):
     importlib.reload(module)
 
-STUDIES = {**landmarks.STUDIES, **tower_park.STUDIES}
+STUDIES = {**landmarks.STUDIES, **tower_park.STUDIES, "moshan_gate": landmarks.chutian.PhoenixGate}
 
 # Blender is Z-up; the web map is Y-up. Points map (x, y, z) -> (x, z, -y).
 Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))

@@ -1,7 +1,10 @@
-  // 地图图录和三维展厅共用同一套全貌条目。行吟阁的模型键和地图键不同。
-  function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
-  const galleryKeys = window.wuhanStudio?.order ||
-    Object.keys(LANDMARK_PLATES).filter(key => Object.hasOwn(SITE_NAMES, atlasView(key)));
+  // 附属建筑可以单独查看和下载，回到地图时与所属景区合在一张册页。
+  function atlasView(key) { return COMPANION_SITES[key]?.view || (key === 'lake' ? 'xingyin' : key); }
+  const galleryKeys = window.wuhanStudio?.order || [
+    ...Object.keys(LANDMARK_PLATES).filter(key => !COMPANION_SITES[key] && Object.hasOwn(SITE_NAMES, atlasView(key))),
+    ...Object.keys(COMPANION_SITES)
+  ];
+  const atlasKeys = galleryKeys.filter(key => !COMPANION_SITES[key]);
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const originalDetails = {
     guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
@@ -36,12 +39,20 @@
     { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
     { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
   ];
+  const companionPlates = {
+    tower: westCourt,
+    qc: passPlates,
+    chutian: [
+      { plate: 'moshan_gate', label: '磨山双凤标', caption: '沿着山路来到台下，石座上的一对铜凤相向而立。' },
+      { plate: 'moshan_gate-scroll', label: '铜凤卷羽', caption: '铜凤的长尾向上卷起，几枝羽翎围出镂空的弧线。' }
+    ]
+  };
   function plateTitles(key) {
     if (ATLAS_MODELS[key]) return ATLAS_MODELS[key].details;
     const sections = Object.fromEntries((originalDetails[key] || []).map(([id, action]) => [id, action.slice(1)]));
-    if (key === 'tower' || key === 'qc') {
-      const extra = key === 'tower' ? westCourt : passPlates;
-      for (const { plate, label } of extra) sections[plate] = label;
+    if (COMPANION_SITES[key]) {
+      for (const { plate, label } of companionPlates[atlasView(key)])
+        if (plate.startsWith(key + '-')) sections[plate] = label;
     }
     if (key === 'bridge') return { ...sections, 'bridge-name': '石刻桥名', 'bridge-craft': '铸铁栏花' };
     if (key === 'yingwuzhou') return { 'yingwuzhou-detail': '横梁桥名', 'yingwuzhou-craft': '主缆与吊杆', ...sections };
@@ -336,7 +347,7 @@
           geo.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
           const mesh = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
           mesh.castShadow = mesh.receiveShadow = true;
-          if (name === 'tiemen') placeTiemen(mesh);
+          if (name === 'tiemen' && key === 'qc') placeTiemen(mesh);
           else if (name === 'qc') mesh.scale.set(.85, .92, .60);
           else if (name === 'baotong' && key === 'hongshan') {
             const court = ATLAS_MODELS.baotong.court;
@@ -362,6 +373,9 @@
     const directions = {
       customs: [.5, .28, 1], watertower: [-.44, .17, 1],
       qc: [-.175, .345, 1], honglou: [.38, .35, 1],
+      tiemen: [.42, .23, 1], moshan_gate: [.19, .23, 1],
+      park_cranes: [-.48, .20, 1], park_stupa: [.37, .2, 1], park_paifang: [.25, .16, 1],
+      park_pavilion: [.21, .22, 1], park_pavilion_north: [-.21, .22, 1],
       tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
     };
@@ -448,7 +462,7 @@
       const direction = studies[current]?.shots && narrow ? [.47, .67, 1] : directions[current];
       camera.position.fromArray(direction || [.54, .53, 1.28]).setLength(4);
       controls.maxZoom = current === 'yingwuzhou' ? 120 : labels ? 54
-        : ATLAS_SITES[current] ? 16 : 6;
+        : ATLAS_SITES[current] || COMPANION_SITES[current] ? 16 : 6;
       camera.zoom = 1;
       controls.target.setScalar(0);
       constrainView();
@@ -517,7 +531,8 @@
       controls.update();
       rest();
     }
-    const title = key => key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title;
+    const title = key => COMPANION_SITES[key]?.title ||
+      (key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title);
     async function show(key) {
       if (!galleryKeys.includes(key)) key = 'tower';
       const request = ++ticket;
@@ -540,7 +555,7 @@
       }
       stage.setAttribute('aria-busy', 'false');
       current = key;
-      byId('study-open').hidden = !Object.keys(plateTitles(key)).length;
+      byId('study-open').hidden = !LANDMARK_PLATES[key];
       const name = title(key), i = galleryKeys.indexOf(key);
       document.title = name + ' · 建筑展厅 · 水墨江城';
       stage.setAttribute('aria-label', name + '三维模型');
@@ -663,7 +678,7 @@
         for (const key of galleryKeys) {
           const button = document.createElement('button'), image = new Image();
           button.dataset.key = key;
-          button.dataset.region = ATLAS_SITES[key]?.region || regions[key];
+          button.dataset.region = ATLAS_SITES[key]?.region || COMPANION_SITES[key]?.region || regions[key];
           button.setAttribute('aria-current', String(key === current));
           image.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[key];
           image.alt = '';
