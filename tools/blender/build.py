@@ -450,7 +450,7 @@ def bake_model(name, create, render=True, framing=None):
     window.scene = scene
     try:
         study = STUDIES.get(name)
-        split_web = bool(study) or name in ("tower", "qc", "tv", "customs", "watertower", "yingwuzhou")
+        split_web = bool(study) or name in ("tower", "qc", "tv", "customs", "watertower", "yingwuzhou", "chutian")
         if name == "hongshan":
             # Both views mount the same hall from its independent atlas record.
             create(web=True, include_hall=False)
@@ -489,7 +489,12 @@ def bake_model(name, create, render=True, framing=None):
             details = []
             if study:
                 for suffix, label, center, angle, width in study.DETAILS:
-                    details.append((name + "-" + suffix, viewpoint(scene, label, center, angle, width)))
+                    # Stand inside the nearest stays for the narrow tower inscriptions.
+                    distance = getattr(study, "DETAIL_DISTANCE", {}).get(suffix)
+                    details.append((name + "-" + suffix, viewpoint(scene, label, center, angle, width, distance)))
+            elif name == "chutian":
+                for suffix, label, center, angle, width in landmarks.chutian.DETAILS:
+                    details.append(("chutian-" + suffix, viewpoint(scene, label, center, angle, width)))
             elif name == "tower":
                 # Fifth-floor boards on all four faces; the west board keeps its original key.
                 for key, label, (x, y) in (("tower-plaque", "西", (-1, 0)),

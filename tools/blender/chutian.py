@@ -15,6 +15,10 @@ from tower import raised_inscription, turn
 PLATFORM = 3.68
 AXIS = 4.15
 WINGS = 25.2
+DETAILS = (
+    ("phoenix", "屋脊与铜凤", (0, AXIS, 37.23), (.53, -1., .098), 6.72),
+    ("plaque", "五层题匾与檐铃", (0, .87, 33.36), (-.115, -1, .004), 10.9),
+)
 
 # Retopology of the Tripo multiview mesh (GLB ab74d590fd18). The +X face
 # is the entrance. Section coordinates are lateral distance from Y=.022 and
@@ -121,7 +125,7 @@ def foothill():
     return site.finish() + phoenix_casting().instance(mounts) + tail_scrolls(bases)
 
 
-def finial(site, ridge):
+def finial(site, ridge, web):
     stand = site.part("正脊 · 铜座", "ink")
     # Capped square lantern above the crossed gables.
     slab(stand, 0, AXIS, .62, .62, ridge, ridge + 1.16)
@@ -134,6 +138,8 @@ def finial(site, ridge):
     height = (seat - PLATFORM) * 1.2 / (35.26 - 1.2)
     bird = phoenix_casting().finish()
     bird.matrix_world = placement((0, AXIS, seat), pi, (height, height, height))
+    if not web:
+        return bird
     # The roof ornament is only a fraction of the scale of the two full-sized gate birds.
     modifier = bird.modifiers.new("屋脊铜凤减面", "DECIMATE")
     modifier.ratio = .16
@@ -421,7 +427,7 @@ def entrance(site, detail, floor, copies, ribs):
     return scroll.instance(scrolls, "near")
 
 
-def nameboard(site, y, z):
+def nameboard(site, y, z, web):
     panel = site.part("楚天台 · 漆匾", "plaqueInk")
     panel.box((0, y, z), (3.75, .19, 1.43))
     for x in (-1.21, 1.21):
@@ -430,11 +436,11 @@ def nameboard(site, y, z):
     for s in (-1, 1):
         gold.box((s * 1.8, y - .105, z), (.046, .06, 1.3))
         gold.box((0, y - .105, z + s * .64), (3.6, .06, .045))
-    raised_inscription(gold, "楚天臺", 0, y - .107, z, 1.11, .001, .02, face_only=True)
+    raised_inscription(gold, "楚天臺", 0, y - .107, z, 1.11, .001, .02, face_only=web)
     return gold.finish(lod="near")
 
 
-def build():
+def build(web=False):
     site = Assembly("楚天台")
     detail = Assembly("楚天台细部")
     objects = approach(site, detail)
@@ -476,9 +482,9 @@ def build():
     bell.cylinder(0, 0, -.49, .03, .026, 5)
     bell.lathe([(.132, -.56), (.074, -.38), (.037, -.34)], sides=6)
     bell.box((0, 0, -.633), (.066, .066, .18))
-    objects.append(finial(site, ridge))
+    objects.append(finial(site, ridge, web))
     objects.extend(bell.instance(bells, "near"))
-    objects.append(nameboard(site, AXIS - 3.02, 33.37))
+    objects.append(nameboard(site, AXIS - 3.02, 33.37, web))
     objects.extend(rib.instance(ribs, "near"))
     objects.extend(joinery(copies))
     objects.extend(pediments(gables))
