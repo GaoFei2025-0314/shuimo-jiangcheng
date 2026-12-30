@@ -242,6 +242,7 @@
     const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds
       : atlasSite ? atlasSite.slices : viewBounds[key];
     let fill = atlasSite ? .96 : .8;
+    if (key === 'shanghaichurch' && !layout.compact) fill = 1.12;
     if (portraitLake) fill = .96;
     if (key === 'chutian') fill = .98;
     if (key === 'xingyin') fill = layout.compact ? .98 : 1.28;
@@ -740,22 +741,7 @@
   const atlas = document.getElementById('atlas'), atlasSite = document.getElementById('atlas-site');
   const atlasPlate = document.getElementById('atlas-plate'), detailButton = document.getElementById('atlas-detail');
   const atlasTrigger = document.getElementById('atlas-open');
-  // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
-  const details = {
-    guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
-    museum: [['museum-axis','看中轴大阶'], ['museum-hip','看叠檐和高窗']],
-    wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
-    qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],
-    hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
-    lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],
-    honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
-    tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
-      ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
-    customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
-    watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
-    tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']],
-    bridge: [['bridge-detail','看桥头与桁架']]
-  };
+  const details = { ...originalDetails };
   for (const key of galleryKeys) {
     if (ATLAS_MODELS[key]) {
       details[key] = Object.entries(ATLAS_MODELS[key].details).map(([id, label]) => [id, '看' + label.split(' · ').at(-1)]);

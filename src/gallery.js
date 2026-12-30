@@ -1,6 +1,23 @@
   // 地图图录和三维展厅共用同一套全貌条目。行吟阁的模型键和地图键不同。
   function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
   const galleryKeys = Object.keys(LANDMARK_PLATES).filter(key => Object.hasOwn(SITE_NAMES, atlasView(key)));
+  // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
+  const originalDetails = {
+    guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
+    museum: [['museum-axis','看中轴大阶'], ['museum-hip','看叠檐和高窗']],
+    wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
+    qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],
+    hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
+    lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],
+    honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
+    tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
+      ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
+    chutian: [['chutian-phoenix','看屋脊与铜凤'], ['chutian-plaque','看五层题匾与檐铃']],
+    customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
+    watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
+    tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']],
+    bridge: [['bridge-detail','看桥头与桁架']]
+  };
   const studio = window.wuhanStudio, galleryQuery = new URLSearchParams(location.search);
   if (galleryQuery.has('gallery') || (studio && !galleryQuery.has('map'))) return initializeGallery();
 
@@ -11,13 +28,12 @@
     document.body.dataset.gallery = '';
     byId('loadMessage').textContent = '正在布置建筑展厅…';
     let originalModels, requested, fullModel, ticket = 0;
-    // Only the original 15 exhibits share a compressed stream. Each additional
-    // study is decoded on demand and released when the next one is mounted.
+    // Only load a stand-alone stream for the selected exhibit. The original
+    // ensemble shares one stream, with a metric suspension bridge override.
+    const studies = { ...ATLAS_MODELS, ...STUDIO_MODELS };
     async function readModel(key) {
-      if (Object.hasOwn(ATLAS_MODELS, key)) {
-        if (studio) return { full: await studio(key, decodeBase64, instancedPart) };
-        return unpackArchitecture(ATLAS_MODELS[key]);
-      }
+      if (studio && byId('glb-' + key)) return { full: await studio(key, decodeBase64, instancedPart) };
+      if (Object.hasOwn(studies, key)) return unpackArchitecture(studies[key]);
       originalModels ||= unpackArchitecture(PACKED_ARCHITECTURE);
       if (key === 'hongshan') {
         const [precinct, hall] = await Promise.all([originalModels, unpackArchitecture(ATLAS_MODELS.baotong)]);
@@ -81,6 +97,7 @@
       qcScreen: 0x463633, qcGilt: 0xefc570, qcWood: 0x905042,
       tvWhite: 0xe1e2dc, tvGlass: 0x4b616d, tvScreen: 0x202930,
       tvSteel: 0x657479, tvRed: 0xb84234,
+      sakuraPink: 0xe18ca0, riverAzure: 0x77b9d2,
       stone: 0xc2b6a0, plaster: 0xedddbd, enamelWhite: 0xf1e9da, timber: 0x8a4c38, roofGold: 0xb78846,
       glaze: 0x57736c, ink: 0x363c37, bronze: 0xc19a56, shadow: 0x4b4840, vermilion: 0xa4513e,
       steel: 0x526e6c, deck: 0x88877e, bridgeSteel: 0x7a8180, granite: 0xa8a69e, plaqueInk: 0x141b22,
@@ -259,6 +276,8 @@
     }
     function mount(key, models) {
       clearSubject();
+      // Keep fine white stay cables distinct from the warm paper at a full-span view.
+      renderer.toneMappingExposure = ['second', 'erqi', 'baishazhou', 'tianxingzhou', 'yuehu'].includes(key) ? .68 : .94;
       renderer.clippingPlanes = [];
       subject.position.setScalar(0);
       subject.scale.setScalar(1);
@@ -314,10 +333,10 @@
     const directions = {
       customs: [.5, .28, 1], watertower: [-.44, .17, 1],
       qc: [-.175, .345, 1], honglou: [.38, .35, 1],
-      tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84], yingwuzhou: [2.9, 1, 1.03],
+      tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
     };
-    for (const [key, { direction: [x, y, z] }] of Object.entries(ATLAS_MODELS)) {
+    for (const [key, { direction: [x, y, z] }] of Object.entries(studies)) {
       directions[key] = [x, z, -y];
     }
     let current, dirty = true, resumeAt = 0, previous = 0, frameId = 0;
@@ -338,7 +357,7 @@
       let offset = (top - bottom) / 2;
       // A bridge viewed along its length barely fills the usual enclosing circle.
       // Follow its projected rectangle while orbiting and keep a lower limit at the end view.
-      if (ATLAS_MODELS[current]?.shots || current === 'chumarket') {
+      if (studies[current]?.shots || current === 'chumarket') {
         const a = controls.getAzimuthalAngle(), c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
         const across = size.x * c + size.z * s, along = size.x * s + size.z * c;
         span = Math.max(.39 * size.z, across / (portrait ? .88 : .70),
@@ -378,8 +397,10 @@
       }
     }
     const bridgeLabels = {
-      bridge: ['钢桁梁', '桥头堡'], second: ['主塔', '横梁'], erqi: ['中塔', '桥面'],
-      yangsigang: ['塔冠', '双层桁梁'], qingchuanbridge: ['拱肋', '拱脚'], jianghanbridge: ['钢梁', '慢车道']
+      bridge: ['钢桁梁', '桥头堡'], yingwuzhou: ['中央主塔', '双吊杆'], second: ['主塔', '横梁'], erqi: ['中塔', '桥面'],
+      yangsigang: ['塔冠', '双层桁梁'], qingchuanbridge: ['拱肋', '拱脚'], jianghanbridge: ['钢梁', '慢车道'],
+      baishazhou: ['南塔', '横梁'], tianxingzhou: ['倒 Y 塔', '铁路层'],
+      gutian: ['格构塔', '门架'], yuehu: ['原桥', '新桥']
     };
     function reset() {
       const labels = bridgeLabels[current];
@@ -391,9 +412,9 @@
         selectBridgeShot('span');
       }
       const narrow = stage.clientWidth < 700 && stage.clientHeight > 520;
-      const direction = ATLAS_MODELS[current]?.shots && narrow ? [.47, .67, 1] : directions[current];
+      const direction = studies[current]?.shots && narrow ? [.47, .67, 1] : directions[current];
       camera.position.fromArray(direction || [.54, .53, 1.28]).setLength(4);
-      controls.maxZoom = current === 'bridge' || ATLAS_SITES[current]?.region === '桥梁' ? 54
+      controls.maxZoom = current === 'yingwuzhou' ? 120 : labels ? 54
         : ATLAS_SITES[current] ? 16 : 6;
       camera.zoom = 1;
       controls.target.setScalar(0);
@@ -428,14 +449,17 @@
         reset();
       } else {
         const {at, eye, width, height} = current === 'bridge' ? bridgeShots[shot]
-          : ATLAS_MODELS[current].shots[shot === 'pier' ? 0 : 1];
+          : studies[current].shots[shot === 'pier' ? 0 : 1];
         controls.target.copy(subject.localToWorld(new THREE.Vector3(...at)));
         camera.position.fromArray(eye).setLength(4).add(controls.target);
         camera.zoom = controls.maxZoom;
         controls.update();
         fit();
         const aspect = stage.clientWidth / stage.clientHeight;
-        const widthInMetres = Math.max(width * (aspect < 1 ? .55 : 1), height * aspect);
+        // Keep complete pylons below the close-up toolbar, including the
+        // taller three-tower crossings. The structural cuts remain tight.
+        const margin = shot === 'pier' && current !== 'bridge' ? 1.23 : 1;
+        const widthInMetres = Math.max(width * (aspect < 1 ? .55 : 1), height * aspect) * margin;
         if (current === 'bridge' && shot === 'pier' && aspect < 1) {
           // A portrait crop needs a supporting pier to give the truss scale.
           const dz = -64 * subject.scale.x;
@@ -481,7 +505,7 @@
       }
       stage.setAttribute('aria-busy', 'false');
       current = key;
-      byId('study-open').hidden = !ATLAS_MODELS[key];
+      byId('study-open').hidden = !Object.keys(plateTitles(key)).length;
       const name = title(key), i = galleryKeys.indexOf(key);
       document.title = name + ' · 建筑展厅 · 水墨江城';
       stage.setAttribute('aria-label', name + '三维模型');
@@ -555,7 +579,7 @@
     controls.addEventListener('change', () => {
       constrainView();
       const polar = controls.getPolarAngle();
-      if (Math.abs(polar - lastPolar) > .0001 || ATLAS_MODELS[current]?.shots || current === 'chumarket') {
+      if (Math.abs(polar - lastPolar) > .0001 || studies[current]?.shots || current === 'chumarket') {
         fit();
         lastPolar = polar;
       }
@@ -622,8 +646,16 @@
     };
     byId('gallery-close').onclick = () => index.close();
     const study = byId('gallery-study'), plate = byId('study-plate'), views = byId('study-views');
+    function plateTitles(key) {
+      if (ATLAS_MODELS[key]) return ATLAS_MODELS[key].details;
+      const sections = Object.fromEntries((originalDetails[key] || []).map(([id, action]) => [id, action.slice(1)]));
+      if (key === 'qc') return { tiemen: '铁门关', 'tiemen-arches': '三券城门', 'tiemen-hall': '关楼重檐' };
+      if (key === 'bridge') return { ...sections, 'bridge-name': '石刻桥名', 'bridge-craft': '铸铁栏花' };
+      if (key === 'yingwuzhou') return { 'yingwuzhou-detail': '横梁桥名', 'yingwuzhou-craft': '主缆与吊杆', 'yingwuzhou-tower': '江中主塔' };
+      return sections;
+    }
     function openPlate(id) {
-      const label = ATLAS_MODELS[current].details[id] || '全貌';
+      const label = plateTitles(current)[id] || '全貌';
       plate.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[id];
       plate.alt = title(current) + ' · ' + label;
       byId('study-title').textContent = plate.alt;
@@ -631,7 +663,7 @@
     }
     byId('study-open').onclick = () => {
       views.replaceChildren();
-      for (const [id, label] of [[current, '全貌'], ...Object.entries(ATLAS_MODELS[current].details)]) {
+      for (const [id, label] of [[current, '全貌'], ...Object.entries(plateTitles(current))]) {
         const button = document.createElement('button');
         button.dataset.view = id;
         button.textContent = label.split(' · ').at(-1);

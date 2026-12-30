@@ -239,14 +239,15 @@ function validateLandmarks(city) {
     if (sites[key] !== (directory[key].region === '桥梁' ? 2 : 1))
       throw new Error('Incomplete foundation or approach: ' + key);
   }
-  const required = ['gude', 'wuhanstation', 'chu', 'whu'];
+  const precincts = { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 6 };
+  const required = Object.keys(precincts);
   checkKeys('Grounds directory', Object.keys(city.atlasGrounds || {}), required);
   checkKeys('Grounds geometry', Object.keys(grounds), required);
   for (const key of required) {
     if (grounds[key] !== city.atlasGrounds[key]) throw new Error('Incomplete grounds: ' + key);
+    const groups = new Set(city.meshes.filter(item => item.atlasGround === key).map(item => item.group));
+    if (groups.size !== precincts[key]) throw new Error('Incomplete ' + key + ' grounds: ' + groups.size + '/' + precincts[key]);
   }
-  const campus = new Set(city.meshes.filter(item => item.atlasGround === 'whu').map(item => item.group));
-  if (campus.size !== 3) throw new Error('Incomplete campus grounds: ' + campus.size + '/3');
 }
 
 function validate(city) {

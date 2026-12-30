@@ -34,7 +34,7 @@ function mapSites() {
     "const hongshan = place(new THREE.Group(), AT.hongshan, .74, 0, '洪山宝塔', 'hongshan');",
     part('04-planting', 'function seeded(', 'async function buildVegetation('),
     part('05-runtime', 'function orbit(', 'const wudaAt'),
-    ...['gude', 'station', 'campus', 'chu'].map(name => read('04-' + name + '-grounds')),
+    ...['gude', 'station', 'campus', 'chu', 'transit', 'hankou'].map(name => read('04-' + name + '-grounds')),
     read('04-atlas'),
     'return { ...buildAtlasSites(), onLand, ATLAS_MODELS, ATLAS_SITES, atlasLayout, hongshan, app, scene };'
   ].join('\n');

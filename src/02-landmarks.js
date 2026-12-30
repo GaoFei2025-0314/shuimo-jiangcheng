@@ -18,6 +18,7 @@
     enamelWhite: ['#e4d9c6', '#fff7e6'],
     tvWhite: ['#c3c6be', '#fffcf0'], tvGlass: ['#425966', '#8ca8aa'],
     tvRed: ['#c84b3e', '#ff9163'], tvSteel: ['#697b7f', '#b3c4bd'],
+    sakuraPink: ['#b9667b', '#fac7d0'], riverAzure: ['#558ca5', '#acdaeb'],
     tvScreen: ['#243238', '#495958'],
     timber: ['#473831', '#a16f55'], vermilion: ['#623d34', '#b0785e'],
     chuTile: ['#8b3c28', '#dd8050'], chuLacquer: ['#6b3028', '#c05c43'],
@@ -82,6 +83,7 @@
     bridgeFinishes[key] = finish;
   }
   const landmarkReflect = {
+    sakuraPink: .16, riverAzure: .16,
     tvWhite: .17, tvGlass: .46, tvRed: .20, tvSteel: .33, tvScreen: .10,
     jhGranite: .14, jhTrim: .17, jhWindow: .11, jhDial: .26, jhRed: .15,
     wtBrick: .10, wtTrim: .07, wtGlass: .32, wtStone: .10, wtSash: .18,

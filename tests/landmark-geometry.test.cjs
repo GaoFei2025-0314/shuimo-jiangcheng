@@ -15,10 +15,10 @@ const { architectureGeometry, instancedPart, eachLandmarkCopy, placeTiemen } = c
 
 const atlas = compileFunction(source('architecture-atlas.gen') + '\nreturn ATLAS_MODELS')();
 
-async function study(key) {
+async function study(key, record = atlas[key]) {
   const group = new THREE.Group();
   const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
-  for (const part of (await (atlas[key] ? unpack(atlas[key]) : models))[key]) {
+  for (const part of (await (record ? unpack(record) : models))[key]) {
     if (part.level === 'far') continue;
     const geo = architectureGeometry(key, part);
     const obj = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
@@ -295,9 +295,9 @@ test('the gallery pairs Tiemen with Qingchuan at one scale without changing the 
 
 test('every added site is independently decodable with a location and complete set of studio plates', async () => {
   const sites = compileFunction(source('architecture-sites') + '\nreturn ATLAS_SITES')();
-  assert.equal(Object.keys(sites).length, 36);
+  assert.equal(Object.keys(sites).length, 52);
   assert.deepEqual(Object.keys(atlas).sort(), Object.keys(sites).sort());
-  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 36);
+  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 52);
   let size = 0;
   for (const [key, record] of Object.entries(atlas)) {
     const { point: [lon, lat], bearing, text } = sites[key];
@@ -346,7 +346,9 @@ test('new river crossings keep their metre-scale tower spacing and complete deck
   for (const [key, deck, height, towers] of [
     ['second', 1856, 124.02, [-200, 200]], ['erqi', 1732, 209, [-616, 0, 616]],
     ['yangsigang', 2630, 231.9, [-850, 850]], ['qingchuanbridge', 302.93, 79.93, []],
-    ['jianghanbridge', 322.37, 30.91, []]
+    ['jianghanbridge', 322.37, 30.91, []],
+    ['baishazhou', 1078, 174.75, [-309, 309]], ['tianxingzhou', 1092, 188.5, [-252, 252]],
+    ['gutian', 682, 76.63, [-126, 126]], ['yuehu', 500, 114.5, [-116, 116]]
   ]) {
     const {extent} = await study(key);
     const all = extent(), road = extent((_, material) => material === 'deck');
@@ -356,5 +358,91 @@ test('new river crossings keep their metre-scale tower spacing and complete deck
       const top = extent(p => Math.abs(p.z - z) < 10 && p.y > .9 * height);
       near((top.max.z + top.min.z) / 2, z, 1);
     }
+  }
+});
+
+test('the separate Yuehu decks clear the river and the two A pylons stand on opposite banks', async () => {
+  const { extent, roof } = await study('yuehu');
+  for (const side of [-1, 1]) {
+    const deck = extent((p, material) => p.x * side > 0 && material === 'deck');
+    near(deck.max.x - deck.min.x, 23.5, .04);
+    near(deck.max.z - deck.min.z, 500, .08);
+    near((deck.max.x + deck.min.x) / 2, 14.72 * side, .03);
+    near(roof(14.72 * side, 0), 24.25, .06);
+    const tower = extent(p => p.x * side > 0 && p.y > 100);
+    near(tower.max.y, side > 0 ? 114.5 : 110.5, .05);
+    near((tower.max.z + tower.min.z) / 2, -side * 116, .1);
+  }
+  assert.equal(roof(0, 0), undefined);
+});
+
+test('cable arrays preserve each stay plane and each pair of suspension rods', async () => {
+  for (const [key, expected, planes] of [
+    ['baishazhou', 192, 2], ['tianxingzhou', 192, 3], ['gutian', 244, 2], ['yuehu', 208, 4]
+  ]) {
+    const parts = (await unpack(atlas[key]))[key];
+    const cables = parts.find(p => p.material === 'tvWhite' && p.transforms?.length === expected * 12);
+    assert.ok(cables, key);
+    const positions = new Set(), across = new Set();
+    const mesh = instancedPart(architectureGeometry(key, cables), new THREE.MeshBasicMaterial(), cables.transforms);
+    const matrix = new THREE.Matrix4(), position = new THREE.Vector3();
+    for (let i = 0; i < mesh.count; i++) {
+      mesh.getMatrixAt(i, matrix);
+      position.setFromMatrixPosition(matrix);
+      across.add(position.x.toFixed(1));
+      positions.add([position.x, position.y, position.z].map(x => x.toFixed(2)).join(','));
+    }
+    assert.equal(positions.size, expected, key);
+    assert.equal(across.size, planes, key);
+  }
+});
+
+test('station clocks, theatre, paired sails and wheel preserve their independent heights', async () => {
+  for (const [key, height] of [
+    ['hankoustation', 47.6], ['wuchangstation', 46.86], ['whmuseum', 39.54],
+    ['hanshow', 74.96], ['wuhancenter', 438], ['eastlakeeye', 55], ['hubeiart', 30.105]
+  ]) near((await study(key)).extent().max.y, height, .06);
+  const wheel = (await unpack(atlas.eastlakeeye)).eastlakeeye;
+  // The rim shares its pink finish with the cabins. Only cabin pivots travel around the hub.
+  const cabins = wheel.find(p => p.material === 'sakuraPink' && p.transforms?.[10] > 50);
+  assert.equal(cabins.transforms.length, 28 * 12);
+  const cabin = instancedPart(architectureGeometry('eastlakeeye', cabins),
+    new THREE.MeshBasicMaterial(), cabins.transforms);
+  const first = new THREE.Matrix4(), current = new THREE.Matrix4();
+  cabin.getMatrixAt(0, first);
+  for (let i = 0; i < cabin.count; i++) {
+    cabin.getMatrixAt(i, current);
+    near(Math.hypot(current.elements[12], current.elements[13] - 29.931), 24.95, .01);
+    assert.deepEqual(current.elements.slice(0, 12), first.elements.slice(0, 12), 'gondolas stay plumb');
+  }
+});
+
+test('the separate Yingwuzhou gallery mesh keeps both 850 m spans and the deck grade', async () => {
+  const variants = compileFunction(source('architecture-studies.gen') + '\nreturn STUDIO_MODELS')();
+  assert.equal(variants.yingwuzhou.shots.length, 3);
+  const { extent } = await study('yingwuzhou', variants.yingwuzhou);
+  const road = extent((p, material) => material === 'tvGlass');
+  near(road.max.z - road.min.z, 2100, .1);
+  near(road.max.y, 54.15, .06);
+  for (const z of [-850, 0, 850]) {
+    const name = extent((p, material) => material === 'enamelWhite' && Math.abs(p.z - z) < 4 && p.y > 120);
+    near((name.min.z + name.max.z) / 2, z, .1);
+    near((name.min.y + name.max.y) / 2, z ? 129.6 : 147.6, 1.1);
+  }
+  const { extent: map } = await study('yingwuzhou');
+  assert.ok(map().max.z < 110, 'the map still meets its original approaches');
+});
+
+test('the stadium bowl stays open and the highest optical valley arch is on the southwest', async () => {
+  const stadium = await study('whsports'), square = await study('opticsvalley');
+  const crest = square.extent(p => p.y >= 39);
+  assert.ok(crest.max.x < -30 && crest.min.z > 5);
+  near(square.extent().max.y, 40, .3);
+  assert.ok(square.roof(0, 0) < 1.2);
+  near(stadium.extent().max.y, 54.681, .08);
+  assert.ok(stadium.roof(0, 0) < 2);
+  for (const d of [-1, 1]) {
+    assert.ok(stadium.roof(0, d * 85) > 36);
+    assert.ok(stadium.roof(d * 118, 0) > 22);
   }
 });

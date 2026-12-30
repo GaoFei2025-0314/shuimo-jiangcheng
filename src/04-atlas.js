@@ -73,6 +73,156 @@
       for (const i of [-1, -.43, .43, 1]) box('paleGranite', i * 5.82, 0, .95, 1.1, -.2, Math.abs(i) === 1 ? 6 : h);
       box('patina', 0, 0, 13.1, 1.6, 4.2, 5.3);
       box('stone', 0, 0, 6, 1.3, 5.3, 6.4);
+    } else if (key === 'alexander') {
+      hall(0, 0, 13.78, 15.7, 11.64, 'glaze', 'plaster');
+      hall(0, 9.1, 6.82, 5.7, 8.77, 'glaze', 'plaster');
+      part('paleGranite').cyl(4.34, 7.5, 0, 9.1, 0);
+      part('glaze').cone(4.59, 3.76, 0, 14.28, 0, UP);
+      part('plaqueGold').geo(new THREE.IcosahedronGeometry(1.18), 0, 16.76, 0);
+      box('plaster', 0, 0, .21, .21, 16.2, h);
+      box('plaster', 0, 0, 1.2, .21, h - .8, h - .6);
+    } else if (key === 'shanghaichurch') {
+      hall(0, -1, 28, 39, 11, 'redPantile', 'plaster');
+      hall(0, -1, 14, 39, h - 2.3, 'redPantile', 'plaster');
+      part('plaster').cyl(2.65, 18.7, -11, 9.35, -16.1);
+      part('redPantile').cone(2.85, 1.6, -11, 19.5, -16.1, UP);
+      box('plaster', 0, 15.71, .31, .32, 17.3, h);
+      box('plaster', 0, 15.71, 2, .32, h - 1.4, h - 1.1);
+    } else if (key === 'hankoustation') {
+      hall(0, -9, 182, 61, 21.4, 'qcSlate', 'plaster');
+      block(0, 4, 47, 53, 31, 'tvGlass', 'qcSlate');
+      for (const s of sides) {
+        block(30*s, 22, 14, 17, h - 7, 'plaster', 'paleGranite');
+        roof('qcSlate', 30*s, 22, 15.9, 18, h - 7, h, .13);
+      }
+    } else if (key === 'whmuseum') {
+      block(0, -1.6, 56, 65, 17.86, 'stone', 'qcSlate');
+      block(0, -39.8, 64, 15.5, 12.18, 'stone', 'qcSlate');
+      block(0, 3, 41, 39.5, 23.72, 'stone', 'qcSlate');
+      roof('tvGlass', 0, 3.21, 26.5, 26.5, 23.68, 36.33, .03);
+      box('tvSteel', 0, 3.21, .32, .32, 36.3, h);
+      for (const s of sides) block(s * 26.2, 23.5, 19.3, 47.4, 16.3, 'stone', 'qcSlate');
+      box('granite', 0, 46.6, 39, 40.9, 0, 5.075);
+    } else if (key === 'wuchangstation') {
+      box('tvGlass', 0, -2, 225, 63, 0, 27.4);
+      box('paleGranite', 0, 32, 236, 20, 6.8, 9);
+      for (const i of sides) {
+        roof('redPantile', 77*i, -4, 83, 63, 26.7, 34, .85);
+        for (const j of [17, 36]) box('plaster', i*j, 34, 9, 14, 0, 21);
+      }
+      box('tvGlass', 0, 0, 73, 64, 0, h - 9);
+      roof('redPantile', 0, 0, 86, 77, h - 10, h, .75);
+    } else if (key === 'whscience') {
+      block(x, 0, 321, 38, 12, 'tvWhite', 'granite');
+      part('tvWhite').place(new THREE.CylinderGeometry(1, 1, 1, 16).rotateX(Math.PI / 2),
+        -13.3, 12, 1.5, 38, 23, 57);
+      box('tvWhite', -108, 0, 12, 22, 11, 51);
+      box('tvSteel', -108, 0, .88, .88, 51, h);
+      for (const a of [57, 81]) box('tvGlass', a, 6, 5, 13, 11, 21);
+    } else if (key === 'wuhancenter') {
+      block(37.36, 69.2, 132.8, 51.8, 24, 'tvGlass', 'paleGranite');
+      // The two halves taper towards the skylight, with a higher lip at the northeast end.
+      for (const s of sides) {
+        for (const [a, b, u, v] of [[0, 142.7, 1, 1], [142.7, 283.4, 1, .95], [283.4, h - 7, .95, .78]]) {
+          const sail = new THREE.CylinderGeometry(1, 1, b - a, 16);
+          const p = sail.attributes.position;
+          for (let i = 0; i < p.count; i++) {
+            const t = p.getY(i) > 0 ? v : u, q = p.getZ(i);
+            const up = b === h - 7 && p.getY(i) > 0 ? q * 7 : 0;
+            p.setXYZ(i, (s * 14.1 + p.getX(i) * 19.2) * t, p.getY(i) + up, q * (14.1 * t + 19.2));
+          }
+          sail.computeVertexNormals();
+          part('tvGlass').geo(sail, 0, (a + b) * .5, 0);
+        }
+      }
+      for (const level of [83.2, 142.7, 213.1, 283.4]) {
+        part('tvSteel').cyl(level < 200 ? 33.45 : 32.4, 6, 0, level + 3, 0);
+      }
+    } else if (key === 'eastlakeeye') {
+      const hub = 29.931;
+      box('paleGranite', 0, 0, 28, 16.5, 0, 3.72);
+      part('tvGlass').geo(new THREE.CylinderGeometry(3.6, 3.6, 8, 12).rotateX(Math.PI / 2), 0, hub, 0);
+      for (const s of sides) for (const t of sides) {
+        part('tvWhite').beam(V(0, hub, 3.4 * s), V(8.4 * t, 3.72, s * 6.6), .98);
+      }
+      for (let j = 0; j < 28; j++) {
+        const point = i => V(24.95 * Math.sin(i * Math.PI / 14), hub + 24.95 * Math.cos(i * Math.PI / 14), 0);
+        const u = point(j);
+        part('tvWhite').beam(u, point(j + 1), .55);
+        part('tvWhite').beam(V(0, hub, 0), u, .22);
+        box('sakuraPink', u.x, 0, 2, 2.5, u.y - 1.99, u.y);
+      }
+    } else if (key === 'opticsvalley') {
+      // Principal section heights, counterclockwise from east in plan.
+      const sections = [[0,5,13],[21,8,17],[49,1,7],[97,9,21],[125,1,6],[143,4,10],[161,1,7],
+        [188,15,29],[200,19,40],[218,10,22],[239,1,7],[265,6,14],[301,1,6],[321,7,16],[341,1,6]];
+      part('paleGranite').geo(new THREE.CylinderGeometry(76.8, 76.8, .7, 36), 0, .14, 0);
+      part('pineNeedles').geo(new THREE.RingGeometry(39, 59, 36).rotateX(-Math.PI / 2), 0, .56, 0);
+      for (const t of [0, .5, 1]) {
+        const points = sections.map(([angle, low, high]) => {
+          const a = THREE.MathUtils.degToRad(angle), r = 45 + (t - .5) * Math.cos(6 * a) * 8;
+          return V(r * Math.cos(a), THREE.MathUtils.lerp(low, high, t), -r * Math.sin(a));
+        });
+        const line = new THREE.CatmullRomCurve3(points, true);
+        part(t === .5 ? 'tvSteel' : 'tvWhite').geo(new THREE.TubeGeometry(line, 48, 1.52, 4, true), 0, 0, 0);
+      }
+    } else if (key === 'whsports') {
+      // Four open stands. The long roofs rise to 54.68 m, the goal ends to 39 m.
+      const disc = new THREE.CylinderGeometry(1, 1, 1, 28);
+      part('paleGranite').place(disc, 0, .35, 0, 157, .84, 139);
+      part('wtTrim').place(disc, 0, .86, 0, 90, .48, 49);
+      box('pineNeedles', 0, 0, 105, 68, 1, 1.25);
+      for (const s of sides) for (const t of sides) {
+        const height = s === 1 && t === 1 ? 46.3 : 40.55;
+        part('tvSteel').cyl(5.4, height, 97.75 * s, height / 2, 74.39 * t);
+      }
+      for (const side of [true, false]) {
+        const bays = side ? 16 : 12, rim = [], edge = [], heel = [], lower = [], toe = [];
+        for (let j = 0; j <= bays * 2; j++) {
+          const t = j / bays - 1, u = t * t, a = t * (side ? .853 : .938), r = side ? 124 : 84.2;
+          const x = r * Math.sin(a), z = r * Math.cos(a) + (side ? 0 : 56);
+          const y = side ? 36.63 - 12.31 * u : 26.27 - 2.36 * u;
+          heel.push(V(x, y, z));
+          edge.push(V(x, j % 2 ? side ? h - 21.52 * u : 39 - 6.29 * u : y, z));
+          lower.push(V(x * .94, 0, z * .94));
+          rim.push(side ? V(t * 72.45, 46.71 - 20.43 * u, 71.46 - 19.91 * u - 3.2 * u * u)
+            : V(t * 46.1, 30.5 - 4.22 * u, 102 - 23.5 * u));
+          toe.push(side ? V(t * 67, 1.3, 59 - 15 * u) : V(t * 42, 1.3, 92 - 18 * u));
+        }
+        for (const [mat, a, b] of [['tvWhite', edge, rim], ['paleGranite', lower, heel], ['tvRed', heel, toe]]) {
+          const mesh = new THREE.PlaneGeometry(1, 1, 2 * bays, 1);
+          mesh.setFromPoints(b.concat(a)).computeVertexNormals();
+          for (const q of [0, Math.PI]) part(mat).place(mesh, 0, 0, 0, 1, 1, 1, q + (side ? 0 : Math.PI / 2));
+        }
+      }
+    } else if (key === 'hubeiart') {
+      block(-5.3, -15.37, 116.77, 26.76, 24.5);
+      block(8.7, 3.2, 100.6, 16.2, h, 'paleGranite', 'paleGranite');
+      const arc = (mat, rx, rz, low, high) => {
+        const shell = new THREE.CylinderGeometry(1, 1, 1, 20, 1, false, -Math.PI / 2, Math.PI);
+        part(mat).place(shell, 2.21, (high + low) / 2, 11.302, rx, high - low, rz);
+      };
+      arc('tvGlass', 36.75, 27.52, 0, 11.21);
+      arc('paleGranite', 43.9, 34.59, 11.09, 11.72);
+      for (let i = -10; i <= 10; i++) {
+        const a = Math.PI * i / 20;
+        box('tvWhite', 2.21 + Math.sin(a) * 42.4, 11.3 + Math.cos(a) * 33.3, .8, .97, 0, 11.4, a);
+      }
+      part('jhGranite').cyl(11, 6.73, -21.38, 15.05, 23.17);
+    } else if (key === 'hanshow') {
+      part('tvRed').cyl(54.3, 49.4, 0, 42.24, 0);
+      part('tvWhite').cyl(54.4, 17.6, 0, 8.8, 0);
+      part('tvScreen').cyl(29.2, 10, 0, 70, 0);
+      // The eight steel ellipses share a vertical cylinder, rotating 45° at each crossing.
+      for (let i = 0; i < 8; i++) {
+        const ring = new THREE.CylinderGeometry(55, 55, .8, 24, 1, true);
+        const a = (i + .5) * Math.PI / 4, p = ring.attributes.position;
+        for (let j = 0; j < p.count; j++) {
+          p.setY(j, p.getY(j) + .4582576 * (p.getX(j) * Math.sin(a) + p.getZ(j) * Math.cos(a)));
+        }
+        ring.computeVertexNormals();
+        part('paleGranite').geo(ring, 0, 42.24, 0);
+      }
     } else if (key === 'greenland') {
       for (const [a, b, r0, r1] of [[0, 155, 1, 1.04], [155, 315, 1.04, .98], [315, h, .98, .82]]) {
         const shell = new THREE.CylinderGeometry(34 * r1, 34 * r0, b - a, 12);
@@ -177,7 +327,11 @@
     erqi: [-866, 866, 33.6, 42.8],
     yangsigang: [-1315, 1315, 35.25, 56.09],
     qingchuanbridge: [-151.465, 151.465, 19.54, 20.75],
-    jianghanbridge: [-161.185, 161.185, 34, 21.03]
+    jianghanbridge: [-161.185, 161.185, 34, 21.03],
+    baishazhou: [-539, 539, 26.5, 38.9],
+    tianxingzhou: [-546, 546, 27, 54.85],
+    gutian: [-341, 341, 41, 20.85],
+    yuehu: [-254, 246, 52.94, 24.25]
   };
   function atlasSpan(key, part, box, h) {
     const [a, b, width, y] = riverSections[key];
@@ -191,8 +345,65 @@
     const piers = list => {
       for (const station of list) box('granite', 0, station, width * .75, 5, 0, y - 2);
     };
-    box('deck', 0, (a + b) / 2, width, b - a, y - 3, y);
-    if (key === 'second' || key === 'erqi') {
+    if (key !== 'yuehu') box('deck', 0, (a + b) / 2, width, b - a, y - 3, y);
+    if (key === 'baishazhou' || key === 'tianxingzhou') {
+      const rail = key === 'tianxingzhou', gap = rail ? 252 : 309;
+      piers(rail ? [-544, -448, 448, 544] : [-536, -489, 489, 536]);
+      if (rail) {
+        box('tvSteel', 0, 0, 30, b - a, 38, 40);
+        for (const s of sides) for (let i = -13; i < 13; i++) {
+          members('bridgeSteel', s * 15, [i * 42, 38], [(i+1)*42, y, 2.1]);
+        }
+      }
+      for (const side of sides) {
+        const at = side * gap;
+        for (const s of sides) {
+          const foot = s * (rail ? 21 : 15.5), shaft = s * (rail ? 4 : 3);
+          const fulcrum = rail ? 37 : y;
+          part('tvWhite').beam(V(s * 10, 0, at), V(foot, fulcrum, at), rail ? 8 : 6);
+          part('tvWhite').beam(V(foot, fulcrum, at), V(shaft, rail ? 114 : h, at), rail ? 7 : 4.6);
+          for (const k of sides) for (let i = 0; i < 6; i++) {
+            const outer = side === k, z = at + k * (rail ? 238 : outer ? 222 : 302) * (1 - .152 * i);
+            const x = rail ? shaft : s * (3.5 + i * .87);
+            part('tvWhite').beam(V(x, h - 5 - i * 10, at), V(s * half, y, z), 1.04);
+          }
+        }
+        if (rail) box('tvWhite', 0, at, 14, 8, 111, h);
+        else box('tvWhite', 0, at, 20, 5, 98, 102.5);
+        box('granite', 0, at, rail ? 45 : 34, 9, rail ? 30 : 32, rail ? 37 : 36);
+      }
+    } else if (key === 'gutian') {
+      piers([-338, -293, -236, -126, 126, 236, 293, 338]);
+      for (const s of sides) {
+        const x = 21 * s, curve = [[-236, y + .6]];
+        for (let i = -8; i <= 8; i++) {
+          const z = i * 15.75, top = y + 4.3 + 42 * (i / 8) ** 2;
+          curve.push([z, top, 1.02]);
+          if (Math.abs(i) < 8) members('riverAzure', x, [z, y], [z, top, .54]);
+        }
+        members('riverAzure', x, ...curve, [236, y + .6, 1.04]);
+        for (const k of sides) {
+          box('riverAzure', x, k * 126, 6.2, 7, y - 2, h - 7);
+          part('riverAzure').cone(5.3, 7, x, h - 3.5, k * 126, UP);
+        }
+        box('riverAzure', 0, s * 126, 43, 6, y + 37, y + 41);
+      }
+    } else if (key === 'yuehu') {
+      for (const k of sides) {
+        const x = 14.72 * k, at = -116 * k, high = k === 1 ? 114.5 : 110.5;
+        box('deck', x, 0, 23.5, b - a, y - 2.24, y);
+        for (const z of [-251, -225, -191, -116, 116, 186, 226, 244]) box('granite', x, z, 16, 4.5, 0, y - 2);
+        for (const s of sides) {
+          const foot = x + s * 13.15;
+          part('tvWhite').beam(V(x + s * 9, 0, at), V(foot, y, at), 4.7);
+          part('tvWhite').beam(V(foot, y, at), V(x + s * 1.6, high, at), 3.36);
+          for (const t of sides) for (let i = 0; i < 6; i++) {
+            const z = at + t * (k === t ? 225 : 126) * (1 - .15 * i);
+            part('tvWhite').beam(V(x + s * (1.8 + i), high - 5 - i * 7, at), V(x + 11.2 * s, y, z), .78);
+          }
+        }
+      }
+    } else if (key === 'second' || key === 'erqi') {
       const tall = key === 'erqi';
       piers(tall ? [-863, -776, 776, 863] : [-1135,-1018,-898,-778,-635,-505,-380,380,505,635,716]);
       for (const at of tall ? [-616, 0, 616] : [-200, 200]) {
@@ -293,18 +504,21 @@
         // The model ends at the last span. Continue a short sloping approach to land on each bank.
         const [a, b, width, top] = bridge;
         const approaches = new Acc(), supports = new Acc(), ends = [];
+        const carriageways = key === 'yuehu' ? [[-14.72, 23.5], [14.72, 23.5]] : [[0, width]];
         for (const edge of [a, b]) {
           const run = Math.max(64, top * 4.6), v = edge + Math.sign(edge) * run;
-          const end = world(0, v);
-          const bottom = (terrainTop(end.x, end.z) + .035) / scale;
-          const slab = new THREE.BoxGeometry(width, 1.65, Math.hypot(run, top - bottom));
-          slab.rotateX(Math.atan2((top - bottom) * Math.sign(edge), run));
-          approaches.geo(slab, 0, (top + bottom) / 2 - .81, (v + edge) / 2);
-          for (const f of [.01, .34, .67]) {
-            const y = THREE.MathUtils.lerp(top, bottom, f) - 1;
-            supports.box(width * .62, y, 4, 0, y / 2, THREE.MathUtils.lerp(edge, v, f));
+          for (const [offset, deckWidth] of carriageways) {
+            const end = world(offset, v);
+            const bottom = (terrainTop(end.x, end.z) + .035) / scale;
+            const slab = new THREE.BoxGeometry(deckWidth, 1.65, Math.hypot(run, top - bottom));
+            slab.rotateX(Math.atan2((top - bottom) * Math.sign(edge), run));
+            approaches.geo(slab, offset, (top + bottom) / 2 - .81, (v + edge) / 2);
+            for (const f of [.01, .34, .67]) {
+              const y = THREE.MathUtils.lerp(top, bottom, f) - 1;
+              supports.box(deckWidth * .62, y, 4, offset, y / 2, THREE.MathUtils.lerp(edge, v, f));
+            }
           }
-          ends.push(end);
+          ends.push(world(0, v));
         }
         spans.push(ends);
         base.add(approaches.mesh(M.bankStone, false), supports.mesh(M.bankStone, false));
@@ -345,6 +559,8 @@
     buildStationGrounds(sites.get('wuhanstation'));
     buildCampusGrounds(sites);
     buildChuGrounds(sites);
+    buildTransitGrounds(sites);
+    buildHankouGrounds(sites);
 
     // Keep at most the selected model and the nearest visible neighbour in memory.
     // Release mesh buffers when leaving a district. Materials belong to the map.

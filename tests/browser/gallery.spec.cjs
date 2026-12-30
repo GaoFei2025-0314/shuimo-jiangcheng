@@ -55,7 +55,7 @@ test('the First Bridge gallery switches between the full span, a pier and the Wu
   expect(await page.evaluate(() => window.__testControls.maxZoom)).toBe(6);
 });
 
-test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 51 sites', async ({ page }) => {
+test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 67 sites', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#unknown');
@@ -72,7 +72,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
   await page.locator('#gallery-grid').click();
   await expect(page.locator('#gallery-index')).toBeVisible();
   const options = page.locator('#gallery-list button[data-key]');
-  await expect(options).toHaveCount(51);
+  await expect(options).toHaveCount(67);
   const keys = await options.evaluateAll(buttons => buttons.map(b => b.dataset.key));
   await page.locator('#gallery-list button[data-key="bridge"]').click();
   await expect(page.locator('#gallery-index')).toBeHidden();
@@ -84,7 +84,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
     await page.locator('#gallery-next').click();
     await expect(page).not.toHaveURL(previous);
   }
-  expect(visited.size).toBe(51);
+  expect(visited.size).toBe(67);
   expect([...visited].sort()).toEqual(keys.sort());
   await expectGallery(page, 'bridge', '长江大桥');
   await page.locator('#gallery-prev').click();
@@ -131,7 +131,7 @@ test('new sites can be filtered, inspected up close and found again on the map',
   await page.locator('#gallery-grid').click();
   await page.locator('#gallery-regions').getByRole('button', { name: '桥梁' }).click();
   const options = page.locator('#gallery-list button:visible');
-  await expect(options).toHaveCount(7);
+  await expect(options).toHaveCount(11);
   await page.locator('#gallery-list [data-key="erqi"]').click();
   await expectGallery(page, 'erqi', '二七长江大桥');
   await page.locator('#bridge-views [data-shot="pier"]').click();

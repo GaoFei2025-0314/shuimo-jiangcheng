@@ -3224,6 +3224,7 @@
       apartment: [[-240.52,24.59], [-242.97,11.21], [-40.09,71.99], [-228.64,-3.27]]
     };
     const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus) && !riverSections[g.userData.focus])
+      .concat(scene.children.filter(g => g.userData.atlasGround === 'transit'))
       .map(g => { g.updateMatrixWorld(true); return new THREE.Box3().setFromObject(g).expandByScalar(2.2); });
     // 核心区遮罩只裁 district() 中被新布局占用的网格屋舍；步行保护圈以 walk 镜头和手工贴合屋位为圆心。
     cityGround.landmarkBoxes = landmarks;

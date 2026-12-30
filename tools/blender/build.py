@@ -297,7 +297,7 @@ def encode_scene(scene):
     return result
 
 
-def studio(scene, name):
+def studio(scene, name, study=None):
     """Soft daylight and a paper-coloured ground, kept editable with the subject."""
     wide = name in ("bridge", "yingwuzhou", "chugate", "chumarket", *atlas.BRIDGES)
     scene.render.resolution_x, scene.render.resolution_y = (1680, 700) if wide else (1120, 960)
@@ -305,7 +305,8 @@ def studio(scene, name):
                   "tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
                   "yingwuzhou": (2.9, -1.03, .89), "guiyuan": (.54, -1, .78),
                   "wuda": (.42, -1, .47)}
-    study = STUDIES.get(name)
+    study = study or STUDIES.get(name)
+    river = name in atlas.BRIDGES or (name == 'yingwuzhou' and bool(study))
     direction = Vector(study.DIRECTION if study else directions.get(name, (.54, -1.28, .53))).normalized()
     rotation = (-direction).to_track_quat("-Z", "Y")
     side, up = rotation @ Vector((1,0,0)), rotation @ Vector((0,1,0))
@@ -317,7 +318,7 @@ def studio(scene, name):
     aspect = scene.render.resolution_x / scene.render.resolution_y
     width = max(ranges[0][1]-ranges[0][0], (ranges[1][1]-ranges[1][0])*aspect) * 1.13
     cam = viewpoint(scene, "建筑全貌", target, direction, width)
-    if name in atlas.BRIDGES:
+    if river:
         cam.data.clip_end = max(12000, width * 7)
     scene.camera = cam
     world = bpy.data.worlds.new("Warm sky")
@@ -358,7 +359,7 @@ def studio(scene, name):
         light.color = (1, .887, .74)
         sun.rotation_euler = Vector((.89, .71, -.81)).to_track_quat("-Z", "Y").to_euler()
     floor = mesh.Part("Ground for studio photography", "stone")
-    floor_size = max(16000, width * 7) if name in atlas.BRIDGES else 3600
+    floor_size = max(16000, width * 7) if river else 3600
     floor.box((0, 0, -.56), (floor_size, floor_size, 1))
     obj = floor.finish()
     paper = bpy.data.materials.new("Studio / warm paper")
@@ -372,11 +373,11 @@ def studio(scene, name):
     obj.data.materials[0] = paper
     del obj["ink_material"]
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 24 if name in atlas.BRIDGES else 12
+    scene.cycles.samples = 24 if river else 12
     # The stays project to sub-pixel strokes on a full river crossing.
     # A wide denoising kernel erases alternating cables and individual hangers.
-    scene.cycles.use_denoising = name not in atlas.BRIDGES
-    if name in atlas.BRIDGES:
+    scene.cycles.use_denoising = not river
+    if river:
         scene.cycles.filter_width = 1.04
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
@@ -437,19 +438,19 @@ def atlas_frame(name, scene, study):
     if name == "baotong":
         hall = landmarks.hongshan.MAIN_HALL
         frame["court"] = [*scene_axes(hall), hall[3]]
-    if name in atlas.BRIDGES:
+    if name in atlas.BRIDGES or name == "yingwuzhou":
         frame["shots"] = [{"at": scene_axes(at), "eye": scene_axes(eye), "width": w, "height": round(w * 680 / 1120, 2)}
                           for _, _, at, eye, w in study.DETAILS]
     return frame
 
 
-def bake_model(name, create, render=True, framing=None):
+def bake_model(name, create, render=True, framing=None, *, variant=None):
     window = bpy.context.window
     previous_scene = window.scene
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        study = STUDIES.get(name)
+        study = variant or STUDIES.get(name)
         split_web = bool(study) or name in ("tower", "qc", "tv", "customs", "watertower", "yingwuzhou", "chutian")
         if name == "hongshan":
             # Both views mount the same hall from its independent atlas record.
@@ -485,7 +486,7 @@ def bake_model(name, create, render=True, framing=None):
             scene.render.resolution_x, scene.render.resolution_y = 1120, 680
             plates["bridge-detail"] = plate(scene, "bridge-detail")
         if name in landmarks.BUILDERS or study:
-            studio(scene, name)
+            studio(scene, name, study)
             details = []
             if study:
                 for suffix, label, center, angle, width in study.DETAILS:
@@ -527,17 +528,13 @@ def bake_model(name, create, render=True, framing=None):
                                 (5.90, -49.80435, 14.77), (1, -.14, .11), 3.6)))
                 details.append(("bridge-name", viewpoint(scene, "武昌桥头「長江大橋」石刻",
                                 (5.67, 86.24, 12.652), (-1, -.075, .075), 2.61, distance=2.4)))
-            elif name == "yingwuzhou":
-                details.append(("yingwuzhou-craft", viewpoint(scene, "主缆、吊杆与边梁",
-                                (7.40, -34, 10.6), (.66, .70, .28), 11.8)))
-                details.append(("yingwuzhou-detail", viewpoint(scene, "中央主塔横梁桥名",
-                                (0, -1.09, 33.45), (.12, -1, .07), 24)))
-            mesh.save_project(scene, OUTPUT / (name + ".blend"))
-            if not render:
+            filename = name + ("_metric" if variant else "")
+            mesh.save_project(scene, OUTPUT / (filename + ".blend"))
+            if not render or (name == "yingwuzhou" and not variant):
                 return web, plates
             if name != "bridge":  # The metre-scale model supplies the main and detail plates.
                 plates[name] = plate(scene, name)
-            if name in atlas.BRIDGES:
+            if name in atlas.BRIDGES or variant:
                 scene.cycles.use_denoising = True
             for key, camera in details:
                 scene.camera = camera
@@ -689,6 +686,18 @@ def build(only=None, render=True):
             continue
         web[name], model_plates = bake_model(name, create, render)
         plates.update(model_plates)
+    if "yingwuzhou" in web:
+        # The city compresses its deck into the river reach. Keep the two
+        # 850 m spans separate so the gallery alone pays the decoding cost.
+        import yingwuzhou_metric as suspension
+        importlib.reload(suspension)
+        frame = {}
+        geometry, images = bake_model("yingwuzhou", suspension.build, render, frame, variant=suspension)
+        variant = {**architecture_codec.encode_architecture({"yingwuzhou": geometry}), **frame}
+        source = "// Generated by tools/blender/build.py. Metric gallery meshes.\nconst STUDIO_MODELS = "
+        source += json.dumps({"yingwuzhou": variant}, indent=2, ensure_ascii=False) + ";\n"
+        (ROOT / "src" / "architecture-studies.gen.js").write_text(source, encoding="utf-8")
+        plates.update(images)
     fresh = architecture_codec.split_blocks(architecture_codec.encode_architecture(web))
     packed = architecture_codec.join_blocks({name: fresh.get(name) or kept[name] for name in models})
     plate_file.write_text(plate_prefix + json.dumps(plates, indent=2) + ";\n", encoding="utf-8")
