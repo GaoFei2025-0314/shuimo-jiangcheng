@@ -21,6 +21,7 @@
   };
 
   for (const [key, { title, mark }] of Object.entries(ATLAS_SITES)) {
+    if (exhibitKey(key) !== key) continue;
     SITE_NAMES[key] = { nav: null, mark, title };
     Object.assign(LANDMARK_PLATES, ATLAS_MODELS[key].plates);
   }
@@ -71,6 +72,7 @@
       ['hongshan', hongshan, 2], ['watertower', watertower, 2], ['museum', museum, 2],
       ['honglou', honglou, 2], ['yingwuzhou', yingwuzhou, 2], ['guiyuan', guiyuan, 2], ['qintai', qintai, 2],
       ...Array.from(cityAtlas.sites.values(), site => [site.key, site.base, 3])
+        .filter(([key]) => exhibitKey(key) === key)
     ].map(([key, model, tier]) => {
       const label = SITE_NAMES[key].mark;
       const el = document.createElement('button');

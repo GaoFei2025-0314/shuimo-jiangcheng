@@ -30,7 +30,9 @@
     guiyuan:    orbit(AT.guiyuan, 5, 135, 21, 29),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
-  for (const { key, view } of cityAtlas.sites.values()) VIEWS[key] = view;
+  for (const { key, view } of cityAtlas.sites.values()) {
+    if (exhibitKey(key) === key) VIEWS[key] = view;
+  }
   const townText = '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。';
   const pedestalText = townText + '沙盘外沿取武汉市界之形，放大三镇，江湖方位依实测。';
   const COPY_TEXT = {
@@ -53,17 +55,20 @@
     guiyuan:    '始建于清顺治十五年（一六五八年），以五百罗汉堂闻名，武汉四大丛林之一。',
     qintai:     '相传春秋时俞伯牙在此鼓琴，钟子期听出「高山流水」，二人结为知音。台在龟山西麓，临月湖。'
   };
-  for (const [key, site] of Object.entries(ATLAS_SITES)) COPY_TEXT[key] = site.text;
+  for (const [key, site] of Object.entries(ATLAS_SITES)) {
+    if (exhibitKey(key) === key) COPY_TEXT[key] = site.text;
+  }
   const COPY = Object.fromEntries(Object.entries(COPY_TEXT).map(([k, text]) => [k, [SITE_NAMES[k].title, text]]));
-  // The ridge has its own close views, without six overlapping map labels.
+  // The bell and Yue Fei square have close views within the Baiyun spread.
   for (const asset of towerRidge.assets) {
     const key = asset.userData.parkAsset;
+    if (!RIDGE_STUDIES[key]) continue;
     const centre = new THREE.Box3().setFromObject(asset).getCenter(new THREE.Vector3());
     const angle = THREE.MathUtils.radToDeg(asset.rotation.y);
     // Alternate sides of the path where the previous roof or the tower would
     // otherwise block the view. Bearings are offsets from each entrance.
-    const azimuth = { park_bell: -34, park_spring: -28, park_winter: 40, park_yuefei: 31 };
-    VIEWS[key] = orbit(centre, centre.y, 12, angle + (azimuth[key] ?? 34), RIDGE_STUDIES[key].west ? 14 : 17);
+    const azimuth = { park_bell: -34, park_yuefei: 31 };
+    VIEWS[key] = orbit(centre, centre.y, 12, angle + azimuth[key], 17);
     COPY[key] = [asset.name, ridgePlates.find(p => p.plate === key).caption];
   }
   const captureMode = /[?&]capture=1\b/.test(location.search);
@@ -611,7 +616,7 @@
     return parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : 'core';
   }
   function restoreWalkFromHash(){
-    const parsed = parseMapHash(location.hash, VIEWS, walkViews);
+    const parsed = parseMapHash(location.hash, VIEWS, walkViews, SCENERY_PARENTS);
     applySeasonState(parsed.season, { announce: false });
     applyBaseState(parsed.base, { refit: true, announce: false, animate: false });
     if (parsed.walk) {
@@ -668,7 +673,7 @@
   // 已在全城预设视角时，「回全城」标为不可用并写明原因。
   const resetView = document.getElementById('reset-view');
   function sharedView() {
-    const parsed = parseMapHash(location.hash, VIEWS, walkViews);
+    const parsed = parseMapHash(location.hash, VIEWS, walkViews, SCENERY_PARENTS);
     return parsed.view && Object.hasOwn(COPY, parsed.view) ? parsed.view : null;
   }
   function syncViewState() {
@@ -1049,7 +1054,7 @@
     }
   });
   function enterScene() {
-    const parsed = parseMapHash(location.hash, VIEWS, walkViews);
+    const parsed = parseMapHash(location.hash, VIEWS, walkViews, SCENERY_PARENTS);
     applySeasonState(parsed.season, { immediate: true, announce: false });
     applyBaseState(parsed.base, { refit: false, announce: false });
     if (parsed.base === 'pedestal') refreshLayout(false);
@@ -1081,7 +1086,10 @@
 
   /* ═════════ 十四、点选 ═════════ */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById('tip');
-  const sitePickables = [...pickables, ...towerPark.assets, ...towerRidge.assets];
+  const sitePickables = [...pickables, ...towerPark.assets, ...towerRidge.assets].filter(object => {
+    const key = object.userData.parkAsset || object.userData.focus;
+    return exhibitKey(key) === key;
+  });
   function clearTip() {
     hoverEv = null;
     tip.style.opacity = 0;

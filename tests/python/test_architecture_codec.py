@@ -114,6 +114,21 @@ class ArchitectureCodecTests(unittest.TestCase):
 class AtlasArchiveTests(unittest.TestCase):
     """Partial Blender builds must leave all other geometry and views untouched."""
 
+    def test_scenery_retains_mesh_without_plates_after_partial_rebuild(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from tools.blender.atlas import exhibit_plates, read_archive, write_archive
+
+        mesh = {"layout": [["whugate", []]], "data": "mesh"}
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "models.js"
+            write_archive(path, {"whugate": {**mesh, "plates": {"whugate": "a", "whugate-name": "b"},
+                                             "details": {"whugate-name": "题额"}}})
+            self.assertEqual(read_archive(path)["whugate"], {**mesh, "plates": {}, "details": {}})
+        plates = {"park_cranes": "a", "park_summer-reverse": "b", "chutian-phoenix": "c",
+                  "chutian-plaque": "d", "park_stupa": "e"}
+        self.assertEqual(exhibit_plates(plates), {"chutian-plaque": "d", "park_stupa": "e"})
+
     def test_update_one_model(self):
         from tools.blender.atlas import read_archive, write_archive
         from tempfile import TemporaryDirectory

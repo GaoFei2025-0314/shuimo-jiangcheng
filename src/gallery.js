@@ -1,7 +1,7 @@
   // 附属建筑可以单独查看和下载，回到地图时与所属景区合在一张册页。
-  function atlasView(key) { return COMPANION_SITES[key]?.view || (key === 'lake' ? 'xingyin' : key); }
+  function atlasView(key) { return COMPANION_SITES[key]?.view || (key === 'lake' ? 'xingyin' : exhibitKey(key)); }
   const galleryKeys = window.wuhanStudio?.order || [
-    ...Object.keys(LANDMARK_PLATES).filter(key => !COMPANION_SITES[key] && Object.hasOwn(SITE_NAMES, atlasView(key))),
+    ...Object.keys(LANDMARK_PLATES).filter(key => key === exhibitKey(key) && !COMPANION_SITES[key] && Object.hasOwn(SITE_NAMES, atlasView(key))),
     ...Object.keys(COMPANION_SITES)
   ];
   const atlasKeys = galleryKeys.filter(key => !COMPANION_SITES[key]);
@@ -16,7 +16,7 @@
     honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
     tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
       ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
-    chutian: [['chutian-phoenix','看屋脊与铜凤'], ['chutian-plaque','看五层题匾与檐铃']],
+    chutian: [['chutian-plaque','看五层题匾与檐铃']],
     customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
     watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
     tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']],
@@ -26,38 +26,19 @@
   const westCourt = [
     { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
     { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' },
-    { plate: 'park_paifang', label: '三楚一楼', caption: '四根朱柱分出三间，西面额题「三楚一樓」。' },
-    { plate: 'park_paifang-reverse', label: '牌坊背面', caption: '从主楼回望，牌坊东面题「江山入畫」。' },
     { plate: 'park_pavilion', label: '瞰川亭', caption: '南侧瞰川亭坐南朝北，八根朱柱围合出开敞的亭心。' },
-    { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' },
-    { plate: 'park_cranes', label: '黄鹤归来', caption: '归鹤池里，一高一低两只铜鹤立在龟背上。' },
-    { plate: 'park_cranes-back', label: '双鹤背面', caption: '转到背面，可以沿着垂下的尾羽看到盘在龟甲上的蛇身。' },
-    { plate: 'park_cranes-base', label: '龟蛇底座', caption: '高鹤一足前屈，脚爪按住昂起的蛇头。' }
+    { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' }
   ];
   const passPlates = [
     { plate: 'tiemen', label: '铁门关', caption: '铁门关横跨洗马长街，通高二十六米。关楼立在三座拱门上，中央关体向前突出。' },
     { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
     { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
   ];
-  const ridgePlates = Object.entries(RIDGE_STUDIES).flatMap(([key, entry]) => {
-    const label = entry.title.split(' · ').at(-1);
-    const caption = entry.caption || '沿山脊由西向东，' + label + '的西额刻着「' + entry.west + '」。';
-    const details = entry.details || [
-      ['reverse', label + '东面', '从东面回望，' + label + '的题额是「' + entry.east + '」。'],
-      ['carving', label + '鹤纹', '近看题额下方的镂花石枋和两边的石雕鹤纹。']
-    ];
-    return [{ plate: key, label, caption }, ...details.map(([suffix, label, caption]) =>
-      ({ plate: key + '-' + suffix, label, caption }))];
-  });
-  const companionPlates = {
-    tower: westCourt,
-    baiyun: ridgePlates,
-    qc: passPlates,
-    chutian: [
-      { plate: 'moshan_gate', label: '磨山双凤标', caption: '沿着山路来到台下，石座上的一对铜凤相向而立。' },
-      { plate: 'moshan_gate-scroll', label: '铜凤卷羽', caption: '铜凤的长尾向上卷起，几枝羽翎围出镂空的弧线。' }
-    ]
-  };
+  const ridgePlates = Object.entries(RIDGE_STUDIES).flatMap(([key, { title, caption, details }]) => [
+    { plate: key, label: title, caption },
+    ...details.map(([suffix, label, caption]) => ({ plate: key + '-' + suffix, label, caption }))
+  ]);
+  const companionPlates = { tower: westCourt, baiyun: ridgePlates, qc: passPlates };
   // A plate has one owner in the catalogue. A parent exhibit can also
   // show its courtyard views without duplicating the image data.
   function studyTitles(key) {
@@ -390,8 +371,7 @@
     const directions = {
       customs: [.5, .28, 1], watertower: [-.44, .17, 1],
       qc: [-.175, .345, 1], honglou: [.38, .35, 1],
-      tiemen: [.42, .23, 1], moshan_gate: [.19, .23, 1],
-      park_cranes: [-.48, .20, 1], park_stupa: [.37, .2, 1], park_paifang: [.25, .16, 1],
+      tiemen: [.42, .23, 1], park_stupa: [.37, .2, 1],
       park_pavilion: [.21, .22, 1], park_pavilion_north: [-.21, .22, 1],
       tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
@@ -551,6 +531,7 @@
     const title = key => COMPANION_SITES[key]?.title ||
       (key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title);
     async function show(key) {
+      key = exhibitKey(key);
       if (!galleryKeys.includes(key)) key = 'tower';
       const request = ++ticket;
       requested = key;

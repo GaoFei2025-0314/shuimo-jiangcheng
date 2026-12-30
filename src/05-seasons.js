@@ -47,7 +47,7 @@
     return serialized ? '#' + serialized : '';
   }
 
-  function parseMapHash(hash, validViews, validWalks) {
+  function parseMapHash(hash, validViews, validWalks, aliases) {
     const raw = String(hash || '');
     const params = new URLSearchParams(raw.replace(/^#/, ''));
     const hasOwnKey = (table, candidate) =>
@@ -58,7 +58,8 @@
     const base = rawBase === 'pedestal' ? 'pedestal' : 'scroll';
     const rawWalk = params.get('walk');
     const walk = hasOwnKey(validWalks, rawWalk) ? rawWalk : null;
-    const rawView = params.get('view');
+    const requested = params.get('view');
+    const rawView = hasOwnKey(aliases, requested) ? aliases[requested] : requested;
     const view = !walk && hasOwnKey(validViews, rawView) ? rawView : null;
     const canonical = formatMapHash({ view: view || 'core', walk, season, base });
     const dirty = Boolean(raw && raw !== '#' && raw !== canonical);

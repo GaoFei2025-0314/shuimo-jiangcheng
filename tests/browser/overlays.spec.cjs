@@ -102,7 +102,7 @@ test('second-tier landmarks stay out of the city view and appear on approach', a
   const tier2 = ['行吟阁', '洪山宝塔', '汉口水塔', '省博物馆', '红楼', '鹦鹉洲大桥', '归元寺', '古琴台'].map(n => '移至' + n);
   const shown = () => page.locator('.mark').evaluateAll(marks => marks
     .filter(m => getComputedStyle(m).visibility === 'visible').map(m => m.getAttribute('aria-label')));
-  await expect(page.locator('.mark')).toHaveCount(77);
+  await expect(page.locator('.mark')).toHaveCount(76);
   await expect.poll(async () => { const s = await shown(); return s.length > 0 && s.every(n => !tier2.includes(n)); }).toBe(true);
   // Approaching the Wuhan bridge brings the Yingwuzhou bridge's second-tier inscription into view.
   await page.locator('#b-bridge').click();

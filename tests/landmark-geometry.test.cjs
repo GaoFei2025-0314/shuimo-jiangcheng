@@ -323,27 +323,35 @@ test('the portable gallery follows the GLB package order and the original map st
   assert.deepEqual(map(), sourceOrder);
 });
 
-test('every baked view is listed once under its exhibit, including the west courtyard', () => {
+test('map scenery has no exhibit or standalone picture, and every published view belongs to one exhibit', () => {
   const gallery = compileFunction([
     source('architecture-plates.gen'), source('architecture-sites'), source('05-overlays'),
     source('gallery'), 'return { galleryKeys, atlasKeys, atlasView, plateTitles, studyTitles, plates: Object.keys(LANDMARK_PLATES) };'
   ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, {}, { search: '' });
   const views = gallery.galleryKeys.flatMap(key => [key, ...Object.keys(gallery.plateTitles(key))]);
-  assert.equal(gallery.atlasKeys.length, 77);
-  assert.equal(gallery.galleryKeys.length, 90);
+  assert.equal(gallery.atlasKeys.length, 76);
+  assert.equal(gallery.galleryKeys.length, 82);
+  for (const [key, parent] of Object.entries({
+    whugate: 'wuda', moshan_gate: 'chutian', park_paifang: 'tower', park_cranes: 'tower',
+    park_spring: 'baiyun', park_summer: 'baiyun', park_autumn: 'baiyun', park_winter: 'baiyun'
+  })) {
+    assert.equal(gallery.atlasView(key), parent);
+    assert.ok(!gallery.galleryKeys.includes(key), key);
+    assert.ok(!gallery.plates.some(name => name.split('-')[0] === key), key);
+  }
   assert.equal(gallery.atlasView('park_bell'), 'baiyun');
-  assert.ok(gallery.plateTitles('park_winter')['park_winter-carving']);
-  assert.equal(gallery.atlasView('moshan_gate'), 'chutian');
   assert.equal(gallery.atlasView('park_pavilion_north'), 'tower');
   assert.equal(gallery.atlasView('tiemen'), 'qc');
-  assert.equal(gallery.studyTitles('tower')['park_cranes-base'], '龟蛇底座');
-  assert.equal(gallery.studyTitles('baiyun')['park_summer-reverse'], '夏坊东面');
-  assert.equal(Object.keys(gallery.studyTitles('tower')).length, 13);
-  assert.equal(views.length, 271);
+  assert.equal(gallery.studyTitles('tower')['park_stupa-lotus'], '塔座与覆莲');
+  assert.equal(gallery.studyTitles('baiyun')['park_yuefei-relief'], '青石浮雕');
+  assert.deepEqual(Object.keys(gallery.studyTitles('chutian')), ['chutian-plaque']);
+  assert.equal(Object.keys(gallery.studyTitles('tower')).length, 8);
+  assert.equal(Object.keys(gallery.studyTitles('baiyun')).length, 8);
+  assert.equal(views.length, 248);
   assert.deepEqual(views.sort(), gallery.plates.sort());
 });
 
-test('every added site is independently decodable with a location and complete set of studio plates', async () => {
+test('all map sites decode with a location and only exhibits carry studio plates', async () => {
   const sites = compileFunction(source('architecture-sites') + '\nreturn ATLAS_SITES')();
   assert.equal(Object.keys(sites).length, 62);
   assert.deepEqual(Object.keys(atlas).sort(), Object.keys(sites).sort());
@@ -357,8 +365,13 @@ test('every added site is independently decodable with a location and complete s
     const { point: [lon, lat], bearing, text } = sites[key];
     assert.ok(lon > 114 && lon < 114.5 && lat > 30.4 && lat < 30.7 && bearing >= 0 && bearing < 360, key);
     assert.ok(text.includes('。') && record.direction.every(Number.isFinite), key);
-    assert.deepEqual(Object.keys(record.plates).sort(), [key, ...Object.keys(record.details)].sort(), key);
-    assert.ok(Object.keys(record.details).length >= 2, key);
+    if (key === 'whugate') {
+      assert.deepEqual(record.plates, {});
+      assert.deepEqual(record.details, {});
+    } else {
+      assert.deepEqual(Object.keys(record.plates).sort(), [key, ...Object.keys(record.details)].sort(), key);
+      assert.ok(Object.keys(record.details).length >= 2, key);
+    }
     for (const [view, data] of Object.entries(record.plates)) {
       const image = Buffer.from(data, 'base64');
       assert.equal(image.readUInt16BE(), 0xffd8, view);
@@ -474,7 +487,7 @@ test('station clocks, theatre, paired sails and wheel preserve their independent
   }
 });
 
-test('the ridge exhibits decode independently and leave the gateway and bell openings clear', async () => {
+test('the ridge meshes decode independently and leave the gateway and bell openings clear', async () => {
   const variants = compileFunction(source('architecture-studies.gen') + '\nreturn STUDIO_MODELS')();
   const gates = ['park_spring', 'park_summer', 'park_autumn', 'park_winter'];
   const modelsOnRidge = ['park_bell', ...gates, 'park_yuefei'];
@@ -483,7 +496,7 @@ test('the ridge exhibits decode independently and leave the gateway and bell ope
     const record = variants[key];
     assert.ok(record && !(key in await models), key + ' must have one independent stream');
     bytes += Buffer.byteLength(JSON.stringify(record));
-    assert.equal(Object.keys(record.details).length, 2);
+    assert.equal(Object.keys(record.details).length, gates.includes(key) ? 0 : 2);
     const { extent, front } = await study(key, record);
     const box = extent(), width = box.max.x - box.min.x;
     near(box.max.y, key === 'park_bell' ? 11.7 : 8, .01);

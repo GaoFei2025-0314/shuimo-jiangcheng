@@ -530,7 +530,7 @@ def bake_model(name, create, render=True, framing=None, *, variant=None):
                                 (5.67, 86.24, 12.652), (-1, -.075, .075), 2.61, distance=2.4)))
             filename = name + ("_metric" if variant else "")
             mesh.save_project(scene, OUTPUT / (filename + ".blend"))
-            if not render or (name == "yingwuzhou" and not variant):
+            if not render or name in atlas.SCENERY or (name == "yingwuzhou" and not variant):
                 return web, plates
             if name != "bridge":  # The metre-scale model supplies the main and detail plates.
                 plates[name] = plate(scene, name)
@@ -687,8 +687,7 @@ def build(only=None, render=True):
     for name, create in models.items():
         if only and name not in only:
             continue
-        # The six park exhibits can each open in the gallery without unpacking
-        # the whole city. Keep their original metre coordinates and studio views.
+        # The park still needs all six meshes at their original scale.
         if name in tower_park.RIDGE:
             frame = {}
             geometry, model_plates = bake_model(name, create, render, frame)
@@ -707,11 +706,13 @@ def build(only=None, render=True):
         plates.update(images)
     order = ("yingwuzhou", *tower_park.RIDGE)
     archive = {key: studies[key] for key in order}
+    for key in atlas.SCENERY.intersection(archive):
+        archive[key]["details"] = {}
     study_file.write_text(study_prefix + json.dumps(archive, indent=2, ensure_ascii=False) + ";\n", encoding="utf-8")
     fresh = architecture_codec.split_blocks(architecture_codec.encode_architecture(web)) if web else {}
     packed = architecture_codec.join_blocks({name: fresh.get(name) or kept[name]
                                              for name in models if name not in tower_park.RIDGE})
-    plate_file.write_text(plate_prefix + json.dumps(plates, indent=2) + ";\n", encoding="utf-8")
+    plate_file.write_text(plate_prefix + json.dumps(atlas.exhibit_plates(plates), indent=2) + ";\n", encoding="utf-8")
     target.write_text(architecture_codec.architecture_source(packed=packed), encoding="utf-8")
     print(f"Exported {len(models) - len(tower_park.RIDGE)} map models, {len(archive)} independent meshes, {target.stat().st_size:,} bytes in the primary stream")
     if not only:

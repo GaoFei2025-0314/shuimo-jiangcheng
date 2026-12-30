@@ -99,6 +99,11 @@ test('parseMapHash and formatMapHash normalize URLs, omit defaults, and block pr
   assert.deepEqual(parseMapHash('#view=wuda&season=spring', validViews, validWalks), {
     view: 'wuda', walk: null, season: 'spring', base: 'scroll', canonical: '#view=wuda&season=spring', dirty: false
   });
+  const aliases = { whugate: 'wuda', park_spring: 'baiyun' };
+  assert.deepEqual(parseMapHash('#view=whugate&season=spring', validViews, validWalks, aliases), {
+    view: 'wuda', walk: null, season: 'spring', base: 'scroll', canonical: '#view=wuda&season=spring', dirty: true
+  });
+  assert.equal(parseMapHash('#view=park_spring', validViews, validWalks, aliases).view, null);
   assert.deepEqual(parseMapHash('#season=Spring', validViews, validWalks), {
     view: null, walk: null, season: 'spring', base: 'scroll', canonical: '#season=spring', dirty: true
   });
