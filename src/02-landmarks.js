@@ -116,6 +116,11 @@
       return [key, material];
     })
   );
+  // A warmer oxidised bronze separates the figure and horse from the slate relief.
+  const memorialFinishes = {
+    ink: litLandmark('ink', .31, ['#494a3e', '#918565']),
+    qcSlate: litLandmark('qcSlate', .30, ['#586361', '#969f94'])
+  };
   // In the river-facing view the pass is backlit by the sky over the quay.
   const passFinishes = {
     brownAshlar: litLandmark('brownAshlar', .30),
@@ -146,6 +151,7 @@
       if ((name === 'bridge' || name === 'yingwuzhou' || ATLAS_MODELS[name]?.shots) && bridgeFinishes[key]) material = bridgeFinishes[key];
       if ((bounceLandmarks.has(name) || ATLAS_SITES[name]) && landmarkFinishes[key]) material = landmarkFinishes[key];
       if (name === 'tiemen' && passFinishes[key]) material = passFinishes[key];
+      if (name === 'park_yuefei' && memorialFinishes[key]) material = memorialFinishes[key];
       if (['greenland', 'minsheng', 'corporateavenue'].includes(name) && glassTowerFinishes[key]) material = glassTowerFinishes[key];
       return { geometry, material, key, level, transforms };
     });

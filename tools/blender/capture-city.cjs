@@ -278,8 +278,13 @@ function validate(city) {
   if (houseTypes.size !== 7 || treeSpecies.size !== 5 || !treeSpecies.has('redwood') ||
       city.meshes.filter(m => m.material === 'Land' && m.name === 'Riverbank').length !== 3)
     throw new Error('Missing districts, trees or banks. Rebuild dist/index.html before capture.');
-  checkKeys('Yellow Crane Tower park', city.parkAssets.map(asset => asset.key),
-    ['park_cranes', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa']);
+  const park = ['park_cranes', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa'];
+  if (city.atlasGrounds) park.push('park_bell', 'park_spring', 'park_summer', 'park_autumn', 'park_winter', 'park_yuefei');
+  checkKeys('Yellow Crane Tower park', city.parkAssets.map(asset => asset.key), park);
+  for (const {key, name, matrix} of city.parkAssets) {
+    if (!name || matrix?.length !== 16 || !matrix.every(Number.isFinite))
+      throw new Error('Invalid park transform: ' + key);
+  }
   if (city.greenway.length < city.eastLake.length / 2 || !city.atmosphere.length || !city.meshes.some(m => m.material === 'DistantRidge'))
     throw new Error('Missing lake greenway, mist or distant ridges in the captured map.');
   for (const [kind, trees] of Object.entries(city.vegetation)) {

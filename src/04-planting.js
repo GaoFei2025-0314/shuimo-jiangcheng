@@ -149,6 +149,7 @@
     const cell = (x, z) => [Math.floor(x / cellSize), Math.floor(z / cellSize)];
     const keyAt = (x, z) => x + ',' + z;
     const trunks = new Map(), roadCells = new Map();
+    const parkBounds = [...towerPark.assetBounds, ...towerRidge.assetBounds];
     const parkCourts = towerPark.courts.map(court=>court.polygon.map(p=>[p.x,p.z]));
     function indexRoad(road) {
       const { a, b, width } = road, margin = width / 2 + 6;
@@ -182,7 +183,7 @@
           (roadAt(x,z)?.distance ?? Infinity) < approachHalfWidth + radius + .45 ||
           landmarkGrids.some(b => x + gap > b.min.x && x - gap < b.max.x
                               && z + gap > b.min.z && z - gap < b.max.z) ||
-          towerPark.assetBounds.some(b => x+radius+.6>b.min.x && x-radius-.6<b.max.x
+          parkBounds.some(b => x+radius+.6>b.min.x && x-radius-.6<b.max.x
                                       && z+radius+.6>b.min.z && z-radius-.6<b.max.z) ||
           parkCourts.some(court=>inPoly(court,x,z) || roots.some(([dx,dz])=>inPoly(court,x+dx*radius*.62,z+dz*radius*.62))) ||
           occupied(x, z, radius * .81 + .42) ||
@@ -798,6 +799,18 @@
       }
     }
     plantOuterGroves();
+
+    // Frame the walk with low, irregular groups. Keep the sight line below
+    // the lintels and leave gaps on the south slope above Luomei Pavilion.
+    const hillside = seeded(0x563e9ff);
+    for (const [x, z, species, size] of [
+      [20.3, 5.4, 'pine', .60], [26.2, 4.7, 'broadleaf', .47], [29, 6.1, 'pine', .50],
+      [38, 6.8, 'pine', .52], [40.2, 7.3, 'broadleaf', .41], [48.5, 10.3, 'pine', .52],
+      [60.9, -1.2, 'pine', .46], [62.4, -.8, 'broadleaf', .39],
+      [68.2, 5.4, 'pine', .42], [73.5, 5.8, 'broadleaf', .38],
+      [76.2, 6, 'pine', .49], [80.6, 7.1, 'broadleaf', .32], [82.3, 16.9, 'pine', .40],
+      [70.1, 30.4, 'broadleaf', .47], [73, 29.1, 'pine', .61], [62, 27.5, 'pine', .46]
+    ]) plant(species, x, z, size, size * .8, hillside);
 
     // 多轮邻域着色松弛：压低 9 单位内同树种相邻重复对，保留樱园手工指定变体。
     for (const model of Object.values(treeTypes)) {

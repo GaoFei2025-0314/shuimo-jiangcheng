@@ -1,4 +1,5 @@
-  const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa', 'park_cranes']);
+  const sheshanCompound = new Set(['tower', 'honglou', 'park_paifang', 'park_pavilion', 'park_pavilion_north',
+    'park_stupa', 'park_cranes', 'park_bell', 'park_spring', 'park_summer', 'park_autumn', 'park_winter', 'park_yuefei']);
   const bounceLandmarks = new Set([...sheshanCompound, 'tv', 'qc', 'tiemen', 'guiyuan', 'hongshan', 'qintai', 'lake', 'chutian', 'wuda', 'museum', 'watertower', 'customs']);
   // The neighborhood window panels are baked as two consecutive triangles.
   // Derive pane coordinates on their own plane, so sash and weathering follow every instance.

@@ -311,15 +311,20 @@ test('the portable gallery follows the GLB package order and the original map st
 test('every baked view is listed once under its exhibit, including the west courtyard', () => {
   const gallery = compileFunction([
     source('architecture-plates.gen'), source('architecture-sites'), source('05-overlays'),
-    source('gallery'), 'return { galleryKeys, atlasKeys, atlasView, plateTitles, plates: Object.keys(LANDMARK_PLATES) };'
+    source('gallery'), 'return { galleryKeys, atlasKeys, atlasView, plateTitles, studyTitles, plates: Object.keys(LANDMARK_PLATES) };'
   ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, {}, { search: '' });
   const views = gallery.galleryKeys.flatMap(key => [key, ...Object.keys(gallery.plateTitles(key))]);
   assert.equal(gallery.atlasKeys.length, 77);
-  assert.equal(gallery.galleryKeys.length, 84);
+  assert.equal(gallery.galleryKeys.length, 90);
+  assert.equal(gallery.atlasView('park_bell'), 'baiyun');
+  assert.ok(gallery.plateTitles('park_winter')['park_winter-carving']);
   assert.equal(gallery.atlasView('moshan_gate'), 'chutian');
   assert.equal(gallery.atlasView('park_pavilion_north'), 'tower');
   assert.equal(gallery.atlasView('tiemen'), 'qc');
-  assert.equal(views.length, 253);
+  assert.equal(gallery.studyTitles('tower')['park_cranes-base'], '龟蛇底座');
+  assert.equal(gallery.studyTitles('baiyun')['park_summer-reverse'], '夏坊东面');
+  assert.equal(Object.keys(gallery.studyTitles('tower')).length, 13);
+  assert.equal(views.length, 271);
   assert.deepEqual(views.sort(), gallery.plates.sort());
 });
 
@@ -452,6 +457,36 @@ test('station clocks, theatre, paired sails and wheel preserve their independent
     near(Math.hypot(current.elements[12], current.elements[13] - 29.931), 24.95, .01);
     assert.deepEqual(current.elements.slice(0, 12), first.elements.slice(0, 12), 'gondolas stay plumb');
   }
+});
+
+test('the ridge exhibits decode independently and leave the gateway and bell openings clear', async () => {
+  const variants = compileFunction(source('architecture-studies.gen') + '\nreturn STUDIO_MODELS')();
+  const gates = ['park_spring', 'park_summer', 'park_autumn', 'park_winter'];
+  const modelsOnRidge = ['park_bell', ...gates, 'park_yuefei'];
+  let bytes = 0;
+  for (const key of modelsOnRidge) {
+    const record = variants[key];
+    assert.ok(record && !(key in await models), key + ' must have one independent stream');
+    bytes += Buffer.byteLength(JSON.stringify(record));
+    assert.equal(Object.keys(record.details).length, 2);
+    const { extent, front } = await study(key, record);
+    const box = extent(), width = box.max.x - box.min.x;
+    near(box.max.y, key === 'park_bell' ? 11.7 : 8, .01);
+    if (gates.includes(key)) {
+      near(width, 7, .01);
+      for (const x of [-1, 0, 1]) assert.equal(front(x, 1.5), undefined);
+      for (const x of [-2.1, 2.1]) assert.ok(front(x, 1.5) > 0, key + ' stone post');
+    } else if (key === 'park_bell') {
+      near(width, 13, .01);
+      near(box.max.z - box.min.z, 13, .01);
+      for (const x of [-4, 4]) assert.ok(front(x, 1.5) > 4);
+      assert.equal(front(3, 1.5), undefined);
+    } else {
+      near(width, 24.82, .05);
+      assert.ok(front(0, 1.5) - front(4, 1.5) > 11, 'the relief is behind the pedestal');
+    }
+  }
+  assert.ok(bytes <= 180_000, 'keep the six independent streams compact');
 });
 
 test('the separate Yingwuzhou gallery mesh keeps both 850 m spans and the deck grade', async () => {

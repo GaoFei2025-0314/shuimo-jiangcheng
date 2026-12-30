@@ -59,7 +59,7 @@ test('land and lake membership matches the original on a 512 × 512 map grid and
   }
 });
 
-test('Luojia and Moshan slopes keep their landmark floors and meet the plain at tile edges', () => {
+function hillFixture() {
   // Build the actual hill meshes and their ground sampler without the renderer or river materials.
   const terrain = read('03-terrain.js');
   const source = [
@@ -70,10 +70,35 @@ test('Luojia and Moshan slopes keep their landmark floors and meet the plain at 
     terrain.split('  const FLOW_H')[0],
     read('architecture-sites.js'), read('architecture-atlas.gen.js'),
     terrain.slice(terrain.indexOf('  const VEX ='), terrain.indexOf('  // Restore Snake Hill')),
-    'return { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField };'
+    'return { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField, atlasLayout, ridgeSites, ridgeRoute };'
   ].join('\n');
-  const { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField } =
-    compileFunction(source, ['THREE'])(require('three'));
+  return compileFunction(source, ['THREE'])(require('three'));
+}
+
+test('the Snake Hill ridge supports six footings and leaves Luomeixuan on the south slope', () => {
+  const { terrainTop, atlasLayout, ridgeSites, ridgeRoute } = hillFixture();
+  const hall = atlasLayout.find(s => s.key === 'luomei'), pavilion = atlasLayout.find(s => s.key === 'baiyun');
+  assert.ok(hall.at.z > pavilion.at.z && hall.level < pavilion.level);
+  assert.deepEqual(ridgeSites.map(s => s.key), ['park_bell', 'park_spring', 'park_summer',
+    'park_autumn', 'park_winter', 'park_yuefei']);
+  for (const seat of [...ridgeSites, hall, pavilion]) {
+    const { at, x, z, yaw, scale, level } = seat;
+    for (const u of [x[0], 0, x[1]]) for (const v of [z[0], 0, z[1]]) {
+      const wx = at.x + scale * (u * Math.cos(yaw) + v * Math.sin(yaw));
+      const wz = at.z + scale * (v * Math.cos(yaw) - u * Math.sin(yaw));
+      const h = terrainTop(wx, wz);
+      assert.ok(Math.abs(h - level) < .06, seat.key + ' ' + u + ',' + v + ' at ' + h);
+    }
+  }
+  for (let i=1; i<ridgeRoute.length; i++) {
+    const a = ridgeRoute[i-1], b = ridgeRoute[i];
+    const distance = Math.hypot(b.x-a.x, b.z-a.z);
+    assert.ok(b.x > a.x && Math.abs(b.y-a.y) < distance * .65, 'stair grade at ' + b.x);
+  }
+});
+
+test('Luojia and Moshan slopes keep their landmark floors and meet the plain at tile edges', () => {
+  const { AT, HILL, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField } = hillFixture();
   const luojia = HILL['珞珈山'], moshan = HILL['磨山'];
   for (const [hill, site, drop] of [[luojia, AT.wuda, 0], [moshan, AT.chutian, .64]]) {
     const pad = hillRise(sampleField(hill.f, site.x, site.z)) - drop;

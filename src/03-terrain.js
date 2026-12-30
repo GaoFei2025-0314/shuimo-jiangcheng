@@ -1289,6 +1289,74 @@
     };
   }
 
+  // A single local scale keeps the four gateways in survey order on the enlarged ridge.
+  // The bell court moves clear of the tower plinth. Levels are in the map's exaggerated relief.
+  const ridgeSites = [
+    ['park_bell',   114.29797695, 30.54676405, 292.2, .46, 16.35, 6.5, -6.5, 6.5],
+    ['park_spring', 114.3005668,  30.5464944,  280.8, .46, 15.80, 3.5, -1.3, 1.3],
+    ['park_summer', 114.3009703,  30.5464191,  280.8, .46, 15.55, 3.5, -1.3, 1.3],
+    ['park_autumn', 114.3013896,  30.5463478,  280.8, .46, 14.50, 3.5, -1.3, 1.3],
+    ['park_winter', 114.3016736,  30.5463114,  280.8, .46, 13.25, 3.5, -1.3, 1.3],
+    ['park_yuefei', 114.30331,    30.54598,    288.0, .50,  5.70, 13, -11.2, 5]
+  ].map(([key, lon, lat, bearing, scale, level, half, back, front]) => {
+    const measured = geo(lon, lat), at = { x: measured.x * 2.4, z: measured.z * 2.4 };
+    if (key === 'park_bell') { at.x += 5.2; at.z -= 4.9; }
+    return {key, at, level, scale, yaw: THREE.MathUtils.degToRad(180-bearing),
+      x: [-half, half], z: [back,front]};
+  });
+  const ridgeRoute = [
+    { x: 11.68, z: -2.13, y: 15.2 }, { x: 13.7, z: -2.2, y: 15.2 },
+    { x: 18, z: -2.4, y: 16.35 }, { x: 29.3, z: -.2, y: 16.35 },
+    { x: 39, z: .1, y: 15.8 }, { x: 48.9, z: 1.7, y: 15.8 },
+    { x: 57.8, z: 4.9, y: 15.8 }
+  ];
+  for (const seat of ridgeSites.slice(1)) {
+    const landing = seat.key === 'park_yuefei' ? 5.5 : 1.34;
+    for (const t of [landing, -landing]) ridgeRoute.push({
+      x: seat.at.x + t*Math.sin(seat.yaw), z: seat.at.z + t*Math.cos(seat.yaw), y: seat.level
+    });
+  }
+  const ridgeSpur = [
+    {x:54.7,z:3.8,y:15.8}, {x:54.75,z:7.3,y:14.9}, {x:55,z:14.45,y:11.3},
+    {x:55.75,z:18,y:9.75}, {x:56,z:23.5,y:9.75}
+  ];
+  function ridgeBed(x, z, grade) {
+    // Cut one continuous shelf. Projecting an entire street over the raw DEM leaves a
+    // sheer stone wall on the south face of Snake Hill rather than a walkable path.
+    if (x < 11 || x > 128 || z < -14 || z > 36) return grade;
+    for (let i=1; i<ridgeRoute.length; i++) {
+      const a = ridgeRoute[i-1], b = ridgeRoute[i];
+      if (x > b.x) continue;
+      const f = (x-a.x)/(b.x-a.x);
+      const d = Math.abs(z-THREE.MathUtils.lerp(a.z, b.z, f));
+      const amount = THREE.MathUtils.smoothstep(x, 11, 14) * (1-THREE.MathUtils.smoothstep(d, 2.6, 7));
+      grade = THREE.MathUtils.lerp(grade, THREE.MathUtils.lerp(a.y, b.y, f), amount);
+      break;
+    }
+    if (x > 49 && x < 62 && z >= ridgeSpur[0].z && z < 28) {
+      for (let i=1; i<ridgeSpur.length; i++) {
+        const a = ridgeSpur[i-1], b = ridgeSpur[i];
+        if (z > b.z && i < ridgeSpur.length-1) continue;
+        const f = THREE.MathUtils.clamp((z-a.z)/(b.z-a.z), 0, 1);
+        const d = Math.abs(x-THREE.MathUtils.lerp(a.x, b.x, f));
+        const weight = (1-THREE.MathUtils.smoothstep(d, 1.85, 5.4)) *
+          (1-THREE.MathUtils.smoothstep(z, 24.5, 28)) * THREE.MathUtils.smoothstep(z, 3.8, 5.1);
+        grade = THREE.MathUtils.lerp(grade, THREE.MathUtils.lerp(a.y, b.y, f), weight);
+        break;
+      }
+    }
+    for (const seat of ridgeSites) {
+      const dx = x - seat.at.x, dz = z - seat.at.z;
+      const c = Math.cos(seat.yaw), s = Math.sin(seat.yaw);
+      const along = c*dx - s*dz, across = s*dx + c*dz;
+      const distance = Math.hypot(Math.max(0, Math.abs(along) - seat.x[1]*seat.scale),
+        Math.max(0, seat.z[0]*seat.scale - across, across - seat.z[1]*seat.scale));
+      const width = seat.key === 'park_bell' || seat.key === 'park_yuefei' ? 5.5 : 3.1;
+      grade = THREE.MathUtils.lerp(seat.level, grade, THREE.MathUtils.smoothstep(distance, 1.5, width));
+    }
+    return grade;
+  }
+
   const SEAT_APRON = 1.6, SEAT_BANK = 7;
   const landmarkSeats = [
     // Cut into the exaggerated hillside without covering an older summit or its stairs.
@@ -1374,6 +1442,7 @@
         const strata = (Math.sin(grade * 2.1 + x * .13 - z * .11) * .55 + Math.cos(x * .27 + z * .21) * .45) * .28;
         grade += strata * noseNear * roadClear * THREE.MathUtils.smoothstep(grade, LAND_Y + 1.4, LAND_Y + 4.2);
       }
+      if (sheshan) grade = ridgeBed(x, z, grade);
       // A seat that fills its footing keeps the hill there even where the shore bank would take over;
       // likewise let Guishan's steep bridgehead bluff (away from Qingchuan's low quay) rise cleanly behind the revetment.
       const filled = grade > y+.05;

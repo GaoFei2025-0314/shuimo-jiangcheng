@@ -133,7 +133,7 @@
     },
     luomei: {
       title: '落梅轩', mark: '落梅轩', region: '武昌',
-      point: [114.2999535, 30.5460113], bearing: 188.7, scale: 0.32, shift: [8, -13], terrace: 16.4, camera: [-12, 32],
+      point: [114.2999535, 30.5460113], bearing: 188.7, scale: 0.32, shift: [46, 14], terrace: 9.75, camera: [-12, 32],
       text: '蛇山上的落梅轩，名字取自李白的诗句「江城五月落梅花」。转到侧面，能看清长廊和主楼屋檐的高低变化。'
     },
     changchun: {
@@ -314,6 +314,22 @@
   };
 
   // Keep independent exhibits together on their parent map sheet.
+  const RIDGE_STUDIES = {
+    park_bell: {
+      title: '千禧吉祥钟', caption: '四根石柱承起三重钟架。钟口近三米，铜钟悬在五级方台的正中。',
+      details: [['casting','蒲牢与水纹','钟顶的蒲牢和钟裙的水纹，把铸铜材质分出细密的层次。'],
+                ['joinery','钟架梁柱','从柱边抬头，可以看见楚式抬梁和深红色漆饰。']]
+    },
+    park_spring: { title: '四季牌坊 · 春坊', west: '煙繞鶴樓', east: '綠滿高觀' },
+    park_summer: { title: '四季牌坊 · 夏坊', west: '荷風送香', east: '竹露滴清' },
+    park_autumn: { title: '四季牌坊 · 秋坊', west: '白花浪濺', east: '紅葉林籠' },
+    park_winter: { title: '四季牌坊 · 冬坊', west: '玉樹參差', east: '銀洲浩蕩' },
+    park_yuefei: {
+      title: '岳飞广场', caption: '铜像立在石台上，岳飞扶鞍勒马，背后弧形的青石浮雕围合成广场。',
+      details: [['bronze','扶鞍勒马','马首低垂，人物一手扶鞍，一手持卷。'],
+                ['relief','青石浮雕','沿着石墙的弧线看去，右侧题石上刻着「還我河山」。']]
+    }
+  };
   const COMPANION_SITES = {
     tiemen: { title: '铁门关', region: '汉阳', view: 'qc' },
     moshan_gate: { title: '磨山 · 双凤标', region: '东湖', view: 'chutian' },
@@ -321,5 +337,7 @@
     park_paifang: { title: '三楚一楼牌坊', region: '武昌', view: 'tower' },
     park_pavilion: { title: '瞰川亭', region: '武昌', view: 'tower' },
     park_pavilion_north: { title: '揽虹亭', region: '武昌', view: 'tower' },
-    park_cranes: { title: '黄鹤归来铜雕', region: '武昌', view: 'tower' }
+    park_cranes: { title: '黄鹤归来铜雕', region: '武昌', view: 'tower' },
+    ...Object.fromEntries(Object.entries(RIDGE_STUDIES).map(([key, { title }]) =>
+      [key, { title, region: '武昌', view: 'baiyun' }]))
   };

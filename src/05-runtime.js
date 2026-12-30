@@ -55,6 +55,17 @@
   };
   for (const [key, site] of Object.entries(ATLAS_SITES)) COPY_TEXT[key] = site.text;
   const COPY = Object.fromEntries(Object.entries(COPY_TEXT).map(([k, text]) => [k, [SITE_NAMES[k].title, text]]));
+  // The ridge has its own close views, without six overlapping map labels.
+  for (const asset of towerRidge.assets) {
+    const key = asset.userData.parkAsset;
+    const centre = new THREE.Box3().setFromObject(asset).getCenter(new THREE.Vector3());
+    const angle = THREE.MathUtils.radToDeg(asset.rotation.y);
+    // Alternate sides of the path where the previous roof or the tower would
+    // otherwise block the view. Bearings are offsets from each entrance.
+    const azimuth = { park_bell: -34, park_spring: -28, park_winter: 40, park_yuefei: 31 };
+    VIEWS[key] = orbit(centre, centre.y, 12, angle + (azimuth[key] ?? 34), RIDGE_STUDIES[key].west ? 14 : 17);
+    COPY[key] = [asset.name, ridgePlates.find(p => p.plate === key).caption];
+  }
   const captureMode = /[?&]capture=1\b/.test(location.search);
   if (captureMode) document.body.setAttribute('data-capture', '');
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -111,6 +122,7 @@
   scene.updateMatrixWorld(true);
   const surveyRadius = Math.hypot(Math.max(-X0, X1), Math.max(-ZTOP, ZBOT));
   const viewBounds = {};
+  towerRidge.assets.forEach((model, i) => { viewBounds[model.userData.parkAsset] = towerRidge.assetBounds[i]; });
   for (const object of pickables) {
     const key = object.userData.focus;
     viewBounds[key] = cityAtlas.sites.get(key)?.bounds || new THREE.Box3().setFromObject(object);
@@ -176,6 +188,7 @@
     if (!walkSelect.hidden) return W / H < .9 ? 52 : 38;
     if (key === 'home' && baseMode === 'pedestal') return W < H ? 41 : 31;
     if (WIDE_VIEWS.has(key)) return W < H ? 60 : 50;
+    if (RIDGE_STUDIES[key]) return W < H ? 63 : 54;
     if (key === 'lake' || (activeView === key && bridgeCloseView !== 'whole')) return W / H < .9 ? 52 : 38;
     return W / H < .9 ? 36 : 26;
   }
@@ -241,7 +254,7 @@
     const atlasSite = cityAtlas.sites.get(key);
     const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds
       : atlasSite ? atlasSite.slices : viewBounds[key];
-    let fill = atlasSite ? .96 : .8;
+    let fill = atlasSite ? .96 : RIDGE_STUDIES[key] ? 1 : .8;
     if (key === 'shanghaichurch' && !layout.compact) fill = 1.12;
     if (portraitLake) fill = .96;
     if (key === 'chutian') fill = .98;
@@ -257,7 +270,7 @@
     // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
     if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
     if (portraitCore) fill = .95;
-    const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill, portraitCore);
+    const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill, portraitCore, RIDGE_STUDIES[key] ? 2 : 22);
     if (key === 'core' && !layout.compact && W >= H) {
       // 江面和大桥压在导览之上，天空留给远山和太阳。
       view.target.y += -12.0;
@@ -451,7 +464,8 @@
     bridgeCloseView = bridgeInscriptions[key] && (mode === 'name' || mode === 'craft') ? mode : 'whole';
     bridgeWhole.hidden = bridgeCloseView === 'whole';
     layout.setBridgeDetail(bridgeCloseView === 'craft');
-    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? (key === 'bridge' ? 1.2 : 6) : 22;
+    controls.minDistance = RIDGE_STUDIES[key] ? 2 : bridgeCloseView === 'craft' ? 2
+      : bridgeCloseView === 'name' ? (key === 'bridge' ? 1.2 : 6) : 22;
     cardTitle.textContent = COPY[key][0];
     cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
       : bridgeCloseView === 'name' && key === 'bridge'
@@ -916,8 +930,10 @@
   atlasTrigger.addEventListener('click', event => {
     clearTip();
     layout.closeSeasonMenu();
-    atlasSite.value = activeView === 'xingyin' ? 'lake' : LANDMARK_PLATES[activeView] ? activeView : 'tower';
-    showPlate(bridgeCloseView);
+    const companion = COMPANION_SITES[activeView];
+    atlasSite.value = companion?.view || (activeView === 'xingyin' ? 'lake' : LANDMARK_PLATES[activeView] ? activeView : 'tower');
+    if (companion) showPlate('craft', craftPlates(companion.view).findIndex(item => item.plate === activeView));
+    else showPlate(bridgeCloseView);
     atlas.showModal();
     // 鼠标打开时把焦点放在册页本身，关闭按钮不亮焦点框；键盘打开仍落在「关闭」上。
     if (event.detail > 0) atlas.focus({ preventScroll: true });
@@ -977,7 +993,12 @@
   });
   nameButton.addEventListener('click', () => showPlate(plateMode === 'name' ? 'whole' : 'name'));
   document.getElementById('atlas-close').addEventListener('click', () => atlas.close());
-  locateButton.addEventListener('click', () => { atlas.close(); flyTo(atlasView(atlasSite.value), plateMode); });
+  locateButton.addEventListener('click', () => {
+    const companion = plateMode === 'craft' && companionPlates[atlasSite.value]?.[craftIndex]?.plate.split('-')[0];
+    atlas.close();
+    if (RIDGE_STUDIES[companion]) flyTo(companion);
+    else flyTo(atlasView(atlasSite.value), plateMode);
+  });
   document.getElementById('atlas-walk').addEventListener('click', event => {
     atlas.close();
     visitWalk('hy-in');
@@ -1060,7 +1081,7 @@
 
   /* ═════════ 十四、点选 ═════════ */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById('tip');
-  const sitePickables = [...pickables, ...towerPark.assets];
+  const sitePickables = [...pickables, ...towerPark.assets, ...towerRidge.assets];
   function clearTip() {
     hoverEv = null;
     tip.style.opacity = 0;
@@ -1082,7 +1103,11 @@
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
     if (moved > 5) return;
     const o = pick(e);
-    if (o) { clearTip(); flyTo(o.userData.parkAsset ? 'tower' : o.userData.focus); }
+    if (o) {
+      clearTip();
+      const key = o.userData.parkAsset;
+      flyTo(key ? (RIDGE_STUDIES[key] ? key : 'tower') : o.userData.focus);
+    }
   });
   const paintingToggle = document.getElementById('painting-toggle');
   const canHover = () => app.state === 'ready' && !flight && !atlas.open && walkSelect.hidden && !paintingToggle.hasAttribute('data-painting');
@@ -2267,7 +2292,8 @@
 
     const ground = Math.max(plantingSurface(camera.position.x, camera.position.z) ?? 0,
       baseMode === 'pedestal' ? groundSampler(countrysideGround, camera.position.x, camera.position.z) : -Infinity);
-    let clearance = 7, laneCloseness = 0;
+    // The low platforms need a visitor-height view through the stone gates.
+    let clearance = cameraMode === 'preset' && RIDGE_STUDIES[activeView] ? 2.2 : 7, laneCloseness = 0;
     if (cameraMode === 'manual' && camera.position.y < ground + clearance) {
       // Lower the camera floor gradually near a lookout so the steps and street can share the foreground.
       for (const lookout of riverfrontLookouts) {
@@ -2453,7 +2479,7 @@
     get shaderWarmupState() { return shaderWarmupState; },
     get base() { return baseMode; }, setBase: applyBaseState, pedestalGroup,
     farHills, season: seasonCtrl, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
-    LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
+    LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, towerRidge, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
     CORE_AREAS, CORE_BOXES, CORE_WALK_POINTS, coreAreaAt, inGuard, STREETS
   };
   if (captureMode) window.__capture = {

@@ -46,6 +46,24 @@ test('a courtyard detail opens its own model and links to the same map location'
   await expect(page.locator('#study-plate')).toHaveAttribute('alt', /塔座与覆莲/);
 });
 
+test('a ridge plate opens its own gallery model and returns to that gateway on the hill', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await ready(page);
+  await page.locator('#atlas-open').click();
+  await page.locator('#atlas-site').selectOption('baiyun');
+  for (let i = 0; i < 4; i++) await page.locator('#atlas-craft').click();
+  await expect(page.locator('#atlas-plate')).toHaveAttribute('alt', /春坊/);
+  await page.locator('#atlas-gallery').click();
+  await expectGallery(page, 'park_spring', '春坊');
+  await expect(page.locator('#gallery-back')).toHaveAttribute('href', /#view=park_spring$/);
+  await page.locator('#gallery-back').click();
+  await expect(page).toHaveURL(/#view=park_spring$/);
+  await expect(page.locator('#cardTitle')).toContainText('春坊', STARTUP);
+  await page.locator('#atlas-open').click();
+  await expect(page.locator('#atlas-site')).toHaveValue('baiyun');
+  await expect(page.locator('#atlas-plate')).toHaveAttribute('alt', /春坊/);
+});
+
 test('the First Bridge gallery switches between the full span, a pier and the Wuchang gate', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#bridge');
@@ -91,7 +109,7 @@ test('tower photographs leave room for the model in portrait and landscape', asy
   }
 });
 
-test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 84 models', async ({ page }) => {
+test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 90 models', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#unknown');
@@ -108,7 +126,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
   await page.locator('#gallery-grid').click();
   await expect(page.locator('#gallery-index')).toBeVisible();
   const options = page.locator('#gallery-list button[data-key]');
-  await expect(options).toHaveCount(84);
+  await expect(options).toHaveCount(90);
   const keys = await options.evaluateAll(buttons => buttons.map(b => b.dataset.key));
   await page.locator('#gallery-list button[data-key="bridge"]').click();
   await expect(page.locator('#gallery-index')).toBeHidden();
@@ -120,7 +138,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
     await page.locator('#gallery-next').click();
     await expect(page).not.toHaveURL(previous);
   }
-  expect(visited.size).toBe(84);
+  expect(visited.size).toBe(90);
   expect([...visited].sort()).toEqual(keys.sort());
   await expectGallery(page, 'bridge', '长江大桥');
   await page.locator('#gallery-prev').click();

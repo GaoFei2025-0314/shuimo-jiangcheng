@@ -33,9 +33,10 @@ class HandoffTests(unittest.TestCase):
 
         sites = catalogue()
         companions = ("tiemen", "moshan_gate", "park_stupa", "park_paifang",
-                      "park_pavilion", "park_pavilion_north", "park_cranes")
+                      "park_pavilion", "park_pavilion_north", "park_cranes", "park_bell",
+                      "park_spring", "park_summer", "park_autumn", "park_winter", "park_yuefei")
         self.assertEqual(tuple(sites), (*KEYS, *ORIGINAL, *companions))
-        self.assertEqual(len(sites), 84)
+        self.assertEqual(len(sites), 90)
         for key in companions:
             self.assertIn(sites[key]["view"], sites)
             self.assertEqual(sites[key]["region"], sites[sites[key]["view"]]["region"])

@@ -39,14 +39,31 @@
     { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
     { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
   ];
+  const ridgePlates = Object.entries(RIDGE_STUDIES).flatMap(([key, entry]) => {
+    const label = entry.title.split(' · ').at(-1);
+    const caption = entry.caption || '沿山脊由西向东，' + label + '的西额刻着「' + entry.west + '」。';
+    const details = entry.details || [
+      ['reverse', label + '东面', '从东面回望，' + label + '的题额是「' + entry.east + '」。'],
+      ['carving', label + '鹤纹', '近看题额下方的镂花石枋和两边的石雕鹤纹。']
+    ];
+    return [{ plate: key, label, caption }, ...details.map(([suffix, label, caption]) =>
+      ({ plate: key + '-' + suffix, label, caption }))];
+  });
   const companionPlates = {
     tower: westCourt,
+    baiyun: ridgePlates,
     qc: passPlates,
     chutian: [
       { plate: 'moshan_gate', label: '磨山双凤标', caption: '沿着山路来到台下，石座上的一对铜凤相向而立。' },
       { plate: 'moshan_gate-scroll', label: '铜凤卷羽', caption: '铜凤的长尾向上卷起，几枝羽翎围出镂空的弧线。' }
     ]
   };
+  // A plate has one owner in the catalogue. A parent exhibit can also
+  // show its courtyard views without duplicating the image data.
+  function studyTitles(key) {
+    const nearby = (companionPlates[key] || []).map(({plate, label}) => [plate, label]);
+    return { ...plateTitles(key), ...Object.fromEntries(nearby) };
+  }
   function plateTitles(key) {
     if (ATLAS_MODELS[key]) return ATLAS_MODELS[key].details;
     const sections = Object.fromEntries((originalDetails[key] || []).map(([id, action]) => [id, action.slice(1)]));
@@ -568,7 +585,7 @@
       const map = new URL(location.href);
       map.searchParams.delete('gallery');
       if (studio) map.searchParams.set('map', '');
-      map.hash = 'view=' + atlasView(key);
+      map.hash = 'view=' + (RIDGE_STUDIES[key] ? key : atlasView(key));
       byId('gallery-back').href = map.href;
       if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
       for (const item of list.children) item.setAttribute('aria-current', String(item.dataset.key === key));
@@ -697,7 +714,7 @@
     byId('gallery-close').onclick = () => index.close();
     const study = byId('gallery-study'), plate = byId('study-plate'), views = byId('study-views');
     function openPlate(id) {
-      const label = plateTitles(current)[id] || '全貌';
+      const label = studyTitles(current)[id] || '全貌';
       plate.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[id];
       plate.alt = title(current) + ' · ' + label;
       byId('study-title').textContent = plate.alt;
@@ -705,7 +722,7 @@
     }
     byId('study-open').onclick = () => {
       views.replaceChildren();
-      for (const [id, label] of [[current, '全貌'], ...Object.entries(plateTitles(current))]) {
+      for (const [id, label] of [[current, '全貌'], ...Object.entries(studyTitles(current))]) {
         const button = document.createElement('button');
         button.dataset.view = id;
         button.textContent = label.split(' · ').at(-1);

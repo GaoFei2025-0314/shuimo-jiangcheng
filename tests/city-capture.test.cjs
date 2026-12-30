@@ -60,7 +60,9 @@ function snapshot(scene) {
     city.vegetation[species] = { species, parts: { wood: {}, foliage: {} } };
   for (let i = 0; i < 3; i++) city.meshes.push({ material: 'Land', name: 'Riverbank' });
   city.meshes.push({ material: 'DistantRidge' });
-  city.parkAssets = ['park_cranes', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa'].map(key => ({ key }));
+  const park = ['park_cranes', 'park_paifang', 'park_pavilion', 'park_pavilion_north', 'park_stupa'];
+  if (city.atlasGrounds) park.push('park_bell', 'park_spring', 'park_summer', 'park_autumn', 'park_winter', 'park_yuefei');
+  city.parkAssets = park.map(key => ({ key, name: key, matrix: new THREE.Matrix4().toArray() }));
   city.greenway = [[0, 0], [1, 0]];
   city.atmosphere.push({});
   return city;
@@ -180,6 +182,7 @@ test('partial bridge, campus and walking captures cannot pass as a complete map'
   const city = snapshot(map(true));
   assert.throws(() => validate(city), /Walking views/);
   city.walkViews = await views();
+  assert.throws(() => validate({ ...city, parkAssets: city.parkAssets.slice(0,-1) }), /park_yuefei/);
   const without = mesh => ({ ...city, meshes: city.meshes.filter(item => item !== mesh) });
   const bridge = city.meshes.find(item => item.atlasSite === 'second');
   assert.throws(() => validate(without(bridge)), /Incomplete foundation or approach: second/);

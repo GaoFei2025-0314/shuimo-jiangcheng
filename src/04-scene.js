@@ -3793,7 +3793,11 @@
     }
     const houseCentres = () => Object.values(lots).flat().map(({ elements: e }) => ({ x: e[12], z: e[14] }));
     lotSource = 'core';
-    buildCoreStreets({ route: districtRoute, unroute, lastPaving: () => lastPaving, houseCentres, lot: buildLot, occupied, roadAt, approachHalfWidth,
+    // The survey's 2D walking line here is replaced by a fitted stair and court
+    // sequence. Draping both over the ridge creates a second path on the cliff.
+    const reserved = (x,z,pad) => occupied(x,z,pad) ||
+      (x > 12 && x < 123 && z > -13 && z < 31 && hillOnlyTop(x,z) > LAND_Y+.65);
+    buildCoreStreets({ route: districtRoute, unroute, lastPaving: () => lastPaving, houseCentres, lot: buildLot, occupied: reserved, roadAt, approachHalfWidth,
       guards: cityGround.coreGuards, streets: cityGround.streets, landmarkAt, explain: lotRejection });
     cityGround.occupied = (x, z, radius) => occupied(x, z, radius);
     Object.assign(cityGround, { tightClear, rectsOverlap, rectToSegment });
