@@ -323,8 +323,14 @@ def _entrance(web):
             u = i * 1.3
             w = 1.23 if i == 0 else 0.73
             _panel(glass, u, -11.48, z, w, h)
-            _panel(frame, u, -11.51, z + h * 0.19, w, 0.09)
-            _panel(frame, u, -11.53, z, 0.064, h)
+            if web:
+                _panel(frame, u, -11.51, z + h * 0.19, w, 0.09)
+                _panel(frame, u, -11.53, z, 0.064, h)
+            else:
+                # A sill receiver and a mullion carry the transom in front of the glazing.
+                frame.box((u, -11.486, z - h / 2 - .027), (w, .12, .102))
+                frame.box((u, -11.488, z + h * .19), (w, .072, .09))
+                frame.box((u, -11.496, z - .026), (.064, .09, h + .052))
         trim.box((0, -11.53, z - h / 2 - 0.18), (4.12, 0.76, 0.25))
         for s in SIGNS:
             _round(
@@ -351,7 +357,8 @@ def _entrance(web):
         for u in (-1.33, 0, 1.33):
             frame.box((u, -11.859, 12.87), (1.08, 0.094, 0.096))
             for i in range(-3, 4):
-                frame.box((u + i * 0.157, -11.83, 12.456), (0.044, 0.055, 0.804))
+                # The lower tips seat in the stone sill at 12.02 m.
+                frame.box((u + i * 0.157, -11.83, 12.4265), (0.044, 0.055, 0.863))
         for s in SIGNS:
             trim.box((s * 1.01, -11.718, 8.09), (0.32, 0.94, 0.21))
             _round(trim, [(7.68, 0.105), (7.92, 0.179), (8.04, 0.179)], 10, s * 1.01, -11.91)
@@ -428,6 +435,8 @@ def _dial(web, poses):
                 x, z = s * 1.68 * sin(t), -2.78 + 0.48 * (1 - cos(t)) * 2.6
                 _disc(casting, (0, 0, 0), x, z, 0.14, -0.28, -0.024, 9)
                 arch.beam((x, -0.277, z), (x + s * 0.201, -0.321, z + 0.168), 0.096)
+        # The diagonal relief above the clock is cut into a stone frieze.
+        arch.box((0, -.054, 2.85), (2.461, .154, .278))
         for i in range(-7, 8):
             if i:
                 arch.beam((i * 0.149, -0.145, 2.76), (i * 0.149 + 0.138, -0.154, 2.94), 0.067)

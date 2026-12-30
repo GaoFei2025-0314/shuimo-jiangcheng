@@ -292,6 +292,8 @@ def portals(site, web):
     if not web:
         gold = door.part("拉手", "bronze")
         slab(gold, .452, -.331, .056, .085, PODIUM+.823, PODIUM+1.654)
+        for z in (PODIUM + .89, PODIUM + 1.59):
+            gold.box((.452, -.235, z), (.042, .152, .042))
     for i in range(-8, 9):
         door.poses.append(placement((X+i*1.257, -56.1, 0)))
     door.link()
@@ -375,13 +377,16 @@ def podium(site, web):
     serial.link()
     # Two ticket windows in the plinth at the foot of the eastern steps.
     for x, w in ((-39.49, 7.52), (-32.72, 3.58)):
-        slab(bay, x, -104.593, w, .252, .361, 4.143)
+        # Keep both shopfronts flush while the podium behind them turns.
+        slab(bay, x, -104.56, w, .318, .361, 4.143)
         for h in (.399, 1.311, 2.123, 3.041, 4.101):
             slab(trim, x, -104.714, w, .146, h, h+.081)
         for s in (-1, 1):
-            slab(trim, x+s*w/2, -104.639, .163, .34, .176, 4.196)
+            slab(trim, x+s*w/2, -104.599, .163, .42, .176, 4.196)
     if not web:
         letters = site.part("东广场 · 售票厅标识", "jhTrim")
+        # Level the mounting strip against the slight splay of the stone facade.
+        slab(base, -39.58, -104.468, 5.65, .138, 4.48, 5.407)
         raised_inscription(letters, "售票厅"[::-1], 0, -104.579, 4.96, .931, .000681, .126, center_x=-40.812)
         lettering(letters, "T I C K E T", -38.126, -104.563, 4.837, 1.875, .328, .103)
         for k in range(1, 27):

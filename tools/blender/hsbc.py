@@ -30,8 +30,13 @@ def plan(site, web):
     west = [(-39.64, -14.07), (-19.39, -.57), (-15, 15.8), (-29.07, 20.04)]
     east = [(21.18, -.57), (27.44, Y), (39.64, 15.27), (21.53, 20.37),
             (18.92, 9.33), (22.75, 8.07)]
-    main = [(-38.844, Y + 3.98), (26.126, Y + 3.98), (21.18, -.57),
-            (-19.39, -.57), (-39.64, -14.07)]
+    # The west return closes the two angled bays back to the outer pier.
+    # Carry that face down to the vents instead of stopping at the rear
+    # line of the recessed colonnade.
+    corner = (X - W / 2, Y)
+    pier = X - 31.216
+    main = [corner, (pier, Y), (pier, Y + 3.98), (26.126, Y + 3.98),
+            (21.18, -.57), west[1], west[0]]
     base = site.part("行舍 · 花岗岩基座", "granite")
     wall = site.part("主楼 · 银行大厅", "paleGranite")
     office = site.part("附楼 · 办公室", "stone")
@@ -46,7 +51,7 @@ def plan(site, web):
     windows = casement("附楼 · 方窗", web, 1.72, 2.8, rows=(.49, .78), frame="tvSteel", glass="jhWindow",
                        trim=.104, stone="jhGranite")
     vent = casement("行舍 · 地下层", web, 1.34, .86, rows=(), cols=4, sill=False)
-    ring = [(-36.72, Y), (27.44, Y), *east[2:], (21.18, -.57), *west[1:], west[0]]
+    ring = [corner, (27.44, Y), *east[2:], (21.18, -.57), *west[1:], west[0]]
     for i, (a, b) in enumerate(zip(ring[1:], ring[2:] + ring[:1])):
         f = Front(a, b)
         height = 19.84 if i in (5, 9) else 20.59
@@ -104,10 +109,12 @@ def plan(site, web):
 def tablet(web):
     ornament = Repeat("雕饰 · 花卉垂带")
     stone = ornament.part("立面浮雕", "jhGranite")
-    slab(stone, 0, -.061, .867, .17, -.54, .54)
+    # Keep the carved face fixed. Bed the tablet into the recessed wall and
+    # leave a joint even on the central bay's closely spaced vertical strips.
+    slab(stone, 0, .009, .867, .31, -.49, .49)
     if not web:
         for x in (-.407, .407):
-            slab(stone, x, -.161, .08, .117, -.54, .54)
+            slab(stone, x, -.161, .08, .117, -.49, .49)
         for j in range(8):
             a = j * tau / 8
             p, q = cos(a), sin(a)
@@ -204,7 +211,7 @@ def attic(site, web, ornament):
         x = X + j * 26.49
         slab(wall, x, Y + 1.75, 11.17, 5.84, 15.68, 20.7)
         slab(trim, x, Y + 1.66, 11.392, 5.92, 19.73, 19.97)
-        slab(trim, x, Y + 1.66, 11.304, 6.24, 20.73, 20.981)
+        slab(trim, x, Y + 1.66, 11.304, 6.24, 20.69, 20.981)
         slab(trim, x, Y + 1.66, 11.5, 6.42, 15.77, 16.012)
         for k in range(7):
             u = X + j * (6.374 + k * 2.32)
@@ -223,8 +230,9 @@ def attic(site, web, ornament):
             if not web:
                 for k in range(5):
                     slab(trim, x + sign * 4.345, Y - 1.193, .702, .105, 16 + k * .7, 16.044 + k * .7)
-        for k in range(2):
-            glass.poses.append(placement((x + j * 5.59, Y + .52 + 1.49 * k, 16.24), j * pi / 2))
+        if j > 0:  # The west side already has the angled bays in plan().
+            for k in range(2):
+                glass.poses.append(placement((x + 5.59, Y + .52 + 1.49 * k, 16.24), pi / 2))
     glass.link()
     shade.link()
 

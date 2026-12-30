@@ -244,7 +244,7 @@ def erqi(web=False):
     ys = (-616., 0., 616.)
     top = 42.8
     road(group, -866., 866., 33.6, top, 4, web, edge="tvSteel", foot=1.49,
-         lane=3.485, lamps=31.5, lamp_x=14.992)
+         lane=3.485, lamps=32., lamp_x=15.72)
     girder(group, -776, 776, 15.25, top, 3.5, web, colour="tvSteel")
     for s in SIDES:
         slab(group.part("边跨 · 混凝土梁", "paleGranite"), 0, s*821., 31.96, 90., top-3.5, top-.415)
@@ -512,7 +512,8 @@ def rainbow_shoes(web, top, axis):
                 for i in range(41):
                     r = .141+i*.0372
                     a = i*tau/18
-                    line.append((p+end*.167, 8.169+r*cos(a), top+2.47+r*sin(a)))
+                    # Bed the return of the raised spiral in the drum face.
+                    line.append((p+end*.076, 8.169+r*cos(a), top+2.47+r*sin(a)))
                 for a, b in zip(line, line[1:]):
                     band.beam(a, b, .195, .174)
         if not web:

@@ -247,22 +247,23 @@ def hangings(web):
     steel = banner.part("挑杆", "ink")
     motif = banner.part("朱砂纹", "vermilion")
     gold = banner.part("展标", "jhTrim")
-    for i in range(12):
-        u = (i - 5.5) * .196
-        slab(silk, u, .027 * cos(i * pi / 3), .196, .061, 0, 7.142)
+    # The print is taut between the rods. Confine the folds to the hems so
+    # even the smallest strokes sit on the fabric across its full width.
+    hem = [(-1.176, .008), (-1.044, -.035), (-.97, -.024),
+           (.97, -.024), (1.044, -.035), (1.176, .008)]
+    silk.prism(hem + [(x, y + .04) for x, y in reversed(hem)], .018, 7.168)
     for z in (0, 7.149):
         slab(steel, 0, 0, 3.997, .127, z, z + .057)
     if not web:
         for x in (-.92, -.891, .891, .92):
-            slab(motif, x, -.038, .051, .025, .127, 6.899)
-        for j in range(14):
-            a = -1.16 + j * .115
-            b = -1.16 + (j + 1) * .115
-            motif.beam((-.629 + 1.47 * cos(a), -.049, 2.664 + 1.47 * sin(a)),
-                       (-.629 + 1.47 * cos(b), -.049, 2.664 + 1.47 * sin(b)), .087)
-        raised_inscription(gold, "武汉美术馆"[::-1], 0, -.077, 5.846, .362, .000284, .029)
-        lettering(gold, "WUHAN ART MUSEUM", 0, -.078, 5.534, 1.678, .133, .053)
-        slab(gold, 0, -.082, 1.708, .056, 5.194, 5.223)
+            slab(motif, x, -.025, .021, .012, .127, 6.899)
+        angles = [-1.16 + j * .115 for j in range(15)]
+        arc = [(-.629 + r * cos(a), 2.664 + r * sin(a))
+               for r, steps in ((1.514, angles), (1.426, reversed(angles))) for a in steps]
+        _section(motif, 0, 0, 0, arc, -.031, -.019)
+        raised_inscription(gold, "武汉美术馆"[::-1], 0, -.025, 5.846, .362, .000284, .008)
+        lettering(gold, "WUHAN ART MUSEUM", 0, -.025, 5.534, 1.678, .133, .016)
+        slab(gold, 0, -.025, 1.708, .016, 5.194, 5.223)
     for k in (-3, -2, -1, 1, 2, 3):
         banner.poses.append(placement((X + k * PITCH, Y + .35, 4.677)))
     banner.link()
@@ -306,9 +307,10 @@ def north(site, web):
     sign = Repeat("北馆 · 馆名")
     face = Front(GALLERY[4], GALLERY[5])
     name = sign.part("黑体馆名", "plaqueInk")
-    raised_inscription(name, "武汉美术馆"[::-1], 0, -.137, 0, 1.361, .001025, .093, face_only=web)
+    # Seat the letters in the stone wall behind the panel joints.
+    raised_inscription(name, "武汉美术馆"[::-1], 0, -.107, 0, 1.361, .001025, .123, face_only=web)
     if not web:
-        lettering(name, "WUHAN ART MUSEUM", 0, -.069, -.948, 6.047, .279, .129)
+        lettering(name, "WUHAN ART MUSEUM", 0, -.059, -.948, 6.047, .279, .149)
     sign.poses.append(face.place(face.width / 2, 9.341))
     sign.link()
 

@@ -94,7 +94,8 @@ def dial(web):
     # Both clocks show the time of the 2015 south square photograph.
     for a, r, width in ((pi * 2.43 / 6, 1.47, .18), (pi * 26 / 30, 2.046, .119)):
         mark(rim, a, 0, -.308, 0, r, width, .378)
-    _disc(rim, LOCAL, 0, 0, .156, -.454, -.349, 8 if web else 18)
+    # The central spindle carries the hands and the gilt rosette on the dial.
+    _disc(rim, LOCAL, 0, 0, .156, -.454, -.198, 8 if web else 18)
     return unit
 
 
@@ -188,9 +189,11 @@ def clock_towers(web):
             if not web:
                 for s in SIGNS:
                     slab(mould, s * 1.718, -.194, .307, .468, high - .687, high + .476)
+    # The round stone surround beds into the shaft, beyond the projecting string course.
+    j = 16 if web else 40
     for p, r, out in ((mould, 1.647, .261), (inner, 1.436, .294), (glass, 1.303, .323)):
-        j = 16 if web else 40
-        relief(p, [(r * cos(i * tau / j), 22.309 + r * sin(i * tau / j)) for i in range(j)], out, web)
+        circle = [(r * cos(i * tau / j), 22.309 + r * sin(i * tau / j)) for i in range(j)]
+        relief(p, circle, out, web and p is not mould, depth=out + .022 if p is mould else .085)
     panel(inner, 0, 22.309, 2.672, .078, .091, .411, web)
     panel(inner, 0, 22.309, .078, 2.672, .091, .41, web)
     clock = dial(web)
@@ -648,7 +651,10 @@ def back_halls(site, web):
         ((94.239, -1.742), (74.021, -1.742), 3),
         ((74.102, 13.792), (44.31, 13.792), 5),
         ((44.414, 13.792), (44.414, 55.213), 7),
-        ((44.414, 55.213), (-93.991, 55.213), 23),
+        # The rear elevation steps back at the west wing.
+        ((44.414, 55.213), (-46.831, 55.213), 15),
+        ((-46.771, 55.214), (-75.092, 55.214), 5),
+        ((-75.056, 55.154), (-94.013, 55.154), 3),
     ):
         wall = Front(a, b)
         for i in range(n):

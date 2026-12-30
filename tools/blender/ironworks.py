@@ -149,7 +149,10 @@ def front_hall(site, web):
         slab(metal, x, -32.372, .326, .309, .208, 5.235)
     if not web:
         for i in (-1, 1):
-            slab(metal, -12.629 + i * .134, -28.444, .035, .138, 1.254, 1.965)
+            x = -12.629 + i * .134
+            slab(metal, x, -28.444, .035, .138, 1.254, 1.965)
+            for z in (1.309, 1.91):
+                metal.box((x, -28.296, z), (.027, .206, .031))
         for y in (-32.734, -30.759, -28.773):
             slab(lintel, -11.537, y, 10.022, .083, 4.917, 5.04)
     slab(low, -24.332, -22.281, 11.63, 21.668, .156, 9.023)
@@ -278,6 +281,10 @@ def workshop(site, web):
                        (x + .337, y - r - .114, 1.547 + .546 * i), .046)
         for s in (-1, 1):
             bands.beam((x + s * .314, y - 2.248, 1.386), (x + s * .314, y - 1.306, 38.629), .063)
+            # Tie each ladder stile back to alternate hoops on the tapered stack.
+            for i in range(2, 39, 4):
+                r = 2.208 - .0251 * i
+                bands.box((x + s * .314, y - r, i + .049), (.059, .273, .058))
 
 
 def landscape(site, web):

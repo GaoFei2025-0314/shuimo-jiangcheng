@@ -250,7 +250,7 @@ def entrance(site, web):
                 z = 6.958 - (x - GATE) ** 2 * .169
                 for i in range(6):
                     a = tau * i / 6
-                    white.beam((x, front - .214, z), (x + .186 * cos(a), front - .066, z + .189 * sin(a)), .104)
+                    white.beam((x, front - .214, z), (x + .186 * cos(a), front - .032, z + .189 * sin(a)), .104)
         for n in (-1, 1):
             x = GATE + n * .979
             slab(iron, x, Y - 1.561, 1.619, .145, 1.149, 3.958)
@@ -285,6 +285,16 @@ def later_wing(site, web):
         for side in (-1, 1):
             panel(band, side * .361, .474, .126, .768, .141, .298, False)
             panel(band, 0, .474 + .341 * side, .811, .106, .131, .296, False)
+
+    def wrap(front, part, z0, z1, outer, thickness, setback=0):
+        # Return both ends to the facade in the same prism as the long face.
+        left, right = setback, front.width - setback
+        inner = outer - thickness
+        path = [(left, -.02), (left, outer), (right, outer), (right, -.02),
+                (right - thickness, -.02), (right - thickness, inner),
+                (left + thickness, inner), (left + thickness, -.02)]
+        part.prism([front.point(u, 0, out)[:2] for u, out in path], z0, z1)
+
     for i in (0, 19, 20, 21, 22):
         a, b = NEW[i], NEW[(i + 1) % len(NEW)]
         f = Front(a, b)
@@ -303,8 +313,14 @@ def later_wing(site, web):
                     for j in range(count):
                         spindle.poses.append(f.place(f.width * (j + .5) / count, z + .109,
                                                      1.459, (f.width / (count * 1.237), 1, 1)))
+                    for u, angle in ((.238, -pi / 2), (f.width - .238, pi / 2)):
+                        spindle.poses.append(placement(f.point(u, z + .109, .727), f.angle + angle,
+                                                       (1.49 / 1.237, 1, 1)))
+                elif k == 2:
+                    # Jiang Han Hotel 1 (2012): plain stucco above two pierced balustrades.
+                    wrap(f, wall, z + .099, z + .992, 1.663, .216, .021)
                 if k < 3:
-                    f.box(trim, f.width / 2, z + 1.035, f.width, .261, .136, 1.556)
+                    wrap(f, trim, z + .967, z + 1.103, 1.687, .261)
                 if not web:
                     for j in range(n):
                         f.box(trim, (j + .5) * f.width / n, z - .213, .192, 1.569, .285, .703)
