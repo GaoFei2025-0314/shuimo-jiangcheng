@@ -79,6 +79,11 @@ INSCRIPTIONS = {
     'changfeng': ('長豐橋',),
     'changtian': ('長天樓',),
     'zhonghua': ('中华路趸1',),
+    'parkYuefei': ('岳飛', '還我河山',
+                   '遙望中原荒煙外許多城郭想當年花遮柳護鳳樓龍閣萬歲山前珠翠繞蓬壺殿裏笙歌作到而今鐵騎滿郊畿風塵惡'
+                   '兵安在膏鋒鍔民安在填溝壑歎江山如故千村寥落何日請纓提銳旅一鞭直渡清河洛卻歸來再續漢陽遊騎黃鶴'),
+    'park_seasons': ('煙繞鶴樓', '綠滿高觀', '荷風送香', '竹露滴清',
+                     '白花浪濺', '紅葉林籠', '玉樹參差', '銀洲浩蕩'),
 }
 TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
 
