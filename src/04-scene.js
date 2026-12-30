@@ -4181,7 +4181,7 @@
       const base=earthy ? earthPath : material==='BankStone' ? M.bankStone : M.bankPath;
       const mesh=tiles.mesh(edged ? riverfrontPavingInk(base,true,true) : riverfront ? riverfrontPavingInk(base,true) : base,false);
       mesh.name = name;
-      mesh.userData.landscapeSurface = { group, name, material };
+      mesh.userData.landscapeSurface = { group, name, material, districtPaving: true };
       mesh.raycast = function () {};
       scene.add(mesh);
     }

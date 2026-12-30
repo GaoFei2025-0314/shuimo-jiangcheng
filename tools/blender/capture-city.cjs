@@ -11,7 +11,7 @@ function capture() {
   const { scene, YZ, HAN, LAKES, vessels } = window.__dbg;
   scene.updateMatrixWorld(true);
   const parkAssets = [], atlasGrounds = {};
-  const lots = {}, landmarks = {}, vegetation = {}, meshes = [], atmosphere = [], greenway = [];
+  const lots = {}, massing = {}, landmarks = {}, vegetation = {}, meshes = [], atmosphere = [], greenway = [];
   const water = scene.children.find(o => o.material?.uniforms?.uBoats).material.uniforms;
   const wakes = (water.uBoatWake?.value ?? []).flatMap((wake,i) => {
     const center=water.uBoats.value[i];
@@ -79,6 +79,15 @@ function capture() {
       const variant = node.userData.cityVariant ?? node.name.slice(7);
       if (lots[variant]) continue; // All materials in a prototype use the same lot transforms.
       lots[variant] = placements(node);
+    } else if (node.isInstancedMesh && node.userData.massingVariant) {
+      // Walls and roofs share all authored transforms, even if the current view hides a street.
+      const variant = node.userData.massingVariant, part = node.name.slice('Massing / '.length);
+      const matrices = placements(node);
+      const batch = massing[variant] ||= { matrices, parts: {} };
+      if (batch.parts[part] || batch.matrices.length !== matrices.length ||
+          matrices.some((m, i) => m.some((v, j) => v !== batch.matrices[i][j])))
+        throw new Error('Inconsistent massing placements: ' + variant);
+      batch.parts[part] = geometryOf(node);
     } else if (node.isInstancedMesh && node.userData.vegetation) {
       const { species, variant = species, part, material } = node.userData.vegetation;
       const trees = vegetation[variant] ||= { species, matrices: placements(node), parts: {} };
@@ -109,8 +118,11 @@ function capture() {
       // Each courtyard of the university has a separate transform and collection.
       atlasGrounds[key] = (atlasGrounds[key] || 0) + meshes.length - start;
     } else if (node.userData.landscapeSurface) {
-      const { group, name, material } = node.userData.landscapeSurface;
-      copy(node, group, name, material);
+      // An unraised shoulder still has a vertex grid but no triangles to render.
+      if (node.geometry.index?.count === 0) continue;
+      const { group, name, material, districtPaving } = node.userData.landscapeSurface;
+      const item = copy(node, group, name, material);
+      if (districtPaving) item.districtPaving = true;
     } else if (node.userData.parkAsset) {
       parkAssets.push({ key: node.userData.parkAsset, name: node.userData.name, matrix: node.matrixWorld.toArray() });
     } else if (node.userData.modelKey) {
@@ -157,7 +169,7 @@ function capture() {
   const rivers = [YZ, HAN].map(river => river.s
     .map(s => [s.p.x, -s.p.z, s.d.z, s.d.x, s.w]));
   const lakes = LAKES.map(ring=>ring.map(([x,z])=>[x,-z]));
-  const snapshot = { lots, landmarks, parkAssets, vegetation, meshes, vessels:ships, rivers, greenway, eastLake:lakes[0], lakes, atmosphere, wakes };
+  const snapshot = { lots, massing, landmarks, parkAssets, vegetation, meshes, vessels:ships, rivers, greenway, eastLake:lakes[0], lakes, atmosphere, wakes };
   if (window.__dbg.VIEWS?.gude || Object.keys(atlasGrounds).length) snapshot.atlasGrounds = atlasGrounds;
   return snapshot;
 }
@@ -191,7 +203,10 @@ function validVector(values, n) {
 }
 
 function validSiteGeometry(item) {
-  if (!item.material || !item.name || !item.group || !validVector(item.matrix, 16)) return false;
+  return !!(item.material && item.name && item.group && validVector(item.matrix, 16) && validTriangles(item));
+}
+
+function validTriangles(item) {
   const points = Buffer.from(item.positions || '', 'base64');
   if (!points.length || points.length % 12) return false;
   for (let i = 0; i < points.length; i += 4) {
@@ -252,6 +267,11 @@ function validateLandmarks(city) {
 
 function validate(city) {
   validateLandmarks(city);
+  for (const [variant, { parts, matrices }] of Object.entries(city.massing || {})) {
+    checkKeys('Massing parts for ' + variant, Object.keys(parts), ['wall', 'roof']);
+    if (!matrices.length || !matrices.every(m => validVector(m, 16)) || !Object.values(parts).every(validTriangles))
+      throw new Error('Invalid massing model: ' + variant);
+  }
   const houseTypes = new Set(Object.keys(city.lots).map(key => key.replace(/_\d+$/, '')));
   const treeSpecies = new Set(Object.values(city.vegetation).map(tree => tree.species));
   // The microtopography layer also uses Land. Only the riverbanks represent districts.

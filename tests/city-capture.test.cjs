@@ -83,6 +83,57 @@ test('a legacy capture accepts the 15 independent landmarks only', () => {
   assert.throws(() => validate(city), /missing \[qc\].*unexpected \[tiemen\]/);
 });
 
+test('distant houses keep a single placement per wall and roof pair even when culled', () => {
+  const scene = map(false);
+  const wall = new THREE.InstancedMesh(geometry, undefined, 2);
+  const roof = new THREE.InstancedMesh(geometry.toNonIndexed(), undefined, 2);
+  for (const [key, item] of [['wall', wall], ['roof', roof]]) {
+    item.name = 'Massing / ' + key;
+    item.userData.massingVariant = 'massing_0';
+    item.userData.authoredMatrices = [1, 4].flatMap(x => new THREE.Matrix4().makeTranslation(x, 0, 2).toArray());
+    item.position.x = 10;
+    item.count = 1;
+    scene.add(item);
+  }
+  const city = snapshot(scene);
+  validate(city);
+  const batch = city.massing.massing_0;
+  assert.deepEqual(batch.matrices.map(m => m[12]), [11, 14]);
+  assert.ok(batch.parts.wall.index);
+  assert.equal(batch.parts.roof.index, null);
+  batch.parts.roof.positions = '';
+  assert.throws(() => validate(city), /massing/i);
+  roof.userData.authoredMatrices[12] += 8;
+  assert.throws(() => snapshot(scene), /massing/i);
+  scene.remove(roof);
+  assert.throws(() => validate(snapshot(scene)), /massing/i);
+});
+
+test('a shoulder with no raised faces does not become a strip of triangles', () => {
+  const scene = map(false);
+  for (const name of ['uncut hill', 'empty shoulder']) {
+    const bank = mesh('Hills');
+    bank.geometry = geometry.toNonIndexed();
+    if (name === 'empty shoulder') bank.geometry.setIndex([]);
+    bank.userData.landscapeSurface = { group: 'hills', name, material: 'Hills' };
+    scene.add(bank);
+  }
+  const hills = snapshot(scene).meshes.filter(m => m.group === 'hills');
+  assert.deepEqual(hills.map(m => m.name), ['uncut hill']);
+  assert.equal(hills[0].index, null);
+});
+
+test('only the street ribbons are flagged for shadow-free crossings', () => {
+  const scene = map(false);
+  for (const [name, flags] of [['street', { districtPaving: true }], ['steps', {}]]) {
+    const path = mesh('Path');
+    path.userData.landscapeSurface = { group: 'Wuchang', name, material: 'Path', ...flags };
+    scene.add(path);
+  }
+  const city = snapshot(scene);
+  assert.deepEqual(city.meshes.filter(m => m.districtPaving).map(m => m.name), ['street']);
+});
+
 test('the microtopography layer neither substitutes for nor duplicates a riverbank', () => {
   const city = snapshot(map(false));
   city.meshes.push({ name: '三镇微地形台地', material: 'Land' });

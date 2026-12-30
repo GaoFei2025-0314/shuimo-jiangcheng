@@ -142,6 +142,22 @@ def paint(name, hexcolor):
     return mat
 
 
+def wash_ridges(material):
+    # In the overhead view the bases of the distant hills meet the paper.
+    # Thin the ink towards ground level instead of showing the rectangular skirts.
+    tree = material.node_tree
+    pos = tree.nodes.new("ShaderNodeNewGeometry")
+    axes = tree.nodes.new("ShaderNodeSeparateXYZ")
+    tree.links.new(pos.outputs["Position"], axes.inputs[0])
+    blend = tree.nodes.new("ShaderNodeMapRange")
+    blend.interpolation_type = "SMOOTHERSTEP"
+    blend.inputs["From Min"].default_value = 0
+    blend.inputs["From Max"].default_value = 65
+    blend.inputs["To Max"].default_value = .56
+    tree.links.new(axes.outputs["Z"], blend.inputs[0])
+    tree.links.new(blend.outputs[0], tree.nodes.get("Principled BSDF").inputs["Alpha"])
+
+
 def local_roof_tiles():
     # Three batches share the web roof clay palette even though their generic keys also label stones.
     result = {}
@@ -246,7 +262,7 @@ def geometry_arrays(item):
     points = np.frombuffer(base64.b64decode(item["positions"]), dtype="<f4").reshape(-1, 3)
     points = points[:, [0, 2, 1]].copy()
     points[:, 1] *= -1
-    indices = (np.frombuffer(base64.b64decode(item["index"]), dtype="<u4") if item["index"]
+    indices = (np.frombuffer(base64.b64decode(item["index"]), dtype="<u4") if item["index"] is not None
                else np.arange(len(points))).reshape(-1, 3)
     return points, indices
 
@@ -294,9 +310,10 @@ def imported_mesh(item, mat, dest, parent=None):
                        and item["material"] in ("Path", "BankStone") and np.ptp(points[:, 2]) < .06)
     paving_detail = item["name"].endswith((" · 石缝", " · 镶边", " · 错缝铺石"))
     court_ground = item["group"].endswith("滨水街坊共同院埕") or "院埕间旧巷石土" in item["name"]
-    if court_ground or paving_detail or courtyard_paving or waterfront_paving or item["material"] in ("GroundMoss", "Streets", "ApproachPaving", "RoadPaint") or item["group"] in (
+    flat = item.get("districtPaving") or court_ground or paving_detail or courtyard_paving or waterfront_paving
+    if flat or item["material"] in ("GroundMoss", "Streets", "ApproachPaving", "RoadPaint", "DistantRidge") or item["group"] in (
             "汉阳桥头街坊", "武昌桥头街坊", "汉阳两桥街道", "武昌两桥街道"):
-        # Thin paving ribbons meet at intersections; their pigment casts no extra shadow.
+        # Overlapping roads and distant washes do not shadow the adjacent surface.
         obj.visible_shadow = False
         obj.visible_diffuse = False
         obj.visible_glossy = False
@@ -359,6 +376,31 @@ def apartment_daylight(objects):
         if math.hypot(obj.location.x + 40.09, obj.location.y + 71.99) >= 8:
             obj.material_slots[slot].link = 'OBJECT'
             obj.material_slots[slot].material = material
+
+
+def distant_blocks(batches, streets):
+    """Share one wall-and-roof mesh per prototype and keep every house selectable."""
+    if not batches:
+        return
+    dest = collection(streets, "远景街屋")
+    for variant, batch in batches.items():
+        coords, faces, slots = [], [], []
+        data = bpy.data.meshes.new(f"远景街屋 · {variant}")
+        for key, material in (("wall", "cityWall"), ("roof", "cityRoof")):
+            points, indices = geometry_arrays(batch["parts"][key])
+            faces.extend((indices + len(coords)).tolist())
+            coords.extend(points.tolist())
+            slots.extend([len(data.materials)] * len(indices))
+            data.materials.append(mesh.material(material))
+        data.from_pydata(coords, [], faces)
+        data.polygons.foreach_set("material_index", np.asarray(slots, dtype="int32"))
+        data.update()
+        # Project the pitched roof from above and the vertical walls from the side.
+        mesh.neighborhood_uv(data, "cityRoof")
+        for i, matrix in enumerate(batch["matrices"], 1):
+            obj = bpy.data.objects.new(f"远景街屋 {i:04}", data)
+            dest.objects.link(obj)
+            obj.matrix_world = placement(matrix)
 
 
 def city_blocks(scene, captured, streets):
@@ -497,7 +539,7 @@ def validate_landmarks(capture):
             continue
         points, triangles = geometry_arrays(item)
         if (not item.get("material") or not item.get("group") or not item.get("name") or
-                not len(triangles) or item["index"] == "" or
+                not len(triangles) or
                 len(item["matrix"]) != 16 or not all(map(math.isfinite, item["matrix"])) or
                 not np.isfinite(points).all() or triangles.max() >= len(points)):
             raise ValueError(f"Invalid site geometry: {item.get('name')}")
@@ -876,6 +918,7 @@ def ink_contours(scene):
     tree.interface.new_socket(name='Image', in_out='OUTPUT', socket_type='NodeSocketColor')
     output = tree.nodes.new('NodeGroupOutput')
     render = tree.nodes.new('CompositorNodeRLayers')
+    render.scene = scene
     luminance = tree.nodes.new('CompositorNodeRGBToBW')
     tree.links.new(render.outputs['Image'], luminance.inputs[0])
     edge = tree.nodes.new('CompositorNodeFilter')
@@ -898,11 +941,13 @@ def ink_contours(scene):
 
 
 def lighting(scene, camera_group):
-    target = Vector((-86, 85, 8))
+    # Balance the full Guishan mast and the upstream suspension bridge,
+    # leaving the much taller Greenland Center outside this close view.
+    target = Vector((-110, 81, 8))
     direction = Vector((.15, -1, .77)).normalized()
     lens = bpy.data.cameras.new("两江鸟瞰")
     lens.type = 'ORTHO'
-    lens.ortho_scale = 520
+    lens.ortho_scale = 556
     lens.clip_end = 3600
     cam = bpy.data.objects.new(lens.name, lens)
     camera_group.objects.link(cam)
@@ -1089,7 +1134,9 @@ def export_park(scene, camera, corners):
     region.world = scene.world
     region.view_settings.view_transform = scene.view_settings.view_transform
     region.view_settings.exposure = scene.view_settings.exposure
-    region.compositing_node_group = scene.compositing_node_group
+    # Sharing the city's Render Layers node would render and package the
+    # entire city with this local project, even from the park camera.
+    ink_contours(region)
     region.render.engine = 'CYCLES'
     region.cycles.samples = scene.cycles.samples
     region.cycles.use_denoising = True
@@ -1147,14 +1194,15 @@ def export_park(scene, camera, corners):
                 copies.append(obj)
         bpy.context.window.scene = region
         bpy.context.view_layer.update()
+        print(f"Saving the park with {len(region.objects)} objects", flush=True)
         mesh.save_project(region, OUT / "tower-park.blend")
         region.render.filepath = str(OUT / "tower-park.png")
         bpy.ops.render.render(write_still=True, scene=region.name)
     finally:
         bpy.context.window.scene = scene
         bpy.context.view_layer.update()
-        for obj in copies:
-            bpy.data.objects.remove(obj, do_unlink=True)
+        if copies:
+            bpy.data.batch_remove(copies)
         bpy.data.scenes.remove(region)
 
 
@@ -1177,6 +1225,7 @@ def build():
             "Boat":"aa9980", "BoatHull":"536e63", "BoatBottom":"995d48", "BoatDeck":"ab9b82", "BoatCabin":"ddd3b7",
             "BoatGlass":"486767", "BoatRail":"7b8271", "BoatAccent":"ae6550", "BoatCargo":"788969",
             "BoatLoad":"776956", "BoatCanopy":"a9ad83", "AgedWood":"7c7062"}.items()}
+        wash_ridges(mats["DistantRidge"])
         mats["SuspensionOrange"] = mesh.material("suspensionOrange")
         if any("deckPigment" in item for item in capture["meshes"]):
             # The apron begins in deck asphalt and ends in the receiving street's paving.
@@ -1242,12 +1291,14 @@ def build():
         if capture.get("atmosphere"):
             mist_layers(capture["atmosphere"], group("远岸烟波"))
         city_blocks(scene, capture["lots"], group("武汉街坊"))
+        distant_blocks(capture.get("massing"), group("武汉街坊"))
         paper_roots = {(round(it["matrix"][12], 3), round(it["matrix"][14], 3))
                        for it in capture["meshes"] if it["material"] == "PaperFoliage"}
         city_trees(capture["vegetation"], group("武汉草木"), paper_roots)
         landmark_roots = {}
         for key, record in capture["landmarks"].items():
             landmark_roots[key] = place_building(scene, builders[key], record, group(record["name"]))
+            print(f"Placed {len(landmark_roots)}/{len(capture['landmarks'])} · {record['name']}", flush=True)
         pier_contact_wash(river_material, landmark_roots)
         park_roots = []
         for record in capture.get("parkAssets", []):
@@ -1264,7 +1315,10 @@ def build():
             camera = freight_view(scene, capture["wakes"][0], group("镜头与光"))
             detail_views.append((camera, "river-freighter.png"))
         scene["walkViews"] = json.dumps(capture.get("walkViews", {}), separators=(",", ":"))
+        print(f"Saving the city with {len(scene.objects)} objects", flush=True)
         mesh.save_project(scene, OUT / "city.blend")
+        # Reuse static city geometry for the remaining camera-only passes.
+        scene.render.use_persistent_data = True
         scene.render.filepath = str(OUT / "city.png")
         bpy.ops.render.render(write_still=True, scene=scene.name)
         for camera, filename in ((overview, "city-wide.png"), (hillside, "city-hillside.png")):
@@ -1277,11 +1331,12 @@ def build():
             scene.render.filepath = str(OUT / filename)
             bpy.ops.render.render(write_still=True, scene=scene.name)
         render_walk_views(scene, capture.get("walkViews"))
-        print(f"Rendered city with {len(scene.objects)} objects and {sum(map(len, capture['lots'].values()))} buildings.")
+        houses = sum(map(len, capture["lots"].values()))
+        houses += sum(len(batch["matrices"]) for batch in capture.get("massing", {}).values())
+        print(f"Rendered city with {len(scene.objects)} objects and {houses} street buildings.")
     finally:
         window.scene = previous
-        for obj in tuple(scene.objects):
-            bpy.data.objects.remove(obj, do_unlink=True)
+        bpy.data.batch_remove(tuple(scene.objects))
         bpy.data.scenes.remove(scene)
         for owned in set(bpy.data.collections) - previous_collections:
             bpy.data.collections.remove(owned)
