@@ -4,7 +4,7 @@ from math import cos, pi, sin
 from pathlib import Path
 
 import bpy
-from mathutils import Matrix
+from mathutils import Matrix, Vector
 
 from gardens import Assembly, circular, elevation_prism, loft, rails, slab
 from mesh import Part, placement
@@ -15,9 +15,11 @@ from tower import raised_inscription, turn
 PLATFORM = 3.68
 AXIS = 4.15
 WINGS = 25.2
+BOARD_Y = AXIS - 3.70
+BOARD_Z = 33.535
 DETAILS = (
     ("phoenix", "屋脊与铜凤", (0, AXIS, 37.23), (.53, -1., .098), 6.72),
-    ("plaque", "五层题匾与檐铃", (0, .87, 33.36), (-.115, -1, .004), 10.9),
+    ("plaque", "五层题匾与檐铃", (0, BOARD_Y, BOARD_Z), (-.045, -1, -.095), 10.9),
 )
 
 # Retopology of the Tripo multiview mesh (GLB ab74d590fd18). The +X face
@@ -308,7 +310,25 @@ def portico(site, label, width, front, z, rise, ribs, *, center=0, run=3.32):
         ribs.append(placement((center + i * .32, front, z), 0, (1, run, rise)))
 
 
-def pediments(frames):
+def ornament(part, path, width, front, back, web):
+    """Continuous applied ornament with mitred bends and a bed in the plaster."""
+    points = [Vector(p) for p in path]
+    if not web:
+        # Round the turns of the scroll without shortening its ends.
+        arc = [p.lerp(q, t) for p, q in zip(points, points[1:]) for t in (.21, .79)]
+        points = [points[0], *arc, points[-1]]
+    tangents = [(q - p).normalized() for p, q in zip(points, points[1:])]
+    offsets = []
+    for i in range(len(points)):
+        a, b = tangents[max(0, i - 1)], tangents[min(i, len(tangents) - 1)]
+        mid = (a + b) / (1 + a.dot(b))
+        offsets.append(Vector((mid.y, -mid.x)) * (width / 2))
+    pairs = list(zip(points, offsets))
+    outline = [p + v for p, v in pairs] + [p - v for p, v in reversed(pairs)]
+    elevation_prism(part, outline, front, back)
+
+
+def pediments(frames, web):
     """White triangular bargeboards with paired scrolls and a capped ridge."""
     field = Part("楚天台 · 白粉山花", "plaster")
     elevation_prism(field, [(-1, -.06), (1, -.06), (0, 1)], 0, .24)
@@ -319,18 +339,19 @@ def pediments(frames):
     cap.box((0, .42, 1.116), (.081, 1.1, .076))
     cap.beam((0, -.086, 1.1), (0, -.146, 1.23), .074)
     edge.box((0, -.05, 0), (2.08, .14, .095))
+    elevation_prism(edge, [(-1.078, .007), (-1.022, -.047), (0, 1.005), (1.022, -.047),
+                           (1.078, .007), (0, 1.115)], -.115, -.005)
     for s in (-1, 1):
-        edge.beam((s * 1.05, -.06, -.02), (0, -.06, 1.06), .11, .077)
         elevation_prism(cap, [(0, 1), (s, -.04), (1.08 * s, .02), (0, 1.12)][::s], -.10, 1)
         for i in range(1, 9):
             y = i / 10 - .091
             courses.beam((0, y, 1.125), (1.074 * s, y, .03), .026)
-        path = [(.54, .13), (.39, .26), (.24, .29), (.16, .22), (.20, .15), (.29, .16)]
-        for points in (path, [(0, .14), (.06, .36), (.21, .46), (.14, .56), (.06, .49)]):
-            for (x1, z1), (x2, z2) in zip(points, points[1:]):
-                curl.beam((s * x1, -.036, z1), (s * x2, -.036, z2), .052, .058)
-        curl.beam((0, -.041, .57), (s * .096, -.041, .68), .054)
-        curl.beam((s * .096, -.041, .68), (0, -.041, .77), .054)
+        path = [(.54, .241), (.39, .332), (.24, .345), (.171, .276), (.211, .209), (.305, .221)]
+        ornament(curl, [(s * x, z) for x, z in path], .058, -.023, .006, web)
+        half = [(0, .554), (.128, .68), (0, .804), (0, .735), (.054, .68), (0, .625)]
+        elevation_prism(curl, [(s * x, z) for x, z in half][::s], -.024, .007)
+    stem = [(.108, .36), (.21, .46), (.14, .56), (.06, .49)]
+    ornament(curl, [(-x, z) for x, z in reversed(stem)] + [(0, .161)] + stem, .058, -.022, .006, web)
     return (field.instance(frames) + cap.instance(frames) + edge.instance(frames, "near")
             + courses.instance(frames, "near") + curl.instance(frames, "near"))
 
@@ -370,19 +391,21 @@ def terrace(site, detail, floor):
     return block.instance(courses, "near") + posts.instance(uprights, "near")
 
 
-def entrance(site, detail, floor, copies, ribs):
+def entrance(site, detail, floor, copies, ribs, web):
     """Three tiled vaults run back from the porch to the foot of the upper balcony."""
     cap = site.part("迎宾殿 · 筒拱", "chuTile")
     wall = site.part("迎宾殿 · 白粉山墙", "plaster")
     frame = site.part("迎宾殿 · 门枋", "timber")
     scroll = Part("迎宾殿 · 卷云纹", "ink")
     scrolls = []
+    path = [(.14, .29), (.30, .46), (.46, .5), (.59, .43), (.62, .29),
+            (.55, .19), (.42, .16), (.36, .27), (.45, .34)]
+    ornament(scroll, [(-x, z) for x, z in reversed(path)] + [(0, .02)] + path, .073, -.031, .04, web)
     for sign in (-1, 1):
-        for path in ([(0, .02), (.14, .29), (.30, .46), (.46, .5), (.59, .43), (.62, .29),
-                      (.55, .19), (.42, .16), (.36, .27), (.45, .34)],
-                     [(.32, .06), (.23, .21), (.25, .33)], [(0, .49), (.11, .62), (0, .73)]):
-            for (a, b), (c, d) in zip(path, path[1:]):
-                scroll.beam((sign*a, 0, b), (sign*c, 0, d), .073)
+        spur = [(.32 * sign, .06), (.23 * sign, .21), (.25 * sign, .33)]
+        ornament(scroll, spur, .073, -.027, .041, web)
+        half = [(0, .444), (.155, .62), (0, .776), (0, .687), (.059, .62), (0, .544)]
+        elevation_prism(scroll, [(sign * x, z) for x, z in half][::sign], -.031, .04)
     sleeper = site.part("迎宾殿 · 廊檐承柱", "chuLacquer")
     for x in (-4.2, -2.08, 2.08, 4.2):
         slab(sleeper, x, -3.15, .31, .35, PLATFORM, floor - .34)
@@ -418,8 +441,8 @@ def entrance(site, detail, floor, copies, ribs):
              for u, h in VAULT_EDGE]
     arch = crown[:0:-1] + [(-u, h) for u, h in crown]
     # A narrow painted archivolt follows each sampled crown just below the tiles.
-    stripe = [(u * scale, -.012, h * scale) for u, h in arch for scale in (.84, .89)]
-    scroll.solid(stripe, [(i, i+1, i+3, i+2) for i in range(0, len(stripe)-2, 2)])
+    stripe = [(u * .89, h * .89) for u, h in arch] + [(u * .84, h * .84) for u, h in reversed(arch)]
+    elevation_prism(scroll, stripe, -.012, .041)
     # Refine the sampled tile curve without losing the broad central crown.
     arch = [(a + (b - a) * t, h + (k - h) * t)
             for (a, h), (b, k) in zip(arch, arch[1:]) for t in (.18, .82)]
@@ -431,22 +454,26 @@ def entrance(site, detail, floor, copies, ribs):
         elevation_prism(wall, [(x - half, z - .66), (x + half, z - .66)] + curve, face, -1.53)
         outer = [(x + (u-x)*1.04, h+.2) for u, h in curve]
         elevation_prism(cap, outer + curve[::-1], face - .13, -1.5)
-        scrolls.append(placement((x, face - .065, z), 0, (half, 1, rise)))
+        scrolls.append(placement((x, face - .029, z), 0, (half, 1, rise)))
         portico(site, "迎宾殿", 4.58 if x else 8.69, face - (3.36 if x else 3.79),
                 8.99 if x else 8.71, 1.94 if x else 2.43, ribs, center=x, run=3.49 if x else 3.92)
     return scroll.instance(scrolls, "near")
 
 
 def nameboard(site, y, z, web):
+    """The inscription spans roughly a quarter of the top eaves in the front photo."""
     panel = site.part("楚天台 · 漆匾", "plaqueInk")
-    panel.box((0, y, z), (3.75, .19, 1.43))
-    for x in (-1.21, 1.21):
-        panel.box((x, y + .18, z + .42), (.15, .32, .74))
+    panel.box((0, y, z), (2.28, .14, .89))
+    # The two hangers return into the projecting arms above the centre bay.
+    # The panel itself stays in front of the diagonal braces.
+    for x in (-5.56 / 6, 5.56 / 6):
+        panel.box((x, y + .145, z + .26), (.13, .21, .44))
+    front = y - .07
     gold = Part("楚天台 · 题字与金线", "plaqueGold", local_frame="micro")
     for s in (-1, 1):
-        gold.box((s * 1.8, y - .105, z), (.046, .06, 1.3))
-        gold.box((0, y - .105, z + s * .64), (3.6, .06, .045))
-    raised_inscription(gold, "楚天臺", 0, y - .107, z, 1.11, .001, .02, face_only=web)
+        gold.box((s * 1.088, front - .007, z), (.028, .018, .756))
+        gold.box((0, front - .007, z + s * .392), (2.204, .018, .028))
+    raised_inscription(gold, "楚天臺", 0, front - .008, z, .672, .00061, .014, face_only=web)
     return gold.finish(lod="near")
 
 
@@ -458,7 +485,7 @@ def build(web=False):
     ribs, gables, bells = [], [], []
     lower = 15.45
     objects.extend(terrace(site, detail, lower))
-    objects.extend(entrance(site, detail, lower, copies, ribs))
+    objects.extend(entrance(site, detail, lower, copies, ribs, web))
     # Calibrate the imported eave sections to the long-lens facade. The second
     # gallery is the widest. Its central hall projects under a lower pitched roof.
     gallery(site, "二层", lower, 20.32, 10.88, 20.55, 5, 3.38, copies)
@@ -494,8 +521,8 @@ def build(web=False):
     bell.box((0, 0, -.633), (.066, .066, .18))
     objects.append(finial(site, ridge, web))
     objects.extend(bell.instance(bells, "near"))
-    objects.append(nameboard(site, AXIS - 3.02, 33.37, web))
+    objects.append(nameboard(site, BOARD_Y, BOARD_Z, web))
     objects.extend(rib.instance(ribs, "near"))
     objects.extend(joinery(copies))
-    objects.extend(pediments(gables))
+    objects.extend(pediments(gables, web))
     return site.finish() + detail.finish(lod="near") + objects
