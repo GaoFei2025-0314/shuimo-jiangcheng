@@ -380,13 +380,24 @@ def plaza(site, web):
     iron = site.part("西广场 · 金属馆名", "ink")
     lawn.prism([(-80.8, -62.2), (-55.5, -62.2), (-49.3, -46.4), (-80.8, -46.4)], .032, .151)
     slab(stone, -64.79, -46.4, 31.62, .348, .028, .828)
-    wave = [(-4.47, .072), (4.47, .072), (4.47, .397), (3.109, .752), (1.254, .762),
-            (-.491, .638), (-2.844, .725), (-4.47, .427)]
+    ridge = curve([(-4.47, .427), (-2.844, .725), (-.491, .638),
+                   (1.254, .762), (3.109, .752), (4.47, .397)], 3 if web else 8, closed=False)
+    wave = [(-4.47, .072), (4.47, .072), *reversed(ridge)]
     _section(stone, -66.911, -58.286, 0, wave, -.59, .59)
-    raised_inscription(iron, "武汉美术馆琴台馆"[::-1], 0, -58.861, .779, .639, .000432, .124,
-                       face_only=web, center_x=-65.976)
-    if not web:
-        lettering(iron, "W U H A N   A R T   M U S E U M   Q I N T A I", -67.689, -58.93, .437, 6.107, .186, .095)
+    # The Chinese characters stand flat on the crest. The Latin name
+    # projects from the vertical face of the stone, below the first five.
+    for text, x, pitch in (("武汉美术馆", -67.017, .551), ("琴台馆", -64.462, .631)):
+        raised_inscription(iron, text[::-1], 0, 0, 0, pitch, .00046, .133, face_only=web, center_x=x)
+    if web:
+        # The map uses just the faces, draped over the rolling stone.
+        offsets, heights = zip(*ridge)
+        iron.vertices = [(x, -58.276+z, np.interp(x+66.911, offsets, heights)+.006)
+                         for x, _, z in iron.vertices]
+    else:
+        iron.vertices = [(x, -58.276+z, .721-y+.083*z) for x, y, z in iron.vertices]
+        for x in (-65.51, -64.778, -64.147):
+            slab(iron, x, -58.276, .018, .52, .598, .852)
+        lettering(iron, "W U H A N   A R T   M U S E U M   Q I N T A I", -68.19, -58.865, .567, 5.42, .18, .254)
 
 
 def support(part, point):
@@ -396,7 +407,9 @@ def support(part, point):
 
 
 def rail_segment(rail, a, b):
-    n = ceil(hypot(b[0] - a[0], b[1] - a[1]) / 1.26)
+    # The inside edge of a tight turn has several samples per post.
+    gap = hypot(b[0] - a[0], b[1] - a[1])
+    n = ceil(gap / 1.26) if gap >= .15 else 0
     for k in range(n):
         x, y, z = (u + (v-u) * k/n for u, v in zip(a, b))
         slab(rail, x, y, .053, .053, z, z + 1.153)
@@ -414,8 +427,10 @@ def walks(site, web, height):
             (33.7, -10), (33.7, -19), (27, -24), (17, -29.54), (8, -35)]
     north = [(-80.8, -5.8), (-77.6, -14.9), (-72.3, -19), (-68.6, -11.8),
              (-66.7, -3), (-64, -.84), (-61, -1.7)]
+    # Round the eastern hairpin wide enough for the inner handrail to clear
+    # the next post even at the denser sampling of the detailed walkway.
     lake = [(19, 3), (16, 13), (14, 26), (21, 40), (35, 42), (47, 36), (54, 27),
-            (57, 17), (56, 9), (53, 3), (57, -8), (62, -12), (64, -6),
+            (57, 17), (56, 9), (53, 3), (57, -8), (61.44, -12), (64, -6),
             (69, 21), (74, 24), (78, 12), (81, 3)]
     south = [(56, 9), (51, -3), (54, -22), (60, -30), (53, -36), (45, -47),
              (46, -54), (57, -51), (64, -51), (67, -56), (65, -64)]

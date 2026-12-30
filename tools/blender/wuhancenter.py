@@ -14,7 +14,7 @@ from mesh import Part, placement
 REFERENCE = (438, -90, (-73.35, 102.72, 0))
 DIRECTION = (.567, 1, .437)
 DETAILS = (
-    ("crown", "塔冠 · 双帆与采光顶", (0, 0, 417.65), (.248, 1, .865), 92.36),
+    ("crown", "塔冠 · 双帆与采光顶", (0, 0, 423.48), (.248, 1, .865), 111.8),
     ("cleft", "幕墙 · 错列单元与竖向凹槽", (0, -26.83, 147.91), (.441, -1, .169), 63.5),
 )
 BACKDROP = (.723, .71, .67, 1)
@@ -117,11 +117,14 @@ def shaft(kit, web):
                 for j in range(n):
                     t0, t1 = (j + .027) / n, (j + .973) / n
                     raised = (j + index) % 2
+                    # Extend the returns past the straight backing panels,
+                    # which chord across the convex parts of the profile.
                     pane(glass if raised else inset, t0, t1, bottom + .085, top - .04,
-                         .365 if raised else .109, -.042)
+                         .365 if raised else .109, -.096)
                     if raised:
-                        grid(ribs, [[contour(t, z, .383) for t in (t0, t1)]
-                                    for z in (bottom + .085, bottom + .18)])
+                        # A folded drip edge slips under each projecting pane.
+                        grid(ribs, [[contour(t, bottom + h, d) for t in (t0, t1)]
+                                    for h, d in ((.085, .383), (.193, .362))])
             index += 1
         if k < 4:
             upper = STOREYS[k + 1][0]
@@ -129,9 +132,14 @@ def shaft(kit, web):
             for z in (hi, upper - .49):
                 grid(coping, [[contour(t, h, .418) for t in samples] for h in (z, z + .493)])
             if not web:
+                # Fold the head and sill back into the shaft. The screen and
+                # vertical fins bear on both folds, with inclined louvres between.
+                for z, offsets in ((hi, (-.096, .418)), (upper, (.418, -.096))):
+                    grid(coping, [[contour(t, z, d) for t in samples] for d in offsets])
                 for i in range(1, 12):
                     h = hi + i * (upper - hi) / 12
-                    grid(ribs, [[contour(t, z, .338) for t in samples] for z in (h, h + .189)])
+                    grid(ribs, [[contour(t, z, d) for t in samples]
+                                for z, d in ((h, .338), (h + .201, .218))])
                 for j in range(n):
                     grid(coping, [[contour(t, z, .382) for t in (j / n, (j + .086) / n)]
                                   for z in (hi, upper)])
@@ -233,6 +241,8 @@ def roof(kit, web):
                 if count > 1:
                     ribbon(frame, line[:count], .219, .193)
             ribbon(silver, [point(t, -2.711, -.65) for t in ts], .094)
+            for t in ts[::3]:
+                silver.beam(point(t, -2.711, -1.433), point(t, -2.711, -.65), .076)
 
     # The glass lens and its grid sit on an oblique plane, flush to both sails.
     outline = [eye(tau * j / (2 * n)) for j in range(2 * n)]

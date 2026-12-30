@@ -105,7 +105,8 @@ def roof(web):
     trims = knife.part("横缝", "granite")
     gap = (PITCH-RIB)/2
     levels = [(y, sample(CROWN, y)) for y in stations(CROWN, 5.75 if web else 1.39)]
-    strip(arch, [(-RIB/2, RIB/2, y, z-2.28, z) for y, z in levels])
+    depth = 2.28
+    strip(arch, [(-RIB/2, RIB/2, y, z-depth, z) for y, z in levels])
     strip(sky, [(-gap, gap, y, z-.82, z-.146) for y, z in levels])
     if not web:
         for channel in (1, -1):
@@ -129,9 +130,19 @@ def roof(web):
             f = i/11
             y, z = -57.42-6.92*f, PODIUM+(34.73-PODIUM)*f
             slab(trims, 0, y, .693, .054, z-.013, z+.017)
-        for sign in (-1,1):
-            for j in range(2):
-                slab(edge, sign*.533, -62.631+j*3.166, .345, .433, 31.297-j*.579, 31.679-j*.579)
+        # The paired light fittings sit against the sloping soffit of each rib.
+        bezel = slabset.part("灯口", "deepGlass")
+        lens = slabset.part("灯芯", "paleGranite")
+        for x in (-.533, .533):
+            for centre in (-62.631, -59.465):
+                for part, w, d, bottom, top in ((edge, .1725, .2165, -.317, .065),
+                                               (bezel, .138, .179, -.349, -.301),
+                                               (lens, .101, .141, -.355, -.339)):
+                    housing = []
+                    for y in (centre-d, centre+d):
+                        underside = sample(CROWN, y) - depth
+                        housing.append((x-w, x+w, y, underside+bottom, underside+top))
+                    strip(part, housing)
     for i in range(8):
         x = X+(i-3.5)*PITCH
         slabset.poses.append(placement((x, 0, 0)))

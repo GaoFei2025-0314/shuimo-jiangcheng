@@ -187,9 +187,13 @@ def portal(web):
             white.beam((sign * x, -FRONT - .726, FLOOR),
                        ((x + dx) * sign, -FRONT - 8.85, z), .925)
         frame.box((44.6 * sign, -FRONT - 1.04, FLOOR + .248), (19.45, 3.371, .522))
-    raised_inscription(red, "武汉站"[::-1], 0, -FRONT - .863, 38.34, 6.403, .005379, .406, face_only=web)
-    if not web:
-        lettering(red, "WUHAN RAILWAY STATION", 0, -FRONT - .935, 34.583, 18.62, .763, .184)
+    # Raised metal letters are fixed directly to the curtain wall behind the grid.
+    raised_inscription(red, "武汉站"[::-1], 0, -FRONT - .387, 38.34, 6.403, .005379, .406)
+    if web:
+        # The back caps are entirely within the glazing.
+        red.faces = [f for f in red.faces if any(red.vertices[i][1] < -FRONT for i in f)]
+    else:
+        lettering(red, "WUHAN RAILWAY STATION", 0, -FRONT - .191, 34.583, 18.62, .763, .416)
         inset = facade.part("进站闸门", "jhWindow")
         for k in range(-4, 5):
             x = k * 5.17

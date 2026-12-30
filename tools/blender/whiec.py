@@ -10,7 +10,7 @@ https://design.citic/portal/article/project_detail/id/3419/cid/22.html
 """
 from math import cos, pi, radians, sin, tau
 
-from gardens import Assembly, slab
+from gardens import Assembly, loft, slab
 from industrial import copies, lettering, ribbon, shell
 from mesh import Part, placement
 from tower import raised_inscription
@@ -54,11 +54,42 @@ def roof_point(u, t, dz=0):
     return x, -r, hall_roof(x, r)+dz
 
 
-def array_panel(part, u0, u1, a, b, height, web):
+def monitor_width(r):
+    return 6.8 + (r - 217) * .195
+
+
+def rail_foot(x, r, centre, web):
+    if centre:
+        # Each half of the skylight is planar across the pitch, while the
+        # modules above it follow the barrel curve. Seat the rail on that facet.
+        w = monitor_width(r)
+        crown = hall_roof(0, r)
+        return crown + 1.89 + (hall_roof(w, r) - crown) * abs(x) / w - .097
+    # The map's coarser barrel has a longer chord between grid rows.
+    return hall_roof(x, r) - (.426 if web else .071)
+
+
+def mounting_rails(part, left, n, pitch, lo, hi, height, centre):
+    """A pair of narrow cross rails under the modules in each trapezoidal bay."""
+    for t in (.23, .77):
+        r = lo + t * (hi - lo)
+        rings = []
+        for i in range(n + 1):
+            x = left + i * pitch + (.213 if i == 0 else -.213 if i == n else 0)
+            foot = rail_foot(x, r, centre, False)
+            top = hall_roof(x, r) + height - .082
+            rings.append([(x, -r - .064, foot), (x, -r + .064, foot),
+                          (x, -r + .064, top), (x, -r - .064, top)])
+        loft(part, rings)
+
+
+def array_panel(part, u0, u1, a, b, height, web, centre=False):
     """Slope each panel with its own facet. A shallow pyramid flanks the raised central monitor."""
     surface = [[(x, -r, hall_roof(x, r)+height) for x in (u0, u1)] for r in (b, a)]
     if web:
-        part.solid(surface[0]+surface[1], [(0, 1, 3, 2)])
+        # Fold the visible edge down to the bearing instead of drawing both rails.
+        foot = [(x, -a, rail_foot(x, a, centre, True)) for x in (u0, u1)]
+        part.solid(surface[0] + surface[1] + foot, [(0, 1, 3, 2), (2, 3, 5, 4)])
     else:
         shell(part, surface, .111)
 
@@ -66,6 +97,7 @@ def array_panel(part, u0, u1, a, b, height, web):
 def photovoltaic(kit, web):
     panels = kit.part("光伏片", "blueTile")
     trim = kit.part("光伏压条", "tvSteel")
+    rails = kit.part("光伏支架", "tvSteel")
     glazed = kit.part("高侧采光窗", "tvGlass")
     cowl = kit.part("三角形天窗", "paleGranite")
     # Rows widen in opposite directions on the central strip and lateral bays.
@@ -74,12 +106,13 @@ def photovoltaic(kit, web):
     side = (6, 5, 4, 3, 2, 1, 0)
     top = []
     for r in rows:
-        w = 6.8 + (r-217)*.195
+        w = monitor_width(r)
         top.append([(w*u, -r, hall_roof(w*u, r)+1.89) for u in (-1, 0, 1)])
     shell(cowl, top[::-1], .45)
     for s in SIDES:
-        ribbon(glazed, [(s*(6.6+(r-217)*.195), -r,
-                         hall_roof(6.6+(r-217)*.195, r)+.821) for r in rows], .52, 1.59)
+        path = [(s * (monitor_width(r) - .2), -r, hall_roof(monitor_width(r) - .2, r) + .61)
+                for r in rows]
+        ribbon(glazed, path, .52, 2.012)
     for j, (lo, hi) in enumerate(zip(rows, rows[1:])):
         for s in (-1, 0, 1):
             n = side[j] if s else centre[j]
@@ -88,11 +121,13 @@ def photovoltaic(kit, web):
             pitch = 3.30
             left = s*(34.61-pitch*n/2)-pitch*n/2
             count = (2 if not s else 1) if web else n
+            h = .413 if s else 2.133
+            if not web:
+                mounting_rails(rails, left, n, pitch, lo, hi, h, not s)
             for i in range(count):
                 u = left+i*pitch*n/count
                 v = u+pitch*n/count
-                h = .413 if s else 2.133
-                array_panel(panels, u+.135, v-.135, lo+.383, hi-.383, h, web)
+                array_panel(panels, u+.135, v-.135, lo+.383, hi-.383, h, web, centre=not s)
                 if not web:
                     for k in range(1, 5):
                         r = lo + k*(hi-lo)/5

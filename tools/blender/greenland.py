@@ -7,6 +7,8 @@ apartment blocks picked up at either edge of the source are excluded.
 
 from math import atan2, cos, pi, sin, sqrt, tau
 
+from mathutils import Vector
+
 from civic import _section
 from gardens import Assembly, slab
 from industrial import copies, ground, ribbon
@@ -119,8 +121,14 @@ def elevations(web):
             for t in ts[1::3]:
                 for z0, z1 in zip(levels, levels[1:]):
                     frames.beam(point(t, z0, .199), point(t, z1, .199), .077)
+            # The silver wings are ruled between key floors. Lay each joint
+            # on that surface, including the outward bow at the podium.
             for f in range(6, 99, 2):
-                ribbon(acute, [point(t, floor(f), .228) for t in ts], .118, .093)
+                z = floor(f)
+                lo, hi = next((a, b) for a, b in zip(levels, levels[1:]) if a <= z <= b)
+                q = (z - lo) / (hi - lo)
+                line = [Vector(point(t, lo, .228)).lerp(Vector(point(t, hi, .228)), q) for t in ts]
+                ribbon(acute, line, .118, .093)
     for side in (-1, 1):
         t = side * SEAM
         for z0, z1 in zip([.041, *levels], levels):
@@ -142,6 +150,10 @@ def elevations(web):
             for t in (sign * THROAT, sign * SEAM):
                 skin(acute, [t - .0036, t + .0036], [z0, z1], -.017, -6.312)
             if not web:
+                # Return both slab edges to the recessed screen. The two
+                # exposed columns span from the sill to the soffit.
+                skin(acute, ts, [z0 - .145, z0 + .088], -.662, -6.215)
+                skin(acute, ts, [z1 - .088, z1 + .145], -.662, -6.215)
                 for t, side in ((sign * THROAT, sign), (sign * SEAM, -sign)):
                     rounded_return(trim, t, side, z0, 1)
                     rounded_return(trim, t, side, z1, -1)

@@ -101,9 +101,10 @@ def floor_runs(z, podium):
 
 
 def podium_grid(radii):
-    # Sample both jambs of the narrow return at the open courtyard.
+    # Reserve at least half the aluminium trim width either side of the
+    # two close jambs, so the mitred inner corner cannot fold back on itself.
     if radii[0] == 0 and radii[-1] > GAP:
-        return sorted([r for r in radii if abs(r-GAP) > .35]+[GAP-.24, GAP])
+        return sorted([r for r in radii if abs(r-GAP) > 1.14]+[GAP-.24, GAP])
     return radii
 
 
@@ -367,6 +368,45 @@ def meeting_shell(site, web):
             ribbon(edge, [lantern(t, q) for q in (-1, 0, 1)], .148)
 
 
+def planter(x):
+    return 149.31 - .016*x*x
+
+
+def forecourt_sign(site, shrubs):
+    """Stand the lettering on a curved trellis inside the forecourt hedge."""
+    rack = site.part("题名背架", "tvSteel")
+    letters = site.part("会场题名", "tvWhite")
+    hedge = []
+    for x in samples(-19, 19, 46):
+        taper = max(0., (abs(x)-14.1)/4.9)**2
+        y = planter(x) + 2.63 - .74*taper
+        z = 12.52 - 1.92*taper + .074*sin(2.16*x) + .036*cos(3.41*x)
+        hedge.append([(x, y-3.99, 8.066), (x, y, 8.066), (x, y, z-.43),
+                      (x, y-.39, z), (x, y-3.48, z), (x, y-3.99, z-.43)])
+    loft(shrubs, hedge)
+    for s in SIDES:
+        for x, setback, radius in ((15.48, 2.46, 1.27), (18.21, 1.93, 1.56), (21.22, .88, 1.37)):
+            shrubs.lathe([(.63, 8.094), (radius, 9.18), (.84*radius, 10.02), (.34, 9.21+radius)],
+                         (s*x, planter(x)+setback, 0.), 9)
+    for z in (9.68, 10.44, 11.28):
+        rails = []
+        for x in samples(-13.94, 13.94, 32):
+            y = planter(x) + 2.606
+            rails.append([(x, y-.166, z-.078), (x, y, z-.078),
+                          (x, y, z+.078), (x, y-.166, z+.078)])
+        loft(rack, rails)
+    # Each character stays planar on a tangent to the bed. The uprights are
+    # set into the stone, with the top rail behind the detached brush strokes.
+    title, pitch = "武汉国际会议中心", 3.51
+    for i, char in enumerate(title):
+        centre = ((len(title)-1)/2 - i)*pitch
+        slab(rack, centre, planter(centre)+2.391, .134, .26, 7.986, 11.48)
+        glyph = Part("字", "tvWhite")
+        raised_inscription(glyph, char, 2, -.11, 10.33, pitch, .00308, .11)
+        letters.solid([(centre+x, planter(centre)+2.52-.032*centre*x+y, z)
+                       for x, y, z in glyph.vertices], glyph.faces)
+
+
 def meeting_hall(web):
     site = Assembly("会议中心 · 叠瓣主厅")
     meeting_shell(site, web)
@@ -378,8 +418,11 @@ def meeting_hall(web):
 
     def profile(t):
         y, f, _, w, z = plan(t)
+        # Where the wings taper into the bridge, keep the setbacks in order.
+        shoulder = min(w*.805, w-7.52)
+        upper = min(w*.716, shoulder-.22)
         half = [(w-11, PLAZA), (w-7.3, z-low_step*f-2.4),
-                (w*.805, z-low_step*f-2.4), (w*.716, z-high_step*f-2.04),
+                (shoulder, z-low_step*f-2.4), (upper, z-high_step*f-2.04),
                 (w*.49, z-3.4*f-2.06)]
         return [(-x, y, h) for x, h in half]+[(0, y, z-5.2*f-1.4)]+[
                 (x, y, h) for x, h in reversed(half)]
@@ -438,13 +481,11 @@ def meeting_hall(web):
     # The sign sits on the low curved plinth where all six shells meet.
     base = site.part("圆形花池", "granite")
     shrubs = site.part("灌木", "pineNeedles")
-    pit = [(x, 149.31-.016*x*x, 7.56) for x in samples(-27, 27, 10 if web else 24)]
+    pit = [(x, planter(x), 7.56) for x in samples(-27, 27, 10 if web else 24)]
     ribbon(base, pit, 6.61, 1.21)
-    ribbon(shrubs, [(x, y, 8.58) for x, y, _ in pit], 4.98, 1.)
+    ribbon(shrubs, [(x, y, 8.58) for x, y, _ in pit], 4.98 if web else 4.31, 1.)
     if not web:
-        slab(frame, 0, 151.72, 26.11, .41, 8.12, 9.01)
-        raised_inscription(site.part("会场题名", "tvWhite"), "武汉国际会议中心"[::-1],
-                           2, -151.94, 9.96, 3.51, .00308, .11)
+        forecourt_sign(site, shrubs)
     site.finish()
 
 

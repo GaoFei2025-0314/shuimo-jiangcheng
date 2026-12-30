@@ -118,7 +118,8 @@ def wings(kit, web):
 
     if not web:
         ticket = Assembly("左翼 · 售票处")
-        raised_inscription(ticket.part("票厅标志", "jhRed"), "处票售", 0, -.74, 6.07, BAY, .00253, .14)
+        # Seat all strokes on the tilted window above the arched surround.
+        raised_inscription(ticket.part("票厅标志", "jhRed"), "处票售", 0, -.516, 6.89, BAY, .00253, .157)
         copies(ticket, [placement((-50.58 - 5 * BAY, FACE, DECK)) @ tilt])
 
     grille = Assembly("侧翼 · 竖向百叶")
@@ -196,8 +197,22 @@ def hall(kit, web):
             slab(frame, 0, sign * 20.341, 61.16, .312, PARAPET + j * 2.1, PARAPET + j * 2.1 + .122)
     for x in (-8.12, 8.12):
         column.cylinder(x, -21.22, 25.61, 33.95, .34, 8)
+    # The two red characters stand on separate braced frames on the parapet,
+    # a short distance in front of the columns visible through the strokes.
+    rack = kit.part("站名字架", "tvSteel")
+    for centre in (-8.155, 8.155):
+        for side in SIDES:
+            x = centre + 1.38 * side
+            slab(rack, x, -21.643, .108, .203, PARAPET, 31.55)
+            if not web:
+                slab(rack, x, -21.643, .286, .48, PARAPET, 26.03)
+                for j in range(3):
+                    low = 26.015 + 1.74 * j
+                    rack.beam((x, -21.617, low), (centre - 1.38 * side, -21.617, low + 1.74), .046)
+        for h in (27.28, 29.28, 31.23):
+            slab(rack, centre, -21.682, 3.05, .138, h - .053, h + .053)
     raised_inscription(kit.part("武昌站名", "jhRed"), "昌武", 0, -21.98, 29.63,
-                       16.31, .00592, .271, face_only=web)
+                       16.31, .00592, .271)
     loft(cap, [rectangle(0, -.91, 58.4, 41.58, 33.73), rectangle(0, -.91, 75.92, 68.58, 36.13)])
     hip(kit, 0, -.91, 36.49, 76.51, 69.25, (6.44, 5.64), 6.95, web)
     if not web:

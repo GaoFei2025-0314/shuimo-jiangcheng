@@ -84,6 +84,12 @@ def opening(t):
     return -40.19 + 64.23 * t, DECK + 16.38 * (4 * t * (1 - t)) ** .741 * (1.152 - .299 * t)
 
 
+def wall_inscription(part, text, side, wall, projection, z, pitch, scale, **kwargs):
+    """Keep the front face fixed and seat each stroke 16 mm into its panel."""
+    half = (projection + .016) / 2
+    raised_inscription(part, text, side, wall - projection + half, z, pitch, scale, half, **kwargs)
+
+
 def hall(kit, web):
     ceramic = kit.part("客运大厅 · 双曲线拱墙", "tvWhite")
     roof = kit.part("银色筒拱", "paleGranite")
@@ -150,13 +156,12 @@ def hall(kit, web):
     for i, char in enumerate("武汉科学技术馆"):
         x = -14 + (i - 3) * 7.48
         h = 26.68 - .0086 * (x + 13.81) ** 2
-        raised_inscription(letters, char, 0, FRONT - .235, h, 0, .00352, .154, face_only=web, center_x=x)
+        wall_inscription(letters, char, 0, FRONT, .389, h, 0, .00352, face_only=web, center_x=x)
         if not web:
-            raised_inscription(letters, "武汉科学技术馆"[6 - i], 2, -BACK - .215, h,
-                               0, .00331, .15, center_x=-x)
+            wall_inscription(letters, "武汉科学技术馆"[6 - i], 2, -BACK, .365, h, 0, .00331, center_x=-x)
     if not web:
-        raised_inscription(letters, "题毅方", 0, FRONT - .23, 19.28, 1.77, .00154, .114, center_x=13.21)
-        slab(kit.part("落款印章", "jhRed"), 16.29, FRONT - .22, 1.21, .31, 18.69, 19.91)
+        wall_inscription(letters, "题毅方", 0, FRONT, .344, 19.28, 1.77, .00154, center_x=13.21)
+        slab(kit.part("落款印章", "jhRed"), 16.29, FRONT - .18, 1.21, .39, 18.69, 19.91)
 
 
 def tower(kit, web):
@@ -191,13 +196,17 @@ def tower(kit, web):
                      edge + sign * 1.3 - .16, edge + sign * 1.3 + .16)
     slab(pane, -76.68, y, 47.78, 13.4, 11.23, 15.32)
     slab(silver, -76.68, y, 47.91, 13.56, 15.18, 15.64)
+    # Each step extends from the glass shaft to the curved flank.
     for j in range(4):
-        slab(casing, x + 8.2 + j * 1.58, y, 3.51, 13.68, 27.24 - j * 2.83, 28.46 - j * 2.83)
+        root, edge = x + 6.4, x + 9.955 + j * 1.58
+        slab(casing, (root + edge) / 2, y, edge - root, 13.68, 27.24 - j * 2.83, 28.46 - j * 2.83)
     if not web:
         letters = kit.part("船桥题字", "cobalt")
-        raised_inscription(letters, "武汉科学技术馆", 0, y - 9.45, 38.22, 3.2, .00281, .13, vertical=True, center_x=x)
-        raised_inscription(kit.part("武汉港", "bronze"), "武汉港", 2, -y - 9.45, 36.54, 8.52, .00402, .14,
-                           vertical=True, center_x=-x)
+        face = 7.91 + 1.25
+        wall_inscription(letters, "武汉科学技术馆", 0, y - face, .42, 38.22, 3.2, .00281,
+                         vertical=True, center_x=x)
+        wall_inscription(kit.part("武汉港", "bronze"), "武汉港", 2, -y - face, .43, 36.54, 8.52, .00402,
+                         vertical=True, center_x=-x)
         for j in range(5):
             slab(silver, -111.45 + j * 2.36, y - 9.18, .053, .068, 17.6, 54.21)
         grille.cylinder(x, y, 55.12, 58.84, .083, 8)

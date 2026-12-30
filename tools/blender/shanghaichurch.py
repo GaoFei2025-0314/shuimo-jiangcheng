@@ -5,7 +5,7 @@ follows the church portion of OSM way 1031085743, excluding the neighbouring
 diocesan offices. Align Tripo's central door and recover the rounded roofs,
 rear apse and single surviving tower from the 2024 elevated view and plan.
 """
-from math import atan2, cos, pi, sin, tau
+from math import atan2, cos, pi, sin, sqrt, tau
 
 from civic import _disc, _section
 from gardens import Assembly, flight, loft, slab
@@ -30,18 +30,19 @@ def semicircle(x, z, r, n):
     return [(x + r * cos(i * pi / n), z + r * sin(i * pi / n)) for i in range(n + 1)]
 
 
-def pediment(unit, name, x, y, z, half, rise, w):
+def pediment(unit, name, x, y, z, half, rise, w, *, return_depth=0):
     stone = unit.part(name + " · 三角楣", "qcSlate")
     light = unit.part(name + " · 灰泥", "granite" if name == "山花" else "plaster")
-    _section(light, x, y, 0, [(-half, z), (half, z), (0, z + rise)], -.012, w)
+    _section(light, x, y, 0, [(-half, z), (half, z), (0, z + rise)], -.012, w + return_depth)
+    seat = y + return_depth / 2
     for s in SIGNS:
         stone.beam((x + half * s, y, z), (x, y, z + rise), w)
         stone.beam((x + half * s, y + .017, z - .47 * w), (x, y + .017, z + rise - .47 * w), .82 * w)
         if w < .3:
             sx = x + s * (half - .32)
-            slab(stone, sx, y + .026, .149, .18, z - .471, z)
-            slab(stone, sx, y + .026, .21, .19, z - .167, z)
-    slab(stone, x, y, half * 2 + w * .43, w * 1.34, z - w * .824, z + w * .215)
+            slab(stone, sx, seat + .026, .149, .18 + return_depth, z - .471, z)
+            slab(stone, sx, seat + .026, .21, .19 + return_depth, z - .167, z)
+    slab(stone, x, seat, half * 2 + w * .43, w * 1.34 + return_depth, z - w * .824, z + w * .215)
 
 
 def aperture(unit, x, y, z, w, height, web, curved=False, mat="chuLacquer"):
@@ -109,7 +110,7 @@ def doors(site, web):
         slab(recess, x, F - .454, .539, .489, LEVEL, 1.721)
         slab(recess, x, F - .447, .532, .486, 5.879, 6.123)
         x = 2.221 * s
-        frame.box((x, F - .421, 4.111), (.121, .372, .093))
+        frame.box((x, F - .399, 4.111), (.121, .416, .093))
         amber.cylinder(x, F - .581, 3.783, 4.03, .103, 6)
         frame.lathe([(.146, 4.023), (.035, 4.139)], (x, F - .581, 0), sides=6)
         aperture(site, 4.679 * s, F - .204, 2.873, 1.611, 4.139, web, True)
@@ -192,9 +193,12 @@ def relief(unit, x, y, low, web, left):
         if not web:
             head(wrist[0] - x, -.277, wrist[2] - low, .073)
             for i in range(3):
-                a = .071 * i + .056
-                folds.beam((x + s * a, y - .157, low + .087), (x + s * (a - .028) + .041,
-                           y - .15, low + .884), .026)
+                # Follow the two elliptical sections of the robe.
+                a = s * (.071 * i + .056)
+                b = a - s * .028 + .041
+                hem = y - .167 * sqrt(1 - (a / .291) ** 2)
+                waist = y - .153 * sqrt(1 - (b / .272) ** 2)
+                folds.beam((x + a, hem, low + .087), (x + b, waist, low + .884), .026)
 
 
 def window(site, web):
@@ -207,10 +211,11 @@ def window(site, web):
     low, high = 10.571, 13.143
     slab(opal, 0, y, 1.758, .213, low, high)
     for s in SIGNS:
-        slab(grey, s * .948, y - .033, .156, .357, low, high + .136)
+        slab(grey, s * .948, y - .009, .156, .405, low, high + .136)
     for z in (low, high):
-        slab(grey, 0, y - .08, 2.03, .41, z - .073, z + .073)
-    pediment(site, "花窗", 0, y - .326, high + .334, 1.702, .712, .116)
+        slab(grey, 0, y - .049, 2.03, .472, z - .073, z + .073)
+    # The corbels straddle the opening and return into the nave wall.
+    pediment(site, "花窗", 0, y - .326, high + .334, 1.702, .712, .116, return_depth=.428)
     for x in (-.85, -.292, .292, .85):
         slab(bronze, x, y - .117, .054, .085, low, high)
     for z in (low + .032, 12.083, 12.681, high - .032):

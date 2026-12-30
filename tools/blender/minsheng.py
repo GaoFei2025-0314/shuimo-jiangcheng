@@ -51,9 +51,10 @@ def strip(part, face, u0, z0, u1, z1, thickness, offset, web):
                  (u1 - du, z1 - dv), (u0 - du, z0 - dv))], [(0, 1, 2, 3)])
 
 
-def bank_mark(kit, x, out, z, width, web):
+def bank_mark(kit, x, out, z, width):
     """Interwoven jade and blue arcs and the two central square holes."""
-    depth = .068 if web else .047
+    # Folded sides reach into the backing even at the 127 mm crown stand-off.
+    depth = .142
     for sign, material in ((1, "patina"), (-1, "cobalt")):
         metal = kit.part("行徽", material)
         outer = [(1, .324), (.922, .554), (.661, .743), (.357, .813),
@@ -105,8 +106,9 @@ def portal(web):
 
     west = Repeat("新华路 · 西门")
     board = west.part("深色墙面", "shadow")
-    slab(board, 0, -20.36, 10.644, .807, .333, 10.416)
-    bank_mark(west, 0, 20.861, 7.78, 2.875, web)
+    # Bring the fascia out to the backs of the bilingual lettering.
+    slab(board, 0, -20.395, 10.644, .877, .333, 10.416)
+    bank_mark(west, 0, 20.861, 7.78, 2.875)
     text = west.part("行名", "cobalt")
     text.local_frame = "micro"
     raised_inscription(text, "中国民生银行"[::-1], 0, -20.878, 5.691,
@@ -291,7 +293,7 @@ def podium(web):
     slab(dark, 59.053, 3.718, .163, 25.996, 22.035, 35.95)
     slab(trim, 58.545, -.199, .688, 24.994, 12.328, 14.592)
     mark = Repeat("北翼 · 行徽")
-    bank_mark(mark, 0, 0, 0, 2.18, web)
+    bank_mark(mark, 0, 0, 0, 2.18)
     mark.poses.append(placement((59.002, -7.966, 13.46), pi / 2))
     mark.link()
     base.finish()
@@ -328,7 +330,7 @@ def lantern(web):
         core = [(x * cos(a) - y * sin(a), x * sin(a) + y * cos(a))
                 for a in ANGLES for x, y in path[:-1]]
         inset = .959 if tier == 0 else .672
-        screen.prism([(x * inset, y * inset) for x, y in core], z0, z1 - .035)
+        screen.prism([(x * inset, y * inset) for x, y in core], z0, z1)
         for a, b in zip(path, path[1:]):
             side = Front(a, b)
             n = max(1, round(side.width / 4.152))
@@ -358,7 +360,7 @@ def lantern(web):
                           .171, .019, True)
     slab(inner.part("顶棚", "tvSteel"), 0, 0, 9.332, 9.332, SPIRE - .157, SPIRE)
     slab(frame.part("行徽背板", "bridgeSteel"), 0, -4.698, 8.614, .244, SPIRE - 5.794, SPIRE - .271)
-    bank_mark(frame, 0, 4.947, SPIRE - 3.039, 6.171, web)
+    bank_mark(frame, 0, 4.947, SPIRE - 3.039, 6.171)
     frame.poses += [placement((0, 0, 0), a) for a in ANGLES]
     frame.link()
     inner.finish()
@@ -382,8 +384,11 @@ def antenna(web):
         if not web:
             r = (top + bottom) / 2
             webbing.beam((-r, -r, z + h / 2), (r, -r, z + h / 2), .063)
+    # The outriggers land on cross rails between the tapering corner chords.
     for z in (SPIRE + 1.337, SPIRE + 10.937):
-        girder.beam((0, -1.203, z), (0, -2.55, z), .122)
+        r = 1.451 - .067 * (z - SPIRE) / h
+        girder.beam((-r, -r, z), (r, -r, z), .144)
+        girder.beam((0, -r, z), (0, -2.55, z), .122)
         insert.cylinder(0, -2.472, z - .183, z + 3.397, .14, 6 if web else 10)
     steel.poses += [placement((0, 0, 0), a) for a in ANGLES]
     steel.link()

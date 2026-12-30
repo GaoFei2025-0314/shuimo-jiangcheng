@@ -331,6 +331,10 @@ def planting(site, web):
     earth = site.part("花池 · 土床", "shadow")
     earth.prism([(.977*x,.969*y) for x,y in rim], .114, .148)
     centre = [(.891*x,.849*y) for x,y in rim]
+    # The shrub crown is wider than the short rebate in the stone. Ease
+    # the hedge across it so the two inside flanks do not cross.
+    centre[5] = (-1.19, centre[5][1])
+    centre[6] = (-2.24, centre[6][1])
     hedge(site, centre + centre[:1], .933, .697, web)
     if web:
         low = site.part("花池 · 低矮花木", "glaze")
@@ -515,8 +519,15 @@ def relief(site, web):
             u = -12.02 + i*1.99
             if -9 < u < -1.62:
                 continue
-            trail = [panel(u+j*.123,1.412+.088*sin(i+j*.624),.087) for j in range(12)]
-            strip(cut, trail, .043, 5)
+            # The ground strokes are carved from the wall. Return the back
+            # of every section into the stone even where no hoof crosses it.
+            trail = []
+            for j in range(12):
+                z = 1.412+.088*sin(i+j*.624)
+                r = .043 * (.54 if j in (0, 11) else 1.)
+                profile = [(-.029,-.56),(-.029,.56),(.064,1),(.087+r,0),(.064,-1)]
+                trail.append([panel(u+j*.123, z+t*r, d) for d,t in profile])
+            loft(cut, trail)
 
 
 def rider(cut, detail, i, s, z, scale, sign, web):
@@ -573,7 +584,8 @@ def rider(cut, detail, i, s, z, scale, sign, web):
     boss(-.032,.985,.116,.114,.15)
     boss(.038,.156,.19,.087,.149,-.094)
     boss(.068,-.061,.063,.254,.158,-.171)
-    for x,h,slant in [(-.586,-.366,.8),(.607,-.226,-.611)]:
+    # Follow the swinging hind leg, including on the longer strides.
+    for x,h,slant in [(-.462,-.416+.47*stance,.934),(.607,-.226,-.611)]:
         boss(x,h,.121,.052,.026,slant)
 
     def outline(coords, width=.015, delta=.054):
@@ -601,11 +613,16 @@ def rider(cut, detail, i, s, z, scale, sign, web):
         outline([(x,.095),(x+.031,-.052)],.014,.077)
     # A few are raising the spear instead of holding it level.
     a = [.239,-.271,.33,.481,-.207,.411,.206,.11][i]
-    plate(detail,[(-.801,.46-a),(-.733,.496-a),(.64,.477+.722*a),(.64,.438+.722*a)],
+    # Set the width normal to the shaft. A fixed diagonal cut at the tail
+    # would turn inside out when the spear is raised.
+    z0, z1 = .478-a, .4575+.722*a
+    unit = .021 / (1.441**2 + (z1-z0)**2)**.5
+    dx, dz = (z0-z1)*unit, 1.441*unit
+    plate(detail,[(-.801-dx,z0-dz),(-.801+dx,z0+dz),(.64+dx,z1+dz),(.64-dx,z1-dz)],
           depth+.178,.068)
     outline([(.099,.648),(.211,.469),(-.149,.427)],.057,.144)
     outline([(.262,.183),(.317,.052),(.568,.021)],.019,.062)
-    outline([(.682,.127),(.868,.174),(1.063,.086+stance)],.012,.014)
+    outline([(.682,.127),(.868,.174),(1.063,.086+stance)],.012,.003)
 
 
 def finish(site, web):

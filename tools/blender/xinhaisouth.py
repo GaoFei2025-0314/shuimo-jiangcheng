@@ -226,7 +226,9 @@ def threshold(site, web):
         along = (Vector(b) - Vector(a)).normalized() * s
         normal = along.cross(Vector(u) - Vector(a)).normalized()
         up = normal.cross(along)
-        pos = Vector(a).lerp(Vector(b), .426) + (Vector(u) - Vector(a)) * .429 + normal * .21
+        # Seat both scripts in the stone plane of a, b and u. The 83–86 mm
+        # letter blocks have a short fixing depth behind their visible relief.
+        pos = Vector(a).lerp(Vector(b), .426) + (Vector(u) - Vector(a)) * .429 + normal * .028
         signs.append(Matrix.Translation(pos) @ Matrix((along, -normal, up)).transposed().to_4x4())
         panel(stone, [a, u, (14.628 * s, -35.646, .178)], (0, -1, 0))
         if not web:

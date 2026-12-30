@@ -298,6 +298,7 @@ def entrances(site, web):
     jamb = site.part("南门 · 不锈钢", "tvSteel")
     pane = site.part("南门 · 玻璃", "deepGlass")
     granite = site.part("南门 · 门槛", "paleGranite")
+    handles = site.part("南门 · 拉手", "paleGranite")
     for x in (-18.289, -3.35, -1.127, 1.127, 3.35, 18.289):
         slab(pane, x, -28.1, 2.136, .468, .122, 3.802)
         for s in (-1, 1):
@@ -305,7 +306,11 @@ def entrances(site, web):
             if not web:
                 jamb.beam((x + s * .922, -28.381, 2.173), (x, -28.381, 3.768), .041)
                 jamb.beam((x + s * .922, -28.381, 2.173), (x, -28.381, .235), .041)
-                slab(granite, x + s * .133, -28.434, .034, .143, 1.401, 1.966)
+                # Return the pull to the glass at both ends, leaving room for a hand.
+                grip = x + s * .133
+                slab(handles, grip, -28.481, .034, .048, 1.401, 1.966)
+                for z in (1.445, 1.886):
+                    slab(handles, grip, -28.392, .026, .168, z, z + .036)
         slab(jamb, x, -28.364, .071, .147, .166, 3.827)
         slab(jamb, x, -28.177, 2.241, .526, 3.714, 3.939)
     for i in range(-11, 12):

@@ -62,10 +62,12 @@ def strips(unit, web):
     frame = bay.part("素石窗台", "tvWhite")
     trim = bay.part("窗框", "bridgeSteel")
     blue = bay.part("窄玻璃带", "jhWindow")
+    # The lower pairs project 132 mm over the entrance. Carry the reveals
+    # through that setback while retaining the sight lines of the frames.
     for s in SIGNS:
-        panel(frame, 0, s * .393, 3.851, .143, .356, .264, web)
-        panel(frame, s * 1.826, 0, .177, .861, .318, .231, web)
-    panel(blue, 0, 0, 3.584, .713, .157, .104, web)
+        panel(frame, 0, s * .393, 3.851, .143, .414, .264, web)
+        panel(frame, s * 1.826, 0, .177, .861, .381, .231, web)
+    panel(blue, 0, 0, 3.584, .713, .254, .104, web)
     for j in range(-2, 3):
         panel(trim, j * .589, 0, .078, .725, .091, .166, web)
     for s in SIGNS:
@@ -280,11 +282,13 @@ def nameplate(site, web):
     for s in SIGNS:
         slab(gold, x + s * .916, y, .111, .219, z - .859, z + .859)
         slab(gold, x, y, 1.752, .219, z + s * .916 - .056, z + s * .916 + .056)
-        slab(gold, x + s * .423, y, .362, .143, z - .181, z + .152)
+        slab(gold, x + s * .423, y + .01, .362, .163, z - .181, z + .152)
         gold.beam((x + s * .809, y, z + .921), (x + s * .915, y, z + .812), .11)
         gold.beam((x + s * .809, y, z - .921), (x + s * .915, y, z - .812), .11)
     _section(gold, x, y, 0, [(-.481, z + .186), (.481, z + .186), (0, z + .547)], -.112, .119)
     if not web:
+        # A narrow rail carries the six small letters between the two uprights.
+        slab(brackets, x, y + .083, 1.81, .081, z - .527, z - .459)
         lettering(gold, "MUSEUM", x, y, z - .491, 1.376, .238, .106)
 
 
