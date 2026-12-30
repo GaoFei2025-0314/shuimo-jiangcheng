@@ -8,7 +8,7 @@ copy of the two visible towers on the raw central ridge.
 """
 from math import cos, pi, sin, tau
 
-from gardens import Assembly, flight, slab
+from gardens import Assembly, flight, loft, slab
 from mesh import Part, placement
 from tower import raised_inscription
 
@@ -86,7 +86,12 @@ def arc(x, z, radius, rise, steps):
 
 
 def rim(part, line, y, h, d):
-    wall(part, line + [(x, z + h) for x, z in reversed(line)], y, d)
+    # Keep one quad per bend. An n-gon across the whole moulding can place
+    # a diagonal on a third vertex at the shoulders of the porch.
+    if line[0][0] > line[-1][0]:
+        line = line[::-1]
+    loft(part, [[(x, y, z), (x, y + d, z), (x, y + d, z + h), (x, y, z + h)]
+                for x, z in line])
 
 
 def repeat(site, places):

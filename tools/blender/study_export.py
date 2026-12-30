@@ -146,6 +146,16 @@ def stats(objects):
     return len(objects), sum(len(o.data.loop_triangles) for o in objects), lo, hi
 
 
+def check_exported_surfaces(objects):
+    """Counts and bounds alone miss collapsed triangles along panel seams."""
+    for mesh in {obj.data for obj in objects}:
+        areas = np.empty(len(mesh.loop_triangles), dtype=np.float32)
+        mesh.loop_triangles.foreach_get("area", areas)
+        bad = np.count_nonzero(~np.isfinite(areas) | (areas <= 0))
+        if not areas.size or bad:
+            raise ValueError(f"{mesh.name}: {bad} invalid triangles out of {areas.size}")
+
+
 def bake_contact_light(objects):
     """A short-range, diffuse visibility pass for viewers without ambient occlusion.
 
@@ -259,6 +269,7 @@ def package_scene(key, label, references, *, contact=True):
     exported = list(bpy.context.scene.objects)
     if any(o.type != "MESH" or "Ground for studio" in o.name for o in exported):
         raise ValueError("Unexpected non-architectural object in " + key)
+    check_exported_surfaces(exported)
     actual = stats(exported)
     if expected[:2] != actual[:2] or any((a - b).length > 0.01 for a, b in zip(expected[2:], actual[2:])):
         raise ValueError(f"Round trip of {key}: {expected} -> {actual}")

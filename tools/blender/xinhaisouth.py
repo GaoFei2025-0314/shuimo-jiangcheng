@@ -44,10 +44,19 @@ def triangle(part, a, b, c, normal, pitch=0):
     v = n.cross(h)
     u, t = (c - a).dot(h), (c - a).dot(v)
     uv = [Vector((0, 0)), Vector((length, 0)), Vector((u, t))]
+    # Constrain every seam sample as a boundary vertex. Passing only the
+    # three corners makes CDT insert slivers along the nearly collinear rim.
+    rim = [a, b, c]
+    boundary = []
     for i in range(3):
-        count = max(1, ceil((uv[i] - uv[(i - 1) % 3]).length / pitch))
-        uv.extend(uv[i].lerp(uv[(i - 1) % 3], j / count) for j in range(1, count))
-    rim = len(uv)
+        k = (i + 1) % 3
+        count = max(1, ceil((rim[k] - rim[i]).length / pitch))
+        boundary.append(i)
+        for j in range(1, count):
+            boundary.append(len(uv))
+            uv.append(uv[i].lerp(uv[k], j / count))
+            # Adjacent panels must share the same 3D samples in either order.
+            rim.append((rim[i] * (count - j) + rim[k] * j) / count)
     for i in range(1, ceil(t / pitch)):
         y = pitch * i
         if y > t - pitch * .35:
@@ -57,11 +66,14 @@ def triangle(part, a, b, c, normal, pitch=0):
         for j in range(1, segments):
             x = x0 + (x1 - x0) * j / segments
             uv.append(Vector((x + .148 * sin(i * 13.537 + j * 4.297), y + .164 * cos(i * 3.134 + j * 1.08))))
-    points, _, faces, ids, _, _ = delaunay_2d_cdt(uv, [], [[0, 1, 2]], 1, .00001)
+    points, _, faces, ids, _, _ = delaunay_2d_cdt(uv, [], [boundary], 1, .00001)
     vertices = []
     for q, src in zip(points, ids):
+        if src and src[0] < len(rim):
+            vertices.append(rim[src[0]])
+            continue
         p = a + h * q.x + v * q.y
-        if src and src[0] >= rim:
+        if src:
             x, y, z = p
             # Maximum measured relief of the GRC panels is 25 cm peak to peak.
             value = sin(1.197 * x + 1.73 * z + .947 * y)
