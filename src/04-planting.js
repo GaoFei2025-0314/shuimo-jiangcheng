@@ -130,13 +130,13 @@
       model.instances = [];
     }));
 
-    const shadow = new THREE.Box3();
+    const dormFootprint = new THREE.Box3();
     const landscapeFootings = scene.children.filter(node => node.userData.keepTreesClear);
     const landmarkGrids = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus) && !riverSections[g.userData.focus])
       .concat(landscapeFootings)
       .flatMap(g => {
         g.updateMatrixWorld(true);
-        const bounds = shadow.setFromObject(g).clone();
+        const bounds = (g === wuda ? dormFootprint : new THREE.Box3()).setFromObject(g);
         if (g !== chutian) return [bounds];
         // The stair is narrower than the podium. Leave room for the woods on its shoulders.
         const stair = bounds.clone();
@@ -172,7 +172,6 @@
     const roots = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     const transform = new THREE.Object3D();
     const plantedVariants = new WeakMap();
-    const pinnedVariants = new WeakSet();
     function plant(species, x, z, spread, height, rng, bed = null) {
       const model = treeTypes[species], radius = model.radius * spread;
       // 手工定位的树穴让枝叶伸过步道，树干仍须避开屋基与路缘。
@@ -181,8 +180,10 @@
       if (BRIDGES.some(([a, b]) => distanceTo(x, z, a, b) < 12 + radius) ||
           distanceTo(x, z, { x: 8, z: 40.56 }, { x: -30, z: 7.2 }) < radius + 1.2 ||
           (roadAt(x,z)?.distance ?? Infinity) < approachHalfWidth + radius + .45 ||
-          landmarkGrids.some(b => x + gap > b.min.x && x - gap < b.max.x
-                              && z + gap > b.min.z && z - gap < b.max.z) ||
+          landmarkGrids.some(b => x + gap > b.min.x && x - gap < b.max.x &&
+            z + gap > b.min.z && z - gap < b.max.z &&
+            // 斜向的老斋舍包围盒覆盖部分樱道。手植树穴按南墙的实际朝向复核退距。
+            (!bed || b !== dormFootprint || wuda.worldToLocal(V(x, 0, z)).z < 7.8 + gap / wuda.scale.z)) ||
           parkBounds.some(b => x+radius+.6>b.min.x && x-radius-.6<b.max.x
                                       && z+radius+.6>b.min.z && z-radius-.6<b.max.z) ||
           parkCourts.some(court=>inPoly(court,x,z) || roots.some(([dx,dz])=>inPoly(court,x+dx*radius*.62,z+dz*radius*.62))) ||
@@ -210,10 +211,9 @@
       transform.scale.set(spread, height, bed ? spread : spread * (.90 + rng() * .19));
       transform.updateMatrix();
       const matrix = transform.matrix.clone();
-      const variant = bed?.variant ?? chooseVariant(costs, x, z);
+      const variant = chooseVariant(costs, x, z);
       model.instances.push(matrix);
       plantedVariants.set(matrix, variant);
-      if (bed?.variant != null) pinnedVariants.add(matrix);
       groundContacts.push({x,z, rx:.55+radius*.44, rz:.45+radius*.25,c:.78,s:.626,tree:true});
       const key = keyAt(cx, cz);
       if (!trunks.has(key)) trunks.set(key, []);
@@ -555,17 +555,19 @@
       trunks.set(key,trees.filter(({x,z}) => !removed.has(keyAt(x,z))));
     }
 
-    // 斋舍前两层樱树夹景。以中券门所在的楼体为基准，给石阶留一条通视线。
-    // 横纵偏移、冠幅、树高、树形。轮换朝向，避免相邻花冠重复。
-    const cherryBeds = [
-      [-16.5,-8.9,1.22,1.29,0], [-12.7,-8.6,1.20,1.12,1], [-6.5,-8,1.19,1.30,2],
-      [.3,-11.7,1.36,1.83,0], [11.3,-11.3,1.28,1.70,1], [15.1,-11.5,1.39,1.65,2],
-      [19.1,-12,1.22,1.37,0], [3.1,-16,1.35,1.68,1], [14.4,-16.8,1.33,2.02,2],
-      [8.2,-22.1,1.57,1.76,0], [18,-23.7,1.71,1.93,1]
-    ];
-    cherryBeds.forEach(([dx,dz,spread,height,variant],i) => {
-      plant('cherry', AT.wuda.x+dx, AT.wuda.z+dz, spread, height, null, {variant, yaw: i*2.4});
-    });
+    // 樱花大道跟随老斋舍的朝向。两列树穴分置在园路（局部 z=13）两侧，
+    // 避开三条石阶。花冠停在三四层窗前，露出屋顶的绿琉璃瓦。
+    const avenue = seeded(0x1831ba);
+    function cherryRow(z, beds) {
+      for (const x of beds) {
+        const p = wuda.localToWorld(V(x, 0, z + .24 * (avenue() - .5)));
+        const spread = .54 + .13 * avenue(), height = .39 + .105 * avenue();
+        plant('cherry', p.x, p.z, spread, height, avenue, { yaw: avenue() * 2 * Math.PI });
+      }
+    }
+    cherryRow(10.1, [-24.1, -21, -17.94, -9.23, -7.02, 3.34, 9.71, 15.7, 19.36, 23.1]);
+    cherryRow(17.65, [-23.97, -21.25, -15.39, -12.6]);
+    cherryRow(16.19, [-5.69, -2.63, 3.76, 7.85, 12.8, 16.6, 21.9]);
 
     const bankShade = seeded(0x2c7bbe);
     for (const { groves } of riverfrontBlocks) {
@@ -925,7 +927,7 @@
     }
     plantSurveyGroves();
 
-    // 多轮邻域着色松弛：压低 9 单位内同树种相邻重复对，保留樱园手工指定变体。
+    // 多轮邻域着色松弛：压低 9 单位内同树种相邻重复对。
     for (const model of Object.values(treeTypes)) {
       const n = model.instances.length, k = model.variants.length;
       if (n < 2 || k < 2) continue;
@@ -946,7 +948,7 @@
       for (let pass = 0; pass < 3; pass++) {
         for (let i = 0; i < n; i++) {
           const m = model.instances[i];
-          if (pinnedVariants.has(m) || !adj[i].length) continue;
+          if (!adj[i].length) continue;
           const costs = Array.from({ length: k }, () => 0);
           for (const [j, d] of adj[i]) {
             costs[plantedVariants.get(model.instances[j])] += 1 + 1 / (1 + d * d);
@@ -1103,6 +1105,7 @@
       vertexShader: vegetationWind + brushVertex + `
         attribute float windResponse;
         attribute vec3 crownCenter;
+        uniform float uSpring;
         uniform vec3 uPaperTrees[${paperTargets.length}];
         varying vec3 vTint, vNormal, vWorld, vSprig;
         varying vec2 vTreeMeta;
@@ -1112,6 +1115,11 @@
           vTreeMeta = vec2(windResponse, fract(dot(root, vec2(.1731, .2917))));
           vec3 sprig=position;
           #ifdef LEAF_BRUSH
+            // 春樱沿枝梢成簇，保留枝条和树冠骨架的位置。
+            if (windResponse > .79 && windResponse < 1.05 && uSpring > .001) {
+              vec3 tip = crownCenter.y > 0. ? crownCenter : leafCenter;
+              sprig += (sprig - tip) * uSpring * (crownCenter.y > 0. ? .48 : .72);
+            }
             bool onSprigBank=(root.x>-227. && root.x<-210. && root.y>30. && root.y<44.) ||
               (root.x>-80. && root.x<-50. && root.y>78. && root.y<82.);
             if(onSprigBank && (crownCenter.y>0. || leafCenter.y>0.)){
@@ -1220,7 +1228,7 @@
               float isWillow = step(1.05, vTreeMeta.x);
               float crownShade = .76 + .28 * smoothstep(.24, .82, light);
               if (uSpring > .001) {
-                pigment = mix(pigment, vec3(.86, .68, .66) * crownShade, uSpring * isCherry * .78);
+                pigment = mix(pigment, vec3(.99, .80, .78) * crownShade, uSpring * isCherry * .94);
                 pigment = mix(pigment, vec3(.62, .69, .54) * crownShade, uSpring * isWillow * .52);
                 pigment = mix(pigment, vec3(.45, .62, .46) * crownShade, uSpring * isRedwood * .50);
               }
