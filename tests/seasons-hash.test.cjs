@@ -272,6 +272,7 @@ test('scenic walks build under 3,000 triangles, stay strictly on land, and regis
     'const lineMat = new THREE.LineBasicMaterial(), lineMat2 = new THREE.LineBasicMaterial();',
     'function ink(m) { return m; } const V = (x, y, z) => new THREE.Vector3(x, y, z), rnd = () => 0.5;',
     'function inkMat() { return new THREE.ShaderMaterial(); }',
+    readSrc('architecture-sites.js'), readSrc('architecture-atlas.gen.js'),
     readSrc('03-terrain.js'),
     'function makeSite(at, scale, ry) { const o = new THREE.Object3D(); o.scale.setScalar(scale); o.position.set(at.x, terrainTop(at.x, at.z) - .3, at.z); if (ry) o.rotation.y = ry; return o; }',
     'const wuda = makeSite(AT.wuda, .74, Math.PI - .08), chutian = makeSite(AT.chutian, .82, 0), hongshan = makeSite(AT.hongshan, .74, 0), qintai = makeSite(AT.qintai, .53, .13);',

@@ -642,6 +642,7 @@
 
     // The grass rises gently to the inland shoulder and breaks into smaller
     // patches as the spit narrows. Keep both walking branches at the old grade.
+    const yuCourts = ['yuji', 'yubei'].map(key => cityAtlas.sites.get(key).bounds);
     for(const [i,stations] of [
       [[-166,-131,1.2,.17],[-161,-130,2.0,.45],[-154,-130,3.8,.75],[-148,-130,3.35,.64],[-142,-130,1.5,.12]],
       [[-144,-127,1.1,.13],[-139,-126,2.7,.57],[-135,-125,2.8,.54],[-131,-124,1.0,.10]],
@@ -659,7 +660,10 @@
         const height=size.y*taper;
         for(const side of [-1,-.5,0,.5,1]){
           const p=V(x,0,z+side*riseWidth);
-          p.y=landHeightAt(p)-.005+height*(1-side*side)**2;
+          // Fade the raised meadow before it reaches the stone benches or the courtyard.
+          const gap = Math.min(...yuCourts.map(box => Math.hypot(
+            Math.max(box.min.x-p.x, 0, p.x-box.max.x), Math.max(box.min.z-p.z, 0, p.z-box.max.z))));
+          p.y=landHeightAt(p)-.005+height*(1-side*side)**2*THREE.MathUtils.smoothstep(gap, .55, 2.35);
           vertices.push(p);
         }
         if(j===0)continue;
@@ -861,7 +865,7 @@
         addBatch(gAcc, '楚天台 · 双凤标石砌底座散水', '磨山', plinthStone, 'BankStone');
       }
 
-      // 5. 洪山宝塔 · 宝通禅寺层台条石挡墙与散水（避开 z=19.875, 13.81 采样区与中轴石阶）
+      // 5. 洪山宝塔 · 宝通禅寺层台条石挡墙与散水（避开 z=25.84, 13.54 采样区与中轴石阶）
       buildRetainingRect({
         site: hongshan, group: '洪山',
         nameWall: '宝通禅寺 · 层台条石挡墙与散水', nameCap: '宝通禅寺 · 上院石压边', nameAo: null,
@@ -1136,7 +1140,7 @@
       layScenicWalk(
         '宝通禅寺 · 山门石阶',
         '宝通禅寺',
-        [[0, 10.5], [0, 18.0], [0, 25.3], [0, 28.0], [1.0, 33.0], [1.6, 33.8]]
+        [[0, 10.5], [0, 18.1], [0, 29.1], [0, 31.8], [1.0, 33.0], [1.6, 33.8]]
           .map(([x, z]) => plan(hongshan, x, z)),
         t => THREE.MathUtils.lerp(2.15, 1.90, t)
       );

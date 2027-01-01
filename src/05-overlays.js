@@ -20,6 +20,11 @@
     qintai:     { nav: '古琴台',     mark: '古琴台',     title: '古琴台' }
   };
 
+  for (const [key, { title, mark }] of Object.entries(ATLAS_SITES)) {
+    SITE_NAMES[key] = { nav: null, mark, title };
+    Object.assign(LANDMARK_PLATES, ATLAS_MODELS[key].plates);
+  }
+
   // 屏幕排版独立于场景动画：只有镜头、焦点或界面变化时才重新投影。
   function createMapOverlays(camera, controls, onSelect, buttons) {
     const labelBox = document.getElementById('labels');
@@ -59,12 +64,13 @@
     const markBox = document.getElementById('marks');
     // 竖牌挂在模型包围盒顶上 5 个单位——山高改自实测后，写死的高度会插进楼里。
     // 一级地标全城可见；二级地标只在推近后浮现，免得全城视角挤成一片
-    const FAR = { 1: [1500, 2100], 2: [650, 950] };
+    const FAR = { 1: [1500, 2100], 2: [650, 950], 3: [250, 460] };
     const MARKS = [
       ['tower', tower, 1], ['bridge', bridge, 1], ['qc', qc, 1], ['tv', tv, 1],
       ['customs', customs, 1], ['wuda', wuda, 1], ['chutian', chutian, 1], ['xingyin', xingyin, 2],
       ['hongshan', hongshan, 2], ['watertower', watertower, 2], ['museum', museum, 2],
-      ['honglou', honglou, 2], ['yingwuzhou', yingwuzhou, 2], ['guiyuan', guiyuan, 2], ['qintai', qintai, 2]
+      ['honglou', honglou, 2], ['yingwuzhou', yingwuzhou, 2], ['guiyuan', guiyuan, 2], ['qintai', qintai, 2],
+      ...Array.from(cityAtlas.sites.values(), site => [site.key, site.base, 3])
     ].map(([key, model, tier]) => {
       const label = SITE_NAMES[key].mark;
       const el = document.createElement('button');
@@ -73,7 +79,7 @@
                    + '<span class="stem"></span><span class="dot"></span>';
       el.addEventListener('click', () => onSelect(key));
       markBox.appendChild(el);
-      const top = new THREE.Box3().setFromObject(model).max.y;
+      const top = (cityAtlas.sites.get(key)?.bounds || new THREE.Box3().setFromObject(model)).max.y;
       return { el, key, tier, v: new THREE.Vector3(model.position.x, top + 5, model.position.z) };
     });
     let entering = true;
@@ -81,7 +87,7 @@
       const interactive = visible && !entering;
       if (!interactive && document.activeElement === mark.el) {
         const key = ['chutian','xingyin'].includes(mark.key) ? 'lake' : mark.key;
-        const button = buttons.find(b => b.dataset.view === key);
+        const button = buttons.find(b => b.dataset.view === key) || document.getElementById('atlas-open');
         if (button) {
           button.focus({ preventScroll: true });
           button.scrollIntoView({ block: 'nearest', inline: 'nearest' });

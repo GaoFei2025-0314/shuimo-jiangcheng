@@ -1,20 +1,28 @@
 # 水墨江城
 
-> 更新时间：2026-12-25 · 版本：v1.6
+> 更新于 2027-01-01 · 111 处地点 · 124 件模型 · 408 张精修图
 
 一张可交互的三维武汉城图，Three.js 手写 NPR 水墨渲染，输出为单文件 HTML。
 
 汉水自西北来，于南岸嘴汇入长江；江北为汉口，两江之间是汉阳，大江东南岸为武昌。
-三镇按经纬度投影，水平方向每单位约 13 米。城区山地以实测高差的 1.36 倍起稿，蛇山为衔接桥头与楼台取 2.7 倍，随后平滑山肩和坡脚。楼塔仍保留独立的展示比例。
+三镇按经纬度投影，水平方向每单位约 13 米。城区山地以实测高差的 1.36 倍起稿，蛇山为衔接桥头与楼台取 2.7 倍，随后平滑山肩和坡脚。单体展厅按米制模型展示，地图上的近邻场地和桥岸另作缩放与避让。
 
 默认从「两江 · 龟蛇锁大江」进入，以龟蛇两山、大桥和黄鹤楼为构图中心；「回全城」可从任一景点返回总览。「观画」可收起题诗、竖牌与导览，按 Esc 或点「退出观画」恢复。
-点「黄鹤楼」可从西侧同时看见山脚入口、三层院落和山顶主楼；点白塔、牌坊或游亭可回到这一片区。图上的 15 处景点各有一套 Blender 模型。点「建筑图录」可看各自的相机渲染，再从图录定位到地图。红楼可近看门楣与山花、俯瞰后院与两翼。[实拍来源与 Blender 导出步骤](docs/landmark-atlas.md#多视角校形)。黄鹤楼另有顶层四面匾额特写，「细部」按西、东、南、北依次翻看，武汉长江大桥可近看桥头堡、桁架和铸铁栏花，鹦鹉洲长江大桥可顺主缆看到吊杆与边梁的接头。两桥的构件与桥名特写都可定位到地图，并可点「回全桥」或按 Esc 退回全桥。点顶栏「游街巷」或在图录里点「游两岸街巷」，可从八处近景进入茶棚、里分、门院或回望双桥，可选汉阳或武昌的斜俯视，也可切入武大樱道、东湖听涛水杉堤、磨山楚天台石阶、古琴台月湖曲岸与宝通寺山门石阶五处外围「名胜步道」（在对应景点点顶栏「游街巷」可直接步入该处步道）；两侧「‹」「›」可顺序切换全部十五处游览视角。顶栏「四时」（窄屏收在「⋯」内，快捷键 `S` / `Shift+S`）可在「平居浅绛 · 春樱淡绛 · 烟雨空濛 · 秋林霜叶 · 暮雪留白」五卷意境间切换；景点、步道与四时卷色都会保存在网址中，可直接分享。
+地图标出 111 处地点，包含 13 座桥。点「黄鹤楼」可从西侧看见山脚入口、三层院落和山顶主楼。北阶绕出台基后连接钟台、白云阁、四季牌坊和岳飞广场，南侧支路通往落梅轩。点「建筑图录」可看各自的相机渲染，再从图录定位到地图。红楼可近看门楣与山花、俯瞰后院与两翼。[实拍来源与 Blender 导出步骤](docs/landmark-atlas.md#多视角校形)。黄鹤楼另有顶层四面匾额特写，「细部」按西、东、南、北依次翻看，武汉长江大桥可近看桥头堡、桁架和铸铁栏花，鹦鹉洲长江大桥可顺主缆看到吊杆与边梁的接头。两桥的构件与桥名特写都可定位到地图，并可点「回全桥」或按 Esc 退回全桥。点顶栏「游街巷」或在图录里点「游两岸街巷」，可从八处近景进入茶棚、里分、门院或回望双桥，可选汉阳或武昌的斜俯视，也可切入武大樱道、东湖听涛水杉堤、磨山楚天台石阶、古琴台月湖曲岸与宝通寺山门石阶五处外围「名胜步道」（在对应景点点顶栏「游街巷」可直接步入该处步道）。两侧「‹」「›」可顺序切换全部十五处游览视角。顶栏「四时」（窄屏收在「⋯」内，快捷键 `S` / `Shift+S`）可在「平居浅绛 · 春樱淡绛 · 烟雨空濛 · 秋林霜叶 · 暮雪留白」五卷意境间切换。景点、步道与四时卷色都会保存在网址中，可直接分享。
 
 两江沿岸的里分、洋行、仓房、住宅与塔楼各有两到三种轮廓。三镇腹地沿简化的 OpenStreetMap 道路放样街屋，用每栋 12 个三角形的悬山坡顶体块补齐武昌南片、沙湖至省博走廊、青山北岸、汉口两翼与汉阳南岸的图底肌理，东湖半岛与郊野则铺以散居水村、攒三聚五林带及水墨陂塘田埂覆被。山林和街旁的松、阔叶树、柳、樱和水杉各有三种树形。前一版构图的同尺寸对照见[历史视觉样板](docs/visual-study.md)。
 
 ## 建筑展厅
 
-从地图顶栏的「建筑展厅」（手机上在「⋯」中），或从建筑图录的「进入三维展厅」打开当前景点。展厅与地图共用一个离线文件，打开 `?gallery#tower` 可直达黄鹤楼。复制当前网址就能分享其他展品。展厅只初始化独立相机、灯光和当前展品，不构建全城。15 件展品沿用图录的模型分组，寺院包含原有院落，桥梁保留引桥。模型比例沿用地图资产的艺术处理。
+从地图顶栏的「建筑展厅」（手机在「⋯」中），或从图录的「进入三维展厅」打开当前景点。地图和展厅共用单文件，`?gallery#tower` 直达黄鹤楼，`?gallery#gude` 直达古德寺。展厅只初始化相机、灯光和当前展品。目录按汉口、武昌、汉阳、东湖和桥梁筛选，共有汉口 25 件、武昌 59 件、汉阳 19 件、东湖 8 件、桥梁 13 件。
+
+选「高校」可连续翻看 25 所高校的 30 件建筑和 117 张精修图，其中武汉大学 6 件，其他各校各 1 件。在地图的「建筑图录」中选「高校建筑」下的任一地点，进入展厅时会自动打开高校专题。网页版用 `?gallery&campus#scuec`，独立展厅用 `wuhan-models.html#campus/scuec` 直达中南民族大学双子塔。专题内用两位序号，回到「全部」后选一件恢复全册三位编号。
+
+图录把 13 件可独立旋转的模型归在相关地点下。晴川阁可看铁门关，楚天台可看磨山双凤标，黄鹤楼可看五件西区单体，白云阁可看千禧吉祥钟、春夏秋冬四坊和岳飞广场。选定一幅配景后点「进入三维展厅」即可查看这件模型。精修图可在主景和对应单体两处打开。
+
+本地精修展厅 `output/architecture/wuhan-models.html` 可直接打开，默认展示古德寺。点击「GLB」保存当前模型，点击「精修图」对照 Blender 渲染。完整交换文件和分层工程分别在同目录的 `wuhan-glb.zip`、`wuhan-blender.zip`。原尺寸视图包 `wuhan-plates.zip` 按模型分成 124 个目录，每件以全貌开头。三份压缩包、独立展厅和 `wuhan-models.png` 图录共用同一套编号。地图版按地点解压轻量网格，精修展厅保留独立 GLB 的构件和材质。
+
+本地交付还附上六张选景图。`wuhan-campus.png` 展示 25 所高校的代表建筑，`wuhan-seasons.png` 收录武大老斋舍春樱、民大双子塔烟雨、武汉商学院湖畔秋林和武汉设计工程学院图书馆暮雪，`wuhan-highlights.png` 展示古德寺等五处，`wuhan-models.png` 按类别排出全套模型，`wuhan-details.png` 收录二十张近景，`wuhan-elevations.png` 比较九处地标的正投影。立面图的下排比例为上排的十分之一，测量基准见[九处地标的比例复核](docs/landmark-atlas.md#九处地标的比例复核)。这六张图取自展厅和地图，需另行取景。
 
 - 拖动旋转视角，滚轮或双指缩放，放大后可用右键或双指平移。松手 3 秒后恢复缓慢旋转，约 72 秒转一圈。点击「自动旋转」可暂停或继续。系统偏好减少动态效果时默认静止。
 - 可在「全部建筑」选择展品，也能用左右按钮按图录顺序切换。「返回地图」定位到当前景点，行吟阁的展厅网址为 `?gallery#lake`，地图网址为 `#view=xingyin`。
@@ -92,6 +100,7 @@ npm run build
 ## 目录
 
 ```
+.claude/tidy.json   目录规范入口，链接到根目录的 .tidy.json
 src/
   00-shell.html      地图与展厅的页面骨架、样式和控件
   00-boot.js         内联依赖检查、就绪状态与失败恢复
@@ -100,6 +109,9 @@ src/
   urban.gen.js       由 tools/geodata/urban.py 生成的三镇道路折线和地表栅格
   01-core.js         经纬度投影、水墨 Shader、几何累加器、通用构件
   architecture.gen.js  Blender 导出的建筑几何，包含材质分块表和 deflate 数据
+  architecture-sites.js       96 个新增地点的实地坐标、沙盘位置、展厅分区和文字
+  architecture-atlas.gen.js   新增地点的独立压缩网格、边界、相机和图录
+  architecture-studies.gen.js 米制鹦鹉洲长江大桥和蛇山六件单体的独立网格与取景
   architecture-codec.js  将内嵌建筑数据一次性还原为类型化数组
   architecture-geometry.js  地图与展厅共用的材质分块几何、烘焙遮蔽、法线与实例变换
   architecture-ink.js  三维地图专用的建筑设色、瓦垄、窗扇和石材笔触
@@ -111,11 +123,13 @@ src/
   03-terrain.js      两江河道、湖、山体（读 geodata.gen.js）、长江复式江滩与防洪大堤横断面、龟蛇临江山肩、水纹图与江面深泓浅滩 Shader
   03-urban.js        三镇路网解码、沿街用地索引、道路墨线与中远景林带
   04-bridge-roads.js 两桥桥面色阶连续过渡、鹦鹉洲两岸引道与街坊，以及两桥桥岸土木交界与三环宋画水晕（台基踏道、八字翼墙、羽化穿券横路、京广线洞门、湿墨驳岸与抛石护坦）
+  04-atlas.js        新地点的近远景切换、地基、桥岸引道与相机
+  04-*-grounds.js    古德寺、汉口街角、25 所高校、楚城、东湖、国博、车站和既有名胜的步道与场地
   04-districts.js    三镇街廊、连接两桥的岸上道路、街旁房舍与景点连接线
   04-streets.js      核心区经纬框、步行保护圈、网格街坊遮罩与紧排几何；读取 streets.gen.js 的真实街块
   04-landmark-grounds.js  听涛两桥、北馆前庭与蛇山登楼石阶
   04-scene.js        景点落位、山顶台地、街区与道路、舟船、飞鸟、烟波
-  04-tower-park.js   黄鹤楼公园西区的台地、池院、建筑与山脚园路
+  04-tower-park.js   黄鹤楼公园西区院落、东侧山脊、台地与石阶游线
   04-planting.js     山林、滨水与街旁植栽的变体选择、避让、风动和实例布局
   05-layout.js       紧凑面板、可用画幅与包围盒取景
   05-overlays.js     地图与展厅共用的景点名称、地名与牌签投影、碰撞避让、尺寸和排版缓存
@@ -125,11 +139,17 @@ src/
   06-audio.js        背景音乐：Web Audio 合成的古琴、水声与江风
 assets/              网站图标、街巷水墨材质、窗景、樟叶和江天薄雾
   fonts/             随源码分发的离线 WOFF2 字体子集
-tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证；glyphs.py 生成黄鹤楼匾额字形 tools/blender/glyphs.gen.py
+tools/fonts/         从页面和源码提取字符，生成字体子集并保存许可证。glyphs.py 生成地标和桥名题字 tools/blender/glyphs.gen.py
 tools/blender/       地标、街屋与树木建模，全城工程组装和渲染
   neighborhood.py    七类街屋的 17 个屋型
   trees.py           五类树木的 15 个树型和三级细节
   build.py           烘焙网页模型数据与地标图录
+  atlas.py           模型目录和按地点更新的图录索引
+  tower_park.py      园区构件注册，park_*.py 分别构建园内单体
+  park_yuefei_sculpture.npz  从 Tripo 原模整修的铜像顶点与面，供 Blender 离线重建
+  crossings.py, river_bridges.py, han_bridges.py   长江和汉江跨江结构
+  original_studies.py, study_export.py   独立米制模型、对照图层和 GLB 导出回读
+  handoff.py, study-gallery.js  完整离线展厅、高校专包、分层模型、原尺寸视图和城市工程打包
   architecture_codec.py  仅用 Python 标准库编码建筑几何
   streetgeo.py       街道网络与街块切分的纯几何：中线、街块、屋基与院墙
   streets.py         读 output/osm/ 的采集与街道数据，在 Blender 中烘焙核心区街块并写 src/streets.gen.js
@@ -138,8 +158,8 @@ tests/               单文件构建、浏览器交互回归与取景截图
   affected.cjs       L2 分级：按改动文件挑选浏览器用例（affected.test.cjs 校验规则与用例清单）
   architecture-codec.test.cjs  Python 编码与网页解码的往返对照
   terrain-membership.test.cjs  陆地与湖泊判定、东湖航线、坡度、建筑地基、三镇路网与市域沙盘校验
-  python/            建筑编码、osm.py 和 streetgeo.py 的单元测试（npm run test:python）
-  browser/gallery.spec.cjs  进入和返回地图、15 件展品轮换、缩放复位与空闲旋转回归
+  python/            建筑编码、桥梁比例、题字轮廓、交付包和街区数据的单元测试（npm run test:python）
+  browser/gallery.spec.cjs  进入和返回地图、124 件展品轮换、缩放复位与空闲旋转回归
   browser/street-blocks.spec.cjs  核心区真实街块的浏览器回归
   browser/art-direction.spec.cjs  主镜头的画面经营回归：纸色占比、画心细节集中度、彩度上限与浅绛色谱（度量在 art-metrics.cjs）
   browser/seasons-walks.spec.cjs  五卷四时设色、零重编译、URL 往返与五处外围名胜步道的桌面/窄屏回归
@@ -157,14 +177,30 @@ dist/index.html      构建产物（不入库）
 
 ## Blender 建模与渲染
 
-日常构建直接使用已提交的模型数据。修改建筑或树木时，在 Blender 5.2 的独立会话里，通过 Blender MCP 的 `execute_blender_code` 执行建模脚本。将下面的路径替换为项目的绝对路径。
+日常构建使用已提交的网页数据。修改模型后可只重建相关地点。下面的命令在项目根目录执行，使用 macOS 上的 Blender 5.2 独立进程启动器，保留当前打开的场景。
 
-```python
-import runpy
-runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__main__")
+```bash
+BLENDER="$HOME/.local/bin/blender"
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P tools/blender/build.py -- --only gude,changfeng
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P tools/blender/study_export.py -- gude changfeng
+npm run build
 ```
 
-脚本在临时场景里分别创建 15 个景点，按构件保留可编辑对象，输出到 `output/architecture/<景点键>.blend` 和同名 PNG。黄鹤楼和两座长江大桥另带细部相机。两桥的构件特写分别输出为 `bridge-craft.png` 和 `yingwuzhou-craft.png`。网页建筑导出时按材质合并图元并烘焙天空遮蔽。`architecture_codec.py` 对以 1/128 单位量化的 int16 XYZ 做同轴差分，对 uint16 索引做历史最大值差分，分别拆成低位和高位字节，再与 uint8 天空可见度和可选的 uint32 平滑法线区间一起做 deflate 和 Base64 编码。树木的近、中、远三档枝干、叶簇及着色属性写入 `src/vegetation.gen.js`。这些数据随源码版本管理，运行 `npm run build` 即可生成单文件地图。景点与建模参考见[建筑图录](docs/landmark-atlas.md)。
+`build.py` 不传 `--only` 时会重建完整的网页资产和渲染。新增地点清单见 `tools/blender/atlas.py` 的 `KEYS`。这 96 处各有全貌、至少两张细部图和独立的网页压缩数据。六件山脊展品也分别解码。旧景点的米制合成另用 `original_studies.py`，单独重建可在脚本后追加 `-- tower qc`。原始参考 `<键>-multiview.glb` 如存在，会以隐藏集合装入分层工程，缺少时仍能用脚本生成精修几何。
+
+在所有地点已烘焙的本地目录中，按下列步骤生成完整交付包。首次准备全套资料时需先运行不带筛选的 `build.py`。交换文件导出后会在空场景逐件回读，核对构件数、三角面数和包围盒。打包时还会验证 GLB 自包含和 ZIP 校验值。
+
+```bash
+sites=$(python3 -c 'from tools.blender.handoff import catalogue, ORIGINAL; print(*(k for k in catalogue() if k not in ORIGINAL))') || exit 1
+printf '%s\n' "$sites" | xargs -n 8 "$BLENDER" -b --factory-startup --python-exit-code 1 -P tools/blender/study_export.py -- || exit 1
+"$BLENDER" -b --factory-startup --python-exit-code 1 -P tools/blender/original_studies.py
+npm run build
+python3 tools/blender/handoff.py --plates
+```
+
+只取高校模型时，运行 `python3 tools/blender/handoff.py --campus-only`。这一步只读取专题内的精修 GLB 和说明材料，不依赖其余单体、网页构建或分层工程。生成的 `wuhan-campus.zip` 内有 30 件模型，目录按专题顺序列出，各文件保留全册编号。若同目录已有 `wuhan-campus.png`，校验后连同选集图打包。需要从目录跳到地图或展厅时，在选项后加上可公开访问的地图首页地址，不带查询或锚点。
+
+网页几何按材质分块，重复梁段、栏杆和窗格采用实例。桥梁在地图中接入两岸，展厅保留真实主跨。可编辑工程、原始照片、Tripo 对照模型和打包产物保留在 `output/architecture/`，版本库保留生成脚本、网页数据、字体、文档和复建铜像所需的数值网格。详见[建筑图录](docs/landmark-atlas.md)。
 
 黄鹤楼每层四面的凸廊各有抬高的独立檐口和正脊，正脊两端立鱼尾脊饰；六十个翘角都换成琉璃鱼尾翅角并钉两枚金帽钉，檐口下挂滴水。第五层屋顶之上另有方形鼓座、小四角攒尖顶和多节葫芦宝顶，轮廓对照[维基共享资源实拍](https://commons.wikimedia.org/wiki/Category:Yellow_Crane_Tower_(1985))。四面凸廊、五层金瓦和六十翘角参考[武昌区主楼介绍](https://www.wuchang.gov.cn/sghjjrfwz/bjww/202307/t20230704_2226374.html)。武汉长江大桥按实拍改为灰色钢桁梁与灰色花岗岩：桁梁每个节间立竖杆，斜杆跨两个节间，在竖杆中点交叉成菱形格；八个圆端形桥墩加高，使桁梁离水面约一个桁高，引桥坡度随之加陡，落地点不变；主桥栏杆为葫芦立柱，两岸桥头立五头灯。武昌桥头堡朝岸一面嵌竖排石刻「長江大橋」，落款一九五七年十月，字形用霞鹜文楷 TC 重绘，并非原刻。桥头堡的通高拱窗、低重檐与红珠顶饰参考[武汉市修缮实景](https://www.wuhan.gov.cn/sy/whyw/202212/t20221212_2114209.shtml)。建筑沿用地图的夸张比例。
 
@@ -176,20 +212,34 @@ runpy.run_path("/path/to/shuimo-jiangcheng/tools/blender/build.py", run_name="__
 
 ### 编辑全城场景
 
-先构建地图，再用已安装的 Playwright WebKit 从实际网页采集地形、岸线和街道，并记录每栋街屋、每株树木的变换与变体。
+先执行 `npm run build`，在 ego lite 打开 `dist/index.html?debug`，等待 `window.__ready` 和 `window.__dbg` 就绪。用当前任务页调用 `tools/blender/capture-city.cjs` 已导出的采集函数，获取三镇地形、桥岸、树木、街屋、地标和六个步行镜头。下面的 `page` 是 ego lite 当前页，`root` 为项目的绝对路径。
 
-```bash
-npm run build
-node tools/blender/capture-city.cjs
+```js
+const { pathToFileURL } = await import('node:url');
+const { default: city } = await import(pathToFileURL(root + '/tools/blender/capture-city.cjs'));
+const snapshot = await page.evaluate(city.capture);
+snapshot.walkViews = await page.evaluate(city.walkViews);
+city.writeCapture(snapshot);
 ```
 
-使用同一 Blender MCP 调用运行 `tools/blender/city.py`，生成 `output/architecture/city.blend`、两江近景 `city.png`、全城鸟瞰 `city-wide.png` 和蛇山街景 `city-hillside.png`。从工程的「武汉街坊」集合选择一栋屋舍即可独立移动或旋转，同一变体的屋舍共享网格。十五处建筑均按景点分集合，山林、船只和灯光也可分别编辑。网页版使用实时水墨渲染。全城工程的「镜头与光」集合中有二十台相机。沿江鸟瞰图 `bridge-river.png` 从鹦鹉洲长江大桥上游望向武汉长江大桥，同一画面可见两座桥、两岸路网与黄鹤楼。「长江货船 · 船艉与舱盖」近景输出为 `river-freighter.png`，可核对船身吃水、舱盖和尾迹的位置。四台桥头相机分别面向两座大桥的武昌、汉阳落地点，同时输出 `bridge-wuhan-{wuchang,hanyang}.png` 和 `bridge-yingwuzhou-{wuchang,hanyang}.png`，画面从钢桁梁或橘红桥塔延伸到岸上路口，可沿着引桥检查坡道、步道和横街的衔接。双桥之间另设四台岸边透视相机，两岸各有一台望向武汉长江大桥、一台望向鹦鹉洲长江大桥，输出为 `waterfront-{hanyang,wuchang}-{wuhan,yingwuzhou}.png`。另两台低机位分别从江边望向汉阳旧码头和武昌观景石凳，细部图为 `waterfront-hanyang-mooring.png` 和 `waterfront-wuchang-bench.png`。从江边看进街巷的两幅为 `waterfront-hanyang-tea-lane.png` 和 `waterfront-wuchang-courtyard-lane.png`，从巷口回望桥与江面的两幅为 `waterfront-{hanyang,wuchang}-lane-to-bridge.png`。
+```bash
+"$HOME/.local/bin/blender" -b --factory-startup --python-exit-code 1 -P tools/blender/city.py
+python3 tools/blender/handoff.py --city-only
+```
 
-同一次运行还会输出蛇山西段独立工程 `output/architecture/tower-park.blend` 和西入口俯视图 `output/architecture/tower-park.png`。可以单独选择胜像宝塔、三楚一楼牌坊、归鹤池铜鹤、两座侧亭与园路，也可以从周边街道转到主楼检查坡地衔接。这些模型与网页共用 `tools/blender/tower_park.py` 的构件以及网页采集的场地坐标。
+脚本生成 `output/architecture/city.blend`、两江近景 `city.png`、全城鸟瞰 `city-wide.png` 和蛇山街景 `city-hillside.png`。从工程的「武汉街坊」集合选择一栋屋舍即可独立移动或旋转，同一变体的屋舍共享网格。111 处地标按景点分集合，山林、船只和灯光也可分别编辑。网页版使用实时水墨渲染。全城工程的「镜头与光」集合中有二十二台相机。沿江鸟瞰图 `bridge-river.png` 从鹦鹉洲长江大桥上游望向武汉长江大桥，同一画面可见两座桥、两岸路网与黄鹤楼。「长江货船 · 船艉与舱盖」近景输出为 `river-freighter.png`，可核对船身吃水、舱盖和尾迹的位置。四台桥头相机分别面向两座大桥的武昌、汉阳落地点，同时输出 `bridge-wuhan-{wuchang,hanyang}.png` 和 `bridge-yingwuzhou-{wuchang,hanyang}.png`，画面从钢桁梁或橘红桥塔延伸到岸上路口，可沿着引桥检查坡道、步道和横街的衔接。双桥之间另设四台岸边透视相机，两岸各有一台望向武汉长江大桥、一台望向鹦鹉洲长江大桥，输出为 `waterfront-{hanyang,wuchang}-{wuhan,yingwuzhou}.png`。镜头在原站位垂直移轴，取景覆盖电视塔天线或三座红色桥塔。
+
+另两台低机位分别从江边望向汉阳旧码头和武昌观景石凳，细部图为 `waterfront-hanyang-mooring.png` 和 `waterfront-wuchang-bench.png`。从江边看进街巷的两幅为 `waterfront-hanyang-tea-lane.png` 和 `waterfront-wuchang-courtyard-lane.png`，从巷口回望桥与江面的两幅为 `waterfront-{hanyang,wuchang}-lane-to-bridge.png`。
+
+同一次运行还会输出黄鹤楼公园独立工程 `output/architecture/tower-park.blend` 和三个视角的渲染图。`tower-park.png` 俯瞰全园，`tower-west.png` 从胜像宝塔望向主楼，`tower-ridge.png` 从钟台沿山脊望向岳飞广场。院落、建筑、铜像、踏步和山肩均可在工程中检查。这些模型与网页共用 `tools/blender/tower_park.py` 的构件以及网页采集的场地坐标。
+
+`--city-only` 单独打包全城和公园，保留现有的单体展厅与模型包。`output/architecture/wuhan-city.zip` 汇总两份工程、28 张渲染图和文件校验值。场景采用地图的地形和配景比例。检查单栋建筑的米制尺寸时，使用独立工程或 GLB。
 
 ### 重新生成核心街区
 
-汉口、武昌、汉阳三处核心区的街道和街块来自 OpenStreetMap，由下面四步烘焙进 `src/streets.gen.js`。日常构建不需要执行。
+汉口、武昌、汉阳三处核心区的街道和街块来自 [OpenStreetMap](https://www.openstreetmap.org/copyright)，由下面四步烘焙进 `src/streets.gen.js`。日常构建不需要执行。
+
+汉口地标挤占原屋位时，优先保留周围未受影响的街屋，再从临街候选中按路缘、朝向和占地选取替补。若已有 `output/osm/` 数据，只需更新候选时可运行 `python3 tools/blender/streets.py --reserves-only`。永清街、长丰桥、四新国博、光谷广场和沌口体育中心周边按道路走向组织街屋。外围五片区新增 145 栋概括性配景，未逐户测绘。
 
 ```bash
 python3 tools/geodata/osm.py                       # 1. 下载街道与建筑轮廓

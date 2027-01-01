@@ -139,6 +139,8 @@ def north(site, web):
         lattice(site, label, x, -6.363, 7.624, 9.855, 3.903, web, tiles=5)
         if not web and i:
             slab(wood, x, -4.967, 3.833, 0.176, 1.096, 2.24)
+            # A lock rail carries all six gilt fittings across the openwork.
+            slab(wood, x, -4.955, 3.824, 0.184, 2.408, 2.603)
             for j in range(6):
                 slab(ceiling, x + (j - 2.5) * 0.628, -5.084, 0.459, 0.132, 1.219, 2.086)
                 slab(gold, x + (j - 2.5) * 0.628, -5.078, 0.089, 0.112, 2.44, 2.58)
@@ -199,7 +201,7 @@ def north(site, web):
         slab(ceiling, 0, center, wall + 0.083, depth - 3.088, h - 0.147, h + 0.181)
         if level == 2:
             # Upright shafts and panel stand clear of both outer eaves.
-            slab(body, 0, -6.704, 4.531, 0.646, 9.663, 15.772)
+            slab(body, 0, -6.716, 4.531, 0.67, 9.663, 15.772)
             for s in (-1, 1):
                 wood.cylinder(2.377 * s, -6.995, 9.74, 15.967, 0.228, 8 if web else 16)
             tablet(site, web, "藏經閣", (0, -7.189, 12.748), 1.947, 4.41, vertical=True, face="cobalt")
@@ -207,8 +209,8 @@ def north(site, web):
                 for s in (-1, 1):
                     for i in range(10):
                         z = 10.865 + i * 0.427
-                        gold.beam((s * 0.918, -7.262, z - 0.168), (s * 1.173, -7.257, z), 0.084)
-                        gold.beam((s * 0.918, -7.262, z + 0.168), (s * 1.173, -7.257, z), 0.087)
+                        gold.beam((s * 0.918, -7.238, z - 0.168), (s * 1.173, -7.257, z), 0.084)
+                        gold.beam((s * 0.918, -7.238, z + 0.168), (s * 1.173, -7.257, z), 0.087)
         eave(site, label, web, 0, front - 0.229, wall + 0.19, 1.417, 1.22, h - 1.446, round(wall / 0.83))
         xieshan(
             site,
@@ -326,6 +328,8 @@ def entrance(site, web):
                 top - 0.086,
                 6 if side else 12,
             )
+        # The underside rises behind the drip edge. Seat the central hip
+        # on the front and rear edges of the wall plate.
         slab(
             site.part("山门 · 梁枋", "shadow"),
             x,
@@ -333,7 +337,7 @@ def entrance(site, web):
             width - 0.047,
             back - face - 0.035,
             top - 0.159,
-            top + (1.248 if side else 1.508),
+            top + (1.248 if side else 1.689),
         )
     tablet(site, web, "歸元禪寺", (0, -60.299, 6.409), 1.234, 2.639, vertical=True)
     slab(wood, 0, -59.833, 0.826, 0.712, 6.418, 7.28)
@@ -402,6 +406,8 @@ def guardian(site, web):
     slab(wood, 0, y - 4.727, 20.736, 1.202, 5.209, 6.362)
     slab(site.part(label + " · 贴金", "bronze"), 0, y - 5.324, 20.242, 0.113, 5.461, 5.79)
     slab(wood, 0, y - 3.489, 20.861, 3.664, 6.051, 7.942)
+    for s in (-1, 1):
+        slab(wood, s * 1.493, y - 5.365, 0.231, 0.209, 5.772, 6.528)
     tablet(site, web, "歸元古剎", (0, y - 5.584, 6.189), 4.291, 1.257)
     xieshan(
         site,
@@ -483,6 +489,9 @@ def main_hall(site, web):
     eave(site, label, web, 0, y - 9.41, 23.859, 1.91, 1.76, 9.165, 19)
     slab(red, 0, y - 8, 23.864, 3.563, 8.992, 11.566)
     slab(site.part(label + " · 穿枋", "patina"), 0, y - 9.817, 24.053, 0.461, 8.963, 9.962)
+    # Block out from the through beam; the plaque clears the bracket tips.
+    for s in (-1, 1):
+        slab(red, s * 1.982, y - 10.2, 0.296, 0.471, 8.848, 9.972)
     tablet(site, web, "大雄寶殿", (0, y - 10.541, 9.188), 6.242, 1.886)
     xieshan(
         site,
@@ -548,7 +557,7 @@ def basin(site, web, label, x, y, w, d):
                 stone.box(
                     (x + dx + 1.296 * cos(a), y + 1.296 * sin(a), 0.427), (0.616, 0.551, 0.097), a + pi / 4
                 )
-            slab(site.part(label + " · 瓦钵", "oldOchre"), x + dx, y, 0.756, 0.754, 0.415, 0.732)
+            slab(site.part(label + " · 瓦钵", "oldOchre"), x + dx, y, 0.756, 0.754, 0.352, 0.732)
             shrub = site.part(label + " · 绿植", "pineNeedles")
             shrub.lathe([(0.208, 0.69), (0.676, 1.15), (0.317, 1.654)], (x + dx, y, 0), 8)
 
@@ -656,7 +665,7 @@ def court_towers(web):
                 slab(sweep, k * 0.35, s * 2.013, 0.107, 0.099, 6.11, 6.595)
             slab(sweep, 0, s * 2.013, 4.28, 0.218, 6.513, 6.652)
             slab(sweep, s * 2.013, 0, 0.218, 4.28, 6.513, 6.652)
-    slab(sweep, 0, 0, 4.47, 4.44, 8.857, 9.786)
+    slab(sweep, 0, 0, 4.47, 4.44, 8.857, 9.927)
     xieshan(
         site,
         label + " · 上檐",
@@ -780,7 +789,7 @@ def planting(web):
     bed = garden.part("院树 · 青石花池", "granite")
     canopy = garden.part("院树 · 枝叶", "pineNeedles")
     trunk = garden.part("院树 · 枝干", "shadow")
-    slab(bed, 0, 0, 4.57, 3.941, 0.058, 0.436)
+    slab(bed, 0, 0, 4.57, 3.941, 0.04, 0.436)
     slab(garden.part("院树 · 苔地", "cityRoof"), 0, 0, 4.291, 3.659, 0.431, 0.581)
     trunk.beam((0, 0, 0.48), (0.089, 0.052, 3.314), 0.321)
     for j, (x, y, z, r) in enumerate(

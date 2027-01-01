@@ -188,7 +188,13 @@ def _granite(web):
                 if not web:
                     block(iron, sign * (w / 2 - 0.04), 0.08, 1.98, 0.106, 0.112, 3.09)
                     if not is_window(u):
-                        block(iron, sign * 0.102, 0.03, 1.57, 0.046, 0.104, 0.443)
+                        # A pair of short stand-offs leaves finger clearance
+                        # behind each pull, even on the deeper solid doors.
+                        plate, grip = (0.142, -0.034) if i == 1 else (0.235, 0.121)
+                        block(iron, sign * 0.102, plate, 1.57, 0.088, 0.027, 0.514)
+                        block(iron, sign * 0.102, grip, 1.57, 0.046, 0.044, 0.443)
+                        for z in (1.389, 1.751):
+                            block(iron, sign * 0.102, (plate + grip) / 2, z, 0.039, plate - grip, 0.059)
                     for z in (0.71, 1.22, 2.57, 3.43):
                         block(iron, sign * w / 4, 0.113, z, w / 2, 0.084, 0.059)
                 if i == 1:

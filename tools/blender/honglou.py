@@ -4,7 +4,7 @@ The front-to-back Tripo section ended in the first court. Build the missing
 returns from the aerial, keeping the 73 by 42 m footprint (not the drive).
 """
 
-from math import cos, pi, sin
+from math import cos, hypot, pi, sin
 
 from civic import _arch_trim, _course, _disc, _head, _infill, _opening, _point, _section, _stairs, _wall
 from gardens import Assembly, slab
@@ -103,9 +103,12 @@ def arcade(web):
     if not web:
         for j in range(8):
             slab(post, 0, -0.162, 0.646, 0.142, 1.33 + j * 0.294, 1.59 + j * 0.294)
-        _disc(capital, (0, -0.253, 0), 0, 9.12, 0.126, -0.068, 0.012, 16)
+        # Return the rosette into the sloping capital. The narrow pendant sits
+        # on the pier below the string course, whose front is at -0.178.
+        _disc(capital, (0, -0.253, 0), 0, 9.12, 0.126, -0.068, 0.092, 16)
+        slab(capital, 0, -0.198, 0.032, 0.068, 8.733, 9.022)
         for j in range(4):
-            slab(capital, 0, -0.256, 0.063, 0.082, 8.72 + j * 0.09, 8.79 + j * 0.09)
+            slab(capital, 0, -0.232, 0.063, 0.13, 8.72 + j * 0.09, 8.79 + j * 0.09)
     positions = [placement((s * (PIER + j * BAY), LOGGIA, 0)) for s in (-1, 1) for j in range(8)]
     post.instance(positions)
     capital.instance(positions)
@@ -215,6 +218,22 @@ def ranges(site, web):
         slab(vent, x, -7.56, 0.76, 0.59, 14.67, 14.704)
 
 
+def wreath(relief, web):
+    """A hollow continuous oval with the back seated in the pediment."""
+    count = 16 if web else 40
+    section = [(0.098, -21.352), (-0.098, -21.352), (-0.098, -21.152), (0.098, -21.152)]
+    verts, faces = [], []
+    for i in range(count):
+        a = 2 * pi * i / count
+        for j, (offset, y) in enumerate(section):
+            verts.append(((0.596 + offset) * cos(a), y, 13.46 + (0.69 + offset) * sin(a)))
+            k = (j + 1) % 4
+            p, q = i * 4, ((i + 1) % count) * 4
+            faces.append((p + j, q + j, q + k, p + k))
+    relief.solid(verts, faces)
+    relief.box((0, -21.243, 13.51), (1.028, 0.211, 0.105))
+
+
 def portico(site, web):
     brick = site.part("前廊 · 巨柱与壁柱", "firedBrick")
     dark = site.part("前廊 · 柱础与影线", "timber")
@@ -320,9 +339,17 @@ def portico(site, web):
     # South gable. Layered cornices, a wreath and symmetrical tendrils over the inscription.
     _section(brick, 0, 0, 0, [(-7.11, 11.58), (7.11, 11.58), (0, 15.374)], -21.171, -14.17)
     relief = site.part("山花 · 花环与卷草", "enamelWhite")
+    # Mitre the two raking cornices at the ridge to close the wedge between their square cuts.
+    run, rise = 7.28, 15.418 - 11.52
+    scale = 0.088 / hypot(run, rise)
+    dx, dz = rise * scale, run * scale
+    for offset, width, y in ((0.12, 0.225, -21.266), (-0.367, 0.142, -21.27), (0.319, 0.116, -21.255)):
+        toe, crest = 11.52 + offset, 15.418 + offset
+        half = dz + dx * rise / run
+        profile = [(-run + dx, toe - dz), (0, crest - half), (run - dx, toe - dz),
+                   (run + dx, toe + dz), (0, crest + half), (-run - dx, toe + dz)]
+        _section(cornice, 0, 0, 0, profile, y - width / 2, -21.15)
     for sign in (-1, 1):
-        for offset, width, y in ((0.12, 0.225, -21.266), (-0.367, 0.142, -21.27), (0.319, 0.116, -21.255)):
-            cornice.beam((sign * 7.28, y, 11.52 + offset), (0, y, 15.418 + offset), width, 0.176)
         site.part("前廊 · 双坡瓦面", "redPantile").beam(
             (sign * 7.296, -17.232, 11.788), (0, -17.232, 15.656), 7.981, 0.205
         )
@@ -353,21 +380,27 @@ def portico(site, web):
         # Low relief with separate depths for the leaf blades, midrib and tendrils.
         count = 10 if web else 32
 
-        def vine(t):
-            return (sign * (0.36 + 2.91 * t), -21.227, 12.82 + 0.186 * sin(t * 3 * pi) - 0.168 * t)
-
-        for i in range(count):
-            relief.beam(vine(i / count), vine((i + 1) / count), 0.148, 0.131)
+        lower, upper = [], []
+        for i in range(count + 1):
+            t = i / count
+            x = sign * (0.36 + 2.91 * t)
+            z = 12.82 + 0.186 * sin(t * 3 * pi) - 0.168 * t
+            lower.append((x, z - 0.068))
+            upper.append((x, z + 0.068))
+        _section(relief, 0, 0, 0, (lower + upper[::-1])[::sign], -21.301, -21.153)
         if not web:
-            for x, z, r in ((1.10, 13.225, 0.211), (1.617, 12.931, 0.222), (2.222, 12.698, 0.266)):
-                for j in range(20):
-
-                    def tip(k):
-                        a = k * 0.368
-                        radius = r * (0.27 + 0.043 * k)
-                        return (sign * (x + radius * cos(a)), -21.297, z + radius * sin(a))
-
-                    relief.beam(tip(j), tip(j + 1), 0.093, 0.079)
+            for x, z, r in ((1.10, 13.161, 0.211), (1.617, 12.866, 0.222), (2.222, 12.999, 0.266)):
+                # Each tapered curl is a single relief bedded into the gable.
+                outer, inner = [], []
+                for j in range(33):
+                    t = j / 32
+                    a = t * 7.36
+                    radius = r * (0.27 + 0.86 * t)
+                    half = 0.027 + 0.014 * t
+                    for edge, d in ((outer, radius + half), (inner, radius - half)):
+                        edge.append((sign * (x + d * cos(a)), z + d * sin(a)))
+                profile = outer + inner[::-1]
+                _section(relief, 0, 0, 0, profile[::sign], -21.3435, -21.159)
             # Closed tapering leaves grow away from the central knot.
             for j in range(10):
                 x = 0.046 + 0.147 * j
@@ -402,16 +435,7 @@ def portico(site, web):
                     -21.316 - j * 0.008,
                     -21.113,
                 )
-    for i in range(16 if web else 32):
-        a = 2 * pi * i / (16 if web else 32)
-        b = a + 2 * pi / (16 if web else 32)
-        relief.beam(
-            (0.596 * cos(a), -21.252, 13.46 + 0.69 * sin(a)),
-            (0.596 * cos(b), -21.252, 13.46 + 0.69 * sin(b)),
-            0.201,
-            0.197,
-        )
-    relief.box((0, -21.243, 13.51), (1.028, 0.211, 0.105))
+    wreath(relief, web)
     letters = Part("鄂軍都督府 · 题字", "plaqueInk", local_frame="micro")
     raised_inscription(letters, "鄂軍都督府", 0, -21.255, 10.932, 1.532, 0.000742, 0.065, face_only=web)
     letters.finish()

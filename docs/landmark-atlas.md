@@ -1,8 +1,143 @@
-# 水墨武汉建筑图录（2026-12-25 · v2.0）
+# 水墨武汉建筑图录
 
-地图中十五个景点各有一份可编辑的 Blender 工程、一个实时网格和一张相机渲染。「建筑图录」可切换景点、查看细部并返回对应地图位置。源文件在 `tools/blender/`，工程和原尺寸 PNG 在 `output/architecture/`，文件名使用下表的景点键。
+地图标出 111 处地点，含 13 座桥。展厅还可单独查看 13 件配景，共 124 件模型、408 张精修图。展厅按汉口、武昌、汉阳、东湖和桥梁分组。点击「全部建筑」筛选，拖动模型查看背面，打开「精修图」对照全貌和细部。独立展厅 `wuhan-models.html` 直接读取内嵌的 GLB，右上角可下载当前模型。完整展厅左下角的三位序号对应压缩包内的文件编号。选「高校」可在 25 所学校的 30 件模型间连续翻页，左下角改用专题内的两位序号。独立展厅可用 `wuhan-models.html#campus/scuec` 直达双子塔。回到目录选「全部」后，打开任一模型即可恢复全册。地图版 `dist/index.html` 使用轻量网格，地点和镜头名与展厅相同。
 
-模型根据实景照片概括外观。地图保持原有的水平地理投影，并放大竖向尺度。园林庭院和附属设备为阅读取舍了间距，钟面、窗格、甲板和陈设表达的是可识别的构造特征。
+## 如何看比例
+
+新增 96 处地点用到 238 份图像输入，黄鹤楼公园东区另用 7 份。这批成品采用 Tripo Studio 的 100 组多视图参考和 1 组单图参考。其中新加入的 24 所高校占 61 份输入，除各楼多视图外，华中师大旗台另用一组多视图，地大博物馆主楼另用一张裁片。按实际输入文件计数，同一原片可能有不同裁片。汉口邮政大楼的两张参考图经过去遮挡补绘，细节仍参照原片。先以公开图纸、剖面或跨度校准，核对正面、侧面和屋面轮廓，再在 Blender 中修整墙体和构件。对透空塔冠、廊下空间、桥索及花窗，逐根或逐段重建遮挡关系。材质以实拍的固有色为起点，略加明暗分层。地图里的细索、窗棂和金属构件加粗或简化，便于远眺。
+
+- 每处在 `output/architecture/` 使用景点键命名。精修网格为 `<键>-refined.glb`，分层工程为 `<键>-study.blend`，图录为 `<键>.png` 及带镜头后缀的 PNG。工程中的 Tripo 对照集合默认隐藏，单独显示后可以检查原始体量。
+- 建筑以米定标，主视图按各自尺寸取景。不可从两张等大的画面直接推算楼高。无公开标注的背立面、附属墙体、局部高程、植栽和陈设含估计，适合外观展示。桥梁水位为展示基准，两岸互通和部分远端引道省略。
+- 地图保留经纬度锚点。为处理简化岸线、夸张地势和近邻遮挡，地图另设等比倍率、方位和少量平面偏移。听涛长天楼所在小半岛采用 [OpenStreetMap 岸线](https://www.openstreetmap.org/way/122750318) 补足。国博和会议中心按 290 米轴距共用标高。五重塔向东让出登台石阶，中华路趸船向江心退让，岸上走道接到堤顶。武大老理学院与行政楼之间的[九一二操场](https://www.openstreetmap.org/way/1382740445)依据[俯视影像](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer)保留南北向椭圆跑道和中间的草坪。场地按沙盘两楼的间距缩放，跑道刻线与树列为简化表现。
+- 武大以外的 24 处高校场地对照 [Esri 世界影像](https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer)和校方照片核对入口、路网、树列和水岸。中南民族大学双子塔在地图上向东平移了 3 个场景单位，以避开简化的南湖岸线。树位、院内小水面和铺地作写意处理，独立展厅保留各楼的米制基面。
+- 题字参考实物与[霞鹜文楷](wenkai-license.txt)字形。位置及轮廓资料部分来自 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，按 ODbL 授权。表中链接给出校形依据和图像出处，参考照片用于多视角建模和本地校形，交付包中不含原始照片。
+
+## 新增的 96 处
+
+### 汉口 · 23 处
+
+| 景点 | 景点键 | 复原重点与估算范围 | 依据 |
+| --- | --- | --- | --- |
+| 古德寺 · 圆通宝殿 | `gude` | 以 35 米见方的台基和 25 米总高校正外廊与内殿。九座塔、莲座、圆窗和转角小尖顶分别建模。风向标和廊下构件据照片估高。 | [武汉市政府](https://www.wuhan.gov.cn/zjwh/whly/202506/t20250628_2602209.shtml) · [武汉市档案馆](https://www.whda.org.cn/dawh/whjy/202512/t20251223_2699330.shtml) · [实拍](https://commons.wikimedia.org/wiki/File:%E5%8F%A4%E5%BE%B7%E5%AF%BA%E5%9C%86%E9%80%9A%E6%AE%BF2023.4_%281%29.jpg) · [地物轮廓](https://www.openstreetmap.org/way/1031544927) |
+| 巴公房子 | `bagong` | 以地上四层、16.8 米的主体高度和大小巴公两栋建筑为准。转角穹顶、斜弄及两个天井按实拍和平面估算，穹顶与屋面突出物另计。 | [《建筑实践》修缮资料](https://www.archipractice.cn/news?id=1414)、[2024 年街角照片](https://commons.wikimedia.org/wiki/File:20240622_Banov_Mansion_02.jpg) |
+| 大智门火车站旧址 | `dazhimen` | 保留四座绿顶角塔、中央站钟和两侧低翼。按正背面与俯视图估算约 54 米的站房面宽、屋脊和端墙开窗。 | [武汉文史资料](https://www.whzx.gov.cn/zxzl/wsl/whwszl/202301/P020240129741540350213.pdf#page=54) · [Saigyouji-Noriko 俯瞰](https://commons.wikimedia.org/wiki/File:20240512-汉口大智门站-全览俯瞰.png) |
+| 汉口汇丰银行大楼旧址 | `hsbc` | 依据约 20 米主体、五段立面、十根爱奥尼式圆柱和三处十五级石阶。侧翼进深依街区轮廓，双厅天窗与檐饰按照片简化。 | [武汉市档案馆](https://www.whda.org.cn/dawh/whjy/202512/t20251223_2699300.shtml)、[沿江正面](https://commons.wikimedia.org/wiki/File:HSBC_building_in_Hankou_2.jpg) |
+| 汉口横滨正金银行大楼旧址 | `yokohama` | 采用 1921 年重建行舍的形制，保留沿江及南京路两面柱廊、切角门厅和独立石阶。天窗跨度、背街窗格和石狮据实拍估算。 | [中信设计修缮项目](https://design.citic/portal/article/index/id/766.html)、[南京路转角](https://commons.wikimedia.org/wiki/File:Yokohama_Specie_Bank_in_Hankou_3.jpg) |
+| 平和打包厂 | `pinghe` | 依据改造后的青岛路沿街长厂房、弧角、独立后排车间和露天天井。折面连廊、采光顶及内院屋面高度按照片估算。 | [中信设计](https://design.citic/portal/article/index/id/2820.html)、[UAO 瑞拓街区平面与航照](https://www.archiposition.com/items/20210729095753) |
+| 江汉饭店 | `jianghanhotel` | 依据 2012 年实拍还原 2019 年火灾前的外观，保留老德明饭店券廊、覆斗顶与后建圆角翼楼。背院进深按建筑轮廓，屋脊和装饰按旧照推断。 | [2012 年正面实拍](https://commons.wikimedia.org/wiki/File:Jiang_Han_Hotel_6.jpg)、[2019 年火灾记录](https://www.jiemian.com/article/3308750.html) |
+| 武汉美术馆汉口馆 | `hankouart` | 依据金城银行旧址的三角形街区、七开间八柱和坡形山花。北馆、中央天窗及展旗按不同时期照片复原，展旗参考 2024 年。 | [湖北省文化和旅游厅](https://wlt.hubei.gov.cn/bmdt/xydt/202010/t20201030_2987398.shtml)、[2024 年保华街立面](https://commons.wikimedia.org/wiki/File:20240622_Former_Site_of_Kincheng_Banking_Corporation,_Hankow_Branch_02.jpg) |
+| 圣亚历山大东正教堂 | `alexander` | 依修缮后的入口双拱窗、八边形主堂和两处十字架复原。含门阶约 14.2×23.5 米，鼓座和金顶比例据照片校正，十字架顶约 20 米为推算。 | [中新网修缮记录](https://www.chinanews.com/sh/2015/08-06/7452533.shtml)、[西北门实拍](https://commons.wikimedia.org/wiki/File:Церковь_в_честь_святого_князя_Александра_Невского.jpg)、[建筑轮廓](https://www.openstreetmap.org/way/1031631415) |
+| 上海路天主堂（圣若瑟堂） | `shanghaichurch` | 采用 26×40 米主体、14 米中堂和 22 米十字架顶。保留后方单座钟楼，山花题字与双龛按照片布置，后堂开窗、壁龛雕像和塔帽细节简化。 | [武汉出版社](https://www.whcbs.com/Upload/BookReadFile/202002/75e6b24bcfed406eba0fc6c90d41a0d2.pdf#page=86)、[钟塔沿革](https://m.fx361.com/news/2011/1231/29340654.html)、[2024 年实拍](https://commons.wikimedia.org/wiki/File:20240526-汉口上海路天主堂-正面.png) |
+| 汉口站南站房 | `hankoustation` | 采用 47.6 米双钟塔、31 米中央拱顶，保留「汉口」两字和两翼列柱。依据地物轮廓估算南站房约 188×110 米，后厅窗列及屋面分缝简化，范围止于站台前。 | [湖北日报](https://news.hubeidaily.net/pc/c_2609379.html)、[2016 年南广场](https://commons.wikimedia.org/wiki/File:Hankou_Railway_Station_2016.jpg)、[2026 年钟盘近景](https://commons.wikimedia.org/wiki/File:Hankou_Railway_Station_%28southern_gate%29_20260113-130624.jpg) |
+| 武汉博物馆 | `whmuseum` | 采用建筑高 36.33 米和中厅 26.5 米网架跨度，避雷针另计。按入口平台、两翼及前阶轮廓校正两段大阶与金字塔顶。台阶级数、后院开窗、屋面设备按照片推定，馆名用繁体，省去小字落款。 | [施工资料](https://www.fanpusoft.com/project/jh/52787.html)、[武汉市政府航拍](https://www.wuhan.gov.cn/ztzl/25zt/zjwhxq/202505/t20250521_2584427.shtml)、[2024 年前庭](https://commons.wikimedia.org/wiki/File:武汉博物馆_20240731.jpg) |
+| 武汉科学技术馆新馆 | `whscience` | 沿用原武汉港客运站约 324 米长的轮廓，按两面实景恢复偏心拱厅、甲板、信号塔和风斗。信号塔一端沿圆角延续上下两道白色舷板，其间留一带窄窗。塔高、外廊分层与端部弧度按照片估算。 | [馆方资料](https://www.whstm.org.cn/shownews/detail/138) · [武汉市政府沿江大道实景](https://www.wuhan.gov.cn/whyw/bmdt/202602/t20260209_2727010.shtml) · [武汉市财政局临江面](https://czj.wuhan.gov.cn/BMDT/TPYW/202408/t20240828_2446809.html) |
+| 武汉中心大厦 | `wuhancenter` | 按地上 88 层、438 米高度及四处设备避难带分层，保留东北、西南凹槽与北侧裙房。双帆塔冠的高差、错列玻璃出挑和椭圆顶窗分格按图纸与照片估算。 | [《建筑学报》平剖面](https://jzgc.cug.edu.cn/__local/0/F0/D2/5FE1ABFF170CA2984C59FF51A06_4356B5B1_4D90FB.pdf?e=.pdf#page=4) · [中建封顶记录](https://cwcg.cscec.com/xwzx/jcsd/201504/2655985.html) · [中央广场实景](https://commons.wikimedia.org/wiki/File:Wuhan_Center_Tower_201901_%EF%BC%88view_from_the_Central_Square_of_Wuhan_CBD%EF%BC%89.jpg) |
+| 武汉防汛纪念碑 | `floodmonument` | 取 37 米为含 4.9 米台基的总高，红星直径按 1.8 米。依据正面图校正碑身收分、纪念章和顶部旗饰。题词笔势、两侧浮雕作概括，背面和台阶落差按照片与地形估算。 | [湖北日报视界网](https://pic.hubeidaily.net/post.jsp?id=53281)、[武汉市水务局正面及题词照片](https://swj.wuhan.gov.cn/tzdt/gzdt/202506/t20250620_2598501.html)、[侧面](https://commons.wikimedia.org/wiki/File:Wuhan-Flood-Memorial-0230.jpg) |
+| 武汉民生银行大厦 | `minsheng` | 主楼平面 43 米见方，地上 68 层，楼层总标高 249.3 米，建筑高度 331.3 米。六级钢架塔冠、尖顶分段和裙楼檐口依照片估算，电子屏留作中性面板。 | [《工程力学》风洞研究](https://pubs.cstam.org.cn/data/article/em/preview/pdf/em_2026.pdf#page=1)、[湖侧实拍](https://commons.wikimedia.org/wiki/File:Minsheng_Bank_Building.jpg)、[西北侧实拍](https://commons.wikimedia.org/wiki/File:Wuhan_Minsheng_Bank_Building_in_2024.jpg) |
+| 武汉企业天地 1 号 | `corporateavenue` | 以 A1 主塔 376 米及剖面楼层标高为准，从北立面拟合两侧弧线与相反的斜顶，按十层和四十一层平面还原相错的两段塔身。壹方南馆仅取相接转角，V 形柱、悬挑屏幕和入口细部依照片估算。 | [PC&P 项目介绍](https://pcparch.com/work/wuhan-tiandi-riverview-plaza)、[有方收录的立面、平面、剖面及实景](https://www.archiposition.com/items/20240126015521) |
+| 汉口邮政大楼 · 上海路支局 | `hankoupost` | 按 1953 年重建后的现状恢复两翼、敞院及约 71° 的转角。两张街角实拍先用 ImageGen 去除电线、路杆等遮挡，再给 Tripo 作辅助输入。以未修原片和调研平面复核三开间门厅、壁柱、檐线。楼高约 16.3 米，后勤面依照片推估。 | [华科现状调研与平面](https://aup.hust.edu.cn/info/1073/4329.htm) · [建筑沿革](https://m.cnhubei.com/content/2021-10/03/content_14146860.html) · [街角实拍](https://www.thepaper.cn/newsDetail_forward_22043086) · [临街面](https://www.ctdsb.net/c1664_202402/2057532.html) |
+| 武汉剧院 | `wuhantheatre` | 以约 60.5 × 87.6 米的轮廓、六柱五间门廊和约 22 米高的舞台部分校形。补齐屋顶圆章、旗饰和舞台后墙。屋面总高与后场门窗按照片估算。 | [省文旅厅](https://wlt.hubei.gov.cn/bsfw/bmcxfw/jcjyxx/201911/t20191121_1359998.shtml) · [建筑轮廓](https://www.openstreetmap.org/way/770782887) |
+| 知音号 | `zhiyinhao` | 采用长 120 米、宽 22 米、高约 15 米的船体与四层甲板。另建双烟囱、信号桅、船名与起锚机，最高点约 23.6 米。吃水和船尾登船桥按江滩展示水位估计，登船桥仅在地图中使用。 | [设计指标](https://news.cjn.cn/sywh/201604/t2804876.htm) · [建成实景](https://www.cnhubei.com/xw/wuhan/201610/t3726860.shtml) · [泊位](https://www.openstreetmap.org/way/1215198151) |
+| 园博园 · 长江文明馆 | `yangtzeculture` | 按首层及屋面图恢复三排阶梯式展厅、玻璃入口、种植屋面、膜棚和采光天窗。馆体东西向约 242 米，膜面起伏、背墙门洞及天窗明框为近似。 | [天窗设计与图纸](https://www.velux.com.cn/content/details108_30920.html) · [场馆实拍](https://you.ctrip.com/sight/wuhan145/4730362.html) · [建筑轮廓](https://www.openstreetmap.org/way/582502277) |
+| 中山公园 · 受降堂 | `shoujiang` | 按约 34 × 12 米的主体尺寸，重建灰瓦屋脊、菱形题匾、正门石阶和窗格。屋脊高约 7.9 米，背面和廊下净高依照片估算。 | [纪念网](https://m.krzzjn.com/show-1042-74998.html) · [建筑轮廓](https://www.openstreetmap.org/way/1043453817) |
+| 武汉轻工大学 · 金银湖校区图书馆 | `wpu` | 按临湖弧形书库约 24.2 米半径重建水廊和东端玻璃阁。北面是主入口，屋顶校名依近照，层高与廊内分格据照片估算。 | [校方近照](https://www.whpu.edu.cn/info/1074/9140.htm) · [北侧与水廊](https://news.whpu.edu.cn/xy/xyly/3.htm) |
+
+### 武昌 · 43 处
+
+| 景点 | 景点键 | 复原重点与估算范围 | 依据 |
+| --- | --- | --- | --- |
+| 武汉大学老图书馆 | `whulib` | 以历史图纸校正南门并柱、八角重檐和书库屋脊，按建筑轮廓推算后翼宽度，窗格与瓦饰按实拍简化。 | [湖北省档案馆馆藏图纸](https://www.hbda.gov.cn/info/3540.jspx)、[南立面和剖面图](https://yjsb.hifa.edu.cn/ls/huanyixi/14zhanxujun.pdf#page=5) |
+| 武汉大学行政楼 | `whuadmin` | 据地物轮廓和正面比例复原削角方楼、双穹门房、四角配楼及玻璃攒尖顶。后廊开窗推断，范围止于北侧道路。 | [武汉大学档案](https://news.whu.edu.cn/info/1007/68903.htm)、[东北侧俯视实拍](https://commons.wikimedia.org/wiki/File:Wuhan_University_Administration_Building.jpg) |
+| 武汉大学老牌坊 | `whugate` | 据新坊为老坊的 1.12 倍反推原坊约宽 13.13 米、高 7.5 米。按原址照片校准八棱柱、双层云纹与抱鼓石，背面六院小篆为手描近似。 | [新旧牌坊沿革，第 38 页](https://www.dxh.gov.cn/YXLKG_16692/wszl/202401/P020250501656198080394.pdf#page=38)、[街道口原址实拍](https://commons.wikimedia.org/wiki/File:老牌坊正面_20240422.jpg) |
+| 起义门 | `qiyimen` | 以门宽 5 米、城楼高 11.3 米作约束，按航拍还原贯通拱券、天井和南侧瓮城遗址，登城道简化，范围限于城台附近。 | [武昌区政府](https://www.wuchang.gov.cn/zjwc/wcly/you/zmjd/202005/t20200507_1241553.html)、[正反向航拍](https://www.sohu.com/picture/363775464) |
+| 辛亥革命博物院南区 | `xinhaisouth` | 依图纸处理约 129 米的 V 形正立面、34 米悬挑与下穿通道，保留实拍中的原馆名。红色浮雕墙板的纹理与拼缝按照片简化。 | [中信设计实景](https://design.citic/portal/article/index/id/755.html) · [立剖面](https://www.gooood.cn/1911-revolution-museum-by-cadi.htm) |
+| 湖北省博物馆南馆 | `hubeisouth` | 按平立面比例尺恢复约 146 米宽的倒梯形体量、采光顶和北侧连廊。以立面纹样控制石板分格，夔纹与饕餮纹浮雕厚度按照片估算。 | [中信设计图纸与直译建筑摄影](https://www.archiposition.com/items/20220411015538) |
+| 武汉站 | `wuhanstation` | 按 116 米主拱、站桥分层和 11 座站台重建。九道波浪屋面的翼尖曲线、檐下桁架分格与广场接驳按平面和照片估算。 | [中建钢构](https://ccsic.cscec.com/zjgg/xwzx31/gskx31/201305/2712099.html) · [Windmemories 西立面](https://commons.wikimedia.org/wiki/File:20240621_West_facade_of_Wuhan_Railway_Station.jpg) · [站前广场规划](https://news.sohu.com/20071224/n254253932.shtml) |
+| 武汉绿地中心 | `greenland` | 采用建成的约 475 米高度和 78 × 70 米三叶形标准层。三段风槽的具体标高、塔冠收分与机坪边缘按实景估算。 | [标准层与风槽](https://bbs.co188.com/thread-10323161-1-1.html) · [S5A-0043 建成实景](https://commons.wikimedia.org/wiki/File:%28CHN-Hubei%29_Wuhan_Greenland_Center_2024-12-01_%28cropped%29.jpg) |
+| 昙华林历史建筑群 | `tanhualin` | 以瑞典教区旧址五栋建筑代表街区。按街屋檐口、院内双层券廊和外梯估算尺度，院落进深、坡地高差与背面开窗为推断。 | [武昌区修缮记述](https://www.wuchang.gov.cn/xwzx_37/bz/202507/t20250722_2623447.html) · [Augustokremo 街屋](https://commons.wikimedia.org/wiki/File:昙华林57号.jpg) · [附五号券廊](https://commons.wikimedia.org/wiki/File:昙华林57号-附5.jpg) |
+| 白云阁 | `baiyun` | 按一层面阔 34 米和剖面标高 +6.24、+12、+17.76、+25.2 米建模，复原白色叠涩台、回廊、重檐十字脊。屋脊端饰和宝顶按实拍推算，仅表现首层以上。 | [《黄鹤楼设计纪事》图 4-3-10 至 4-3-14](https://hhl.cnkgraph.com/Picture/黄鹤楼设计纪事) |
+| 落梅轩 | `luomei` | 按长约 50 米、宽 15.5 米、高 17 米延展原模截断的两翼，依实拍校正偏轴门庭、吊楼与槅扇。东翼后段及背窗按轮廓推断。 | [《天下绝景黄鹤楼》](https://c.sou-yun.com/eBooks/今著/天下绝景黄鹤楼%20吴克坚，李安健，余楚民编著/正文.pdf#page=182)、[西侧廊檐](https://bbs.zol.com.cn/dcbbs/d33991_31152.html) |
+| 长春观 | `changchun` | 以山门实拍、灵官殿至三皇殿轮廓为据，复原中路重檐、会仙桥折返踏道及钟鼓楼、元辰殿和吕祖殿。层高和护坡推算，省略外院。 | [武昌区政府](https://www.wuchang.gov.cn/zjwc/wcly/you/zmjd/202005/t20200507_1241517.html)、[各殿及会仙桥图录](https://www.meipian.cn/5l8dak8h) |
+| 宝通禅寺大雄宝殿 | `baotong` | 原模仅可校正阶梯。按约 34 × 27 米主殿轮廓和正背实拍复原黄瓦重檐、龙陛和六角漏窗，标高推算，两处行草题额简描。 | [正面实拍](https://commons.wikimedia.org/wiki/File:20240622_Baotong_Temple.jpg)、[洪山宝塔俯拍](https://commons.wikimedia.org/wiki/File:Wuhan_Baotong_Si_2012.11.21_11-44-23.jpg)、[北门实拍](https://commons.wikimedia.org/wiki/File:Wuhan_-_Baotong_Temple_-_DSCF1265.JPG) |
+| 武昌站西站房 | `wuchangstation` | 以西站房约 239 米面宽、两侧七列斜窗和四座汉阙式雨棚为准。高架落客层坡度、屋顶坡角与后方通廊的首跨按照片估算，站房单体未延伸到东广场。 | [湖北省住建厅](https://zjt.hubei.gov.cn/bmdt/ztzl/hbcjda/gzdt_7471/201910/t20191028_79950.shtml) · [Baycrest 西立面](https://commons.wikimedia.org/wiki/File:Wuchang_Railway_Station.jpg) · [Augustokremo 俯瞰](https://commons.wikimedia.org/wiki/File:武昌站-俯瞰.jpg) |
+| 汉秀剧场 | `hanshow` | 以 121 × 110 米的八道斜椭圆钢环控制 56 块鞍形索网。精模中 18,400 枚红色碟片分别接到灯座，支索随钢环张开，地图合并为色点。索网挠度、碟片行列和西门弧形雨棚按实景估算。 | [STUFISH 图纸与实景](https://stufish.com/project/the-han-show-theatre/) · [中建二局施工资料](https://2bur.cscec.com/zgjzdej/xwzx6/qykw6/201403/P020171223018732716607.pdf#page=2) · [SCA 外立面](https://www.sca.design/projects/han-show-theatre-the-red-lantern) |
+| 光谷广场「星河」 | `opticsvalley` | 以中心直径 90 米、最高 40 米、七道弯扭钢龙骨为准。比对三组斜视和俯拍，去除原模多出的南侧高拱。各拱曲线、落点、采光窗和草坪布置按照片估计，网壳用分段三角网近似。 | [中央美院](https://www.cafa.edu.cn/st/2025/90132974.htm)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202305/t20230516_2200771.shtml)、[结构与实拍](https://www.sohu.com/a/430033069_178230)、[建成实景](https://awards.mediaarchitecture.org/mab/project/275) |
+| 湖北美术馆 | `hubeiart` | 以 10 米公共大厅、弧形轮廓和实拍视角校核石屏开洞、柱廊与圆厅，按近年照片还原墙上馆名和雕塑。后勤翼、石缝和屋面天窗依影像推估。 | [本馆概况](https://wlt.hubei.gov.cn/hbmoa/bggk/cgjs/202006/t20200616_2392486.shtml)、[正面](https://commons.wikimedia.org/wiki/File:HUBEI_MUSEUME_OF_ART.JPG)、[近年入口](https://commons.wikimedia.org/wiki/File:20230208_Hubei_Museum_of_Art.jpg)、[航拍](https://feng.ifeng.com/c/8wpEeouiXfC) |
+| 中华路码头 · 中华路趸1 | `zhonghua` | 取 2023 年启用的三层趸船，长 90 米、宽 16 米、高 9.9 米。四组绞关、三角支撑和七处天窗可从上方查看。登船廊桥的坡度按地图水位调整。 | [武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202309/t20230912_2262183.shtml) · [新船航拍](https://m.cnhubei.com/content/2023-09/11/content_16596956.html) · [实拍](https://www.sohu.com/a/719948180_121284943) · [地物轮廓](https://www.openstreetmap.org/way/733293313) |
+| 湖北省图书馆 · 沙湖新馆 | `hblibrary` | 三层平面为 19 × 10 跨，柱距 9 米。复原公正路一侧的内凹入口、两翼遮阳片和临湖侧逐级退台。天窗坡度及背面局部为估计。 | [三层平面](https://www.lsc.org.cn/d/2014-10/21/201410211052549.pdf#page=20) · [建筑师访谈](https://m.thepaper.cn/newsDetail_forward_29304726) |
+| 武汉大学 · 万林艺术博物馆 | `wanlin` | 以馆长 78 米、高 28 米为尺度，按航拍重建屋顶露台、折板和两段登顶木阶，去除原模粘连的树木。悬挑下缘和局部台地高程为估计。 | [校方介绍](https://en.whu.edu.cn/info/3981/37361.htm) · [设计资料](https://www.bjucd.com/plus/list.php?PageNo=2&TotalResult=51&tid=2067) · [平面轮廓](https://www.openstreetmap.org/way/1488871589) |
+| 武汉大学 · 老理学院 | `whuscience` | 按主穹直径 20 米和五栋总平面校正。科学会堂为十字形，半圆梯间接两座庑殿顶配楼，北排实验楼有琉璃眉檐。层高、背面与「理學院」字形为近似。 | [武大建筑介绍](https://news.whu.edu.cn/info/1017/46878.htm) · [校方修缮照片](https://news.whu.edu.cn/info/1002/49917.htm) · [门额与实物碑文](https://www.sina.cn/news/detail/5206057559261870.html) |
+| 洪山礼堂 | `hongshanhall` | 按约 95 × 105 米的主体与一号厅 2,526 平方米屋盖校形。恢复九孔编钟窗、反曲檐和双鸟鼓浮雕，补齐原模截掉的主厅。后部与屋面标高按实拍估计。 | [省文旅厅](https://wlt.hubei.gov.cn/bsfw/bmcxfw/jcjyxx/201911/t20191121_1360004.shtml) · [湖北日报实拍](https://news.hubeidaily.net/pc/c_3552929.html) |
+| 中国地质大学（武汉）· 逸夫博物馆 | `cugmuseum` | 分开配准银色球厅与斜切的玻璃大厅。球径据轮廓估计约 23.3 米，补回石墙夹缝、连桥和大阶。后墙、屋面设备按斜视图推定。 | [博物馆](https://mus.cug.edu.cn/info/1010/2856.htm) · [设计院](https://csadi.com.cn/xmzs/dbzp/jyyky_2098/201502/t20150205_52166.html) |
+| 武汉理工大学 · 南湖图书馆 | `whut` | 依据建筑师公布的平面、立面与剖面还原十一层主体、五级花台及东南角挑梁。主体面宽约 84.7 米，遮阳板挑距和金属屏简化。 | [华南理工大学建筑设计研究院图纸与实拍](https://www.gooood.cn/library-of-south-lake-campus-of-wuhan-university-of-technology-china-by-architectural-design-and-research-institute-of-scut.htm) |
+| 中南财经政法大学 · 文波楼 | `zuel` | 以波澜广场为正面，保留四面钟塔、门廊和北侧两院。进深约 108 米，钟塔上缘和楼层高度按照片估算。 | [校方照片](https://ies-en.zuel.edu.cn/main.htm) · [南湖校区](https://www.sohu.com/a/447570799_407280) |
+| 华中农业大学 · 主楼 | `hzau` | 以校方俯视图和地物轮廓校正约 191 米长的楼群、南侧双翼和跨坡连廊。保留「华中农学院」旧题，坡道高差和背面窗格为估计。 | [华农校史](https://news.hzau.edu.cn/info/1013/8634.htm) · [侧面照片](https://news.sina.com.cn/c/2020-08-31/doc-iivhvpwy4102148.shtml) |
+| 华中科技大学 · 南一楼 | `hust` | 据南立面、俯视图与地物轮廓复原约 230 米宽的楼群。保留双层门廊和成对钢窗，计入半地下室共八排窗。屋面标高和后墙开窗据照片估算。 | [华科档案](https://m.thepaper.cn/newsDetail_forward_27258885) · [校方航拍](https://www.hust.edu.cn/zjhkd/xyfg/qb/8.htm) · [南侧实景](https://commons.wikimedia.org/wiki/File:20231125_Nan_Yi_Lou.jpg) |
+| 湖北美术学院 · 美术馆 | `hifa` | 选取昙华林艺术区北庭。按五层展厅和馆舍面积复原约 65 米宽的主楼、西侧三券方塔与连桥。北侧和树木遮挡处按开间推定。 | [馆方简介](https://msg.hifa.edu.cn/guanyu123/msgjj.htm) · [校园实景](https://sea.hifa.edu.cn/xygk/bxhj.htm) |
+| 武汉音乐学院 · 展演楼 | `whcm` | 以滨江校区草坪为正面，按斜视照片与校园图补齐第三座弧窗塔、舞台楼和长天窗。凹弧入口的环廊约高 23 米，背面及窗高为估计。 | [规划资料](https://zrzyhcxjs.wuhan.gov.cn/wcqzrzyhcxjsj/gsggzx/202508/t20250811_2632096.shtml) · [湖北音乐博物馆](https://hbwh.wenming.cn/zt2025/wcnrxwhdcs/whys/202509/t20250924_9034716.html) · [斜视](https://yz.kaoyan.com/whcm/zixun/09/409309/) |
+| 湖北大学 · 图书馆 | `hubu` | 按十二层主楼、沙湖校区屋顶轮廓和西南入口复原两片三角屋面、天桥和弧形低楼。内凹进深及次立面开窗按比例推算。 | [沙湖校区](https://wh.cnhubei.com/bxs/201410/t3066552.shtml) · [主体轮廓](https://www.openstreetmap.org/way/173044458) |
+| 华中师范大学 · 文华公书林 | `ccnu` | 现状照与历史照片交叉核对，约 95 米宽的阅览翼、正门五列竖窗和升旗台沿桂中路展开。旗台与主楼分别配准，北书库为推定，后方田家炳楼为独立建筑。 | [沿革](https://www.sohu.com/a/109116719_176210) · [历史照片](https://m.sohu.com/a/395455609_407285) · [斜视照片](https://m.sohu.com/a/804380448_121118938) |
+| 湖北工业大学 · 图书馆 | `hbut` | 七层主体分为四个阅览翼。以南侧实拍对齐五列水平挑檐和玻璃方厅，重新打开生成模型填平的两座天井。连廊和北门依据屋顶推定。 | [档案馆](https://dag.hbut.edu.cn/info/1061/1676.htm) · [基建处](https://jjc.hbut.edu.cn/info/1081/3981.htm) · [实拍](https://news.sina.cn/gn/2020-10-17/detail-iiznctkc6118425.d.html?vt=4) |
+| 中南民族大学 · 双子塔 | `scuec` | 以十七层、塔顶 85 米为尺度，按屋顶俯视图估算两塔轴距约 37.6 米。补回角亭、玻璃连桥和东侧弧形门廊。裙楼高度与翼楼窗格据斜照推定。 | [校方航拍](https://www.scuec.edu.cn/zn2025/info/1043/3803.htm) · [塔高和层数](https://pic.learning.sohu.com/detail-615181-19.shtml) · [临湖侧](https://k.sina.cn/article_1522334834_5abcfc7201900fwko.html) |
+| 湖北中医药大学 · 图书馆 | `hbtcm` | 黄家湖校区九层馆舍，建筑面积约 3.2 万平方米。按知书广场正面校准十四列窗、折面玻璃和天井圆孔。主檐约 43.5 米，次入口按侧面图推定。 | [本馆简介](https://tsg.hbucm.edu.cn/gk/bgjj.htm) · [校方实拍](https://www.hbucm.edu.cn/info/1039/5919.htm) |
+| 武汉体育学院 · 体育馆 | `wsi` | 按室内跨度 66 米、高 23 米校形，保留南北附馆、分叉支座和三道拱门。屋盖最高点估计为 27.7 米。 | [省发改委](https://fgw.hubei.gov.cn/fbjd/xxgkml/xkfw/xzxkjg/xmspqk/201808/t20180821_3759228.shtml) · [现场报道](https://m.cnhubei.com/pcmedia/detail?id=571602) · [校方照片](https://ydyxy.whsu.edu.cn/info/1097/2523.htm) · [轮廓](https://www.openstreetmap.org/way/1491133108) |
+| 武汉纺织大学 · 南湖图书馆 | `wtu` | 取南湖校区馆舍。依实拍排布四层侧翼、圆厅的五排幕墙与入口阶梯，圆厅直径约 31 米，背面及屋顶收口据照片估计。 | [图书馆](https://lib.wtu.edu.cn/info/4270/4422.htm) · [档案馆](https://dag.wtu.edu.cn/info/1223/2884.htm) |
+| 武汉科技大学 · 沁湖体育馆 | `wust` | 以高 36.15 米、主跨 74.5 米校准外檐、八组分叉支撑和不对称天窗。根据俯视图推算檐口约 95 × 145 米。 | [采购文件](https://cgzx.wust.edu.cn/info/1552/1491.htm) · [基建与后勤](https://jjyhqglc.wust.edu.cn/info/1031/5882.htm) |
+| 湖北第二师范学院 · 图书馆 | `hue` | 八层馆舍，二层为入口大厅。保留题名石、南北门厅和双内院，按楼层及四面实拍推算高约 40 米。 | [校园影像](https://hue.hbhea.cn/category/17.html) · [学校后勤](https://hqcy.hue.edu.cn/2018/0522/c9316a44243/page.psp) · [校方实拍](https://www.hue.edu.cn/2025/0415/c14857a186142/page.htm) · [轮廓](https://www.openstreetmap.org/way/1230587546) |
+| 湖北经济学院 · 香帅楼 | `hbue` | 按 23 层、总高 108 米复原两侧转折竖肋、校徽和弧形楼冠。北面题字按设计图推定，屋顶设备简化。 | [校方记载](https://www.hbue.edu.cn/62/fe/c9263a287486/page.htm) · [校方资料第八页](https://dwbgs.hbue.edu.cn/_upload/article/files/8a/7e/5480f12d4f8d914200b962558078/37018ba1-c8cd-4261-8553-2de0ec0f63bf.pdf#page=8) · [设计图](https://jjc.hbue.edu.cn/1330/list.htm) · [建设资料](https://xxgk.hbue.edu.cn/3d/ca/c5585a343498/page.htm) |
+| 武汉学院 · 陈一丹伉俪图书馆 | `whxy` | 地上八层，东门四层高的门框与西面低柱廊分别建模。按俯拍交错布置坡面红色构件，楼高约 45 米，构件间距按比例估算。 | [本馆简介](https://lib.whxy.edu.cn/gk/bgjj.htm) · [校方照片](https://zs.whxy.edu.cn/info/1141/1192.htm) · [校园实景](https://whxy.edu.cn/info/1011/2470.htm) |
+| 武汉东湖学院 · 体育馆 | `wdu` | 选汤逊湖校区西门附近的体育馆。银色椭圆壳约 93 × 75 米，依实拍开出环窗、弧廊和成对折梯，建筑高度估计约 29 米。 | [校园风光](https://www.wdu.edu.cn/xxgk/xyfg/index.shtml) · [校方实拍](https://www.wdu.edu.cn/gljg/jjy/xyfg/201605/t3936496.shtml) · [轮廓](https://www.openstreetmap.org/way/684104236) |
+| 武汉设计工程学院 · 图书馆 | `wids` | 按汤逊湖畔十字形主楼和西北向入口校正红砖尖券、圆窗与塔楼。斜拍反推檐高约 22.5 米、脊高约 32.8 米、塔高约 61 米，背立面参照反向照片。 | [校园图一](https://www.wids.edu.cn/info/1041/20741.htm) · [图二](https://www.wids.edu.cn/info/1041/20911.htm) · [图三](https://www.wids.edu.cn/info/1041/20731.htm) · [图书馆](https://tsg.wids.edu.cn/list/917.html) · [轮廓](https://www.openstreetmap.org/way/1319026004) |
+| 武汉工程大学 · 教育教学综合楼 | `wit` | 流芳校区地上九层，总高 40.7 米含屋顶廊架。复原西北报告厅、大阶和玻璃门厅，遮阳板进深、平台和机房按照片与图纸估计。 | [校方资料](https://news.wit.edu.cn/info/1011/212921.htm) · [设计图及实拍](https://m.sohu.com/a/754667584_100246286) · [校园影像](https://wit.hbhea.cn/category/17.html) |
+
+### 汉阳 · 14 处
+
+| 景点 | 景点键 | 复原重点与估算范围 | 依据 |
+| --- | --- | --- | --- |
+| 武汉美术馆琴台馆 | `qinart` | 以 23.55 米总高、临湖外缘和四处开口为约束。按剖面插值生成阶梯屋面，栈道标高、草坡边界及开口内壁据航拍推断。 | [大舍平面、立面和剖面](https://www.archcollege.com/50832.html)、[武汉市发改委](https://fgw.wuhan.gov.cn/xwzx/mtgz/202101/t20210120_1603708.html) |
+| 琴台大剧院 | `qinopera` | 以 40.3 米总高、东西轴线和伸臂外轮廓为准。双肢斜墩、铜板琴键与售票厅按实拍校正，舞台塔坡度及背侧开窗据侧照估计。 | [武汉城建集团](https://www.whucg.cn/construction-installation/12801.html)、[湖北省文旅厅东立面](https://wlt.hubei.gov.cn/bsfw/bmcxfw/jcjyxx/201911/t20191121_1359995.shtml)、[平面与构架照片](https://bbs.co188.com/thread-9396093-1-1.html) |
+| 琴台音乐厅 | `qinmusic` | 以 37.2 米总高、八片连续曲板、七道玻璃天窗和八组双片斜柱为准。两翼幕墙的分格、屋顶曲率和北侧车道坡度由实拍与平面推断。 | [武汉城建集团](https://whucg.cn/national-customer-satisfaction-project/12805.html)、[湖北省文旅厅多角度实拍](https://wlt.hubei.gov.cn/bsfw/bmcxfw/jcjyxx/201911/t20191121_1359991.shtml)、[东北侧航照](https://www.sohu.com/a/345091250_355693) |
+| 张之洞与武汉博物馆 | `zhangmuseum` | 按图纸比例尺恢复约 90 米长的双曲钢壳、架空玻璃支座及阶梯剧场。折面分块和狭长窗缝宽度按照片估算。 | [Studio Libeskind 与 Hufton+Crow 实景](https://libeskind.com/work/zhang-zhidong-and-modern-industrial-museum/) · [立剖面](https://www.gooood.cn/en/museum-of-zhang-zhidong-in-wuhan-china-by-studio-libeskind.htm) |
+| 汉阳铁厂旧址 | `ironworks` | 选取改造先导区的两代制氧厂房、连桥、水院和烟囱。依总图定位南北厂房，砖屏漏孔、烟囱高度和内院高差按实景估算。 | [日清设计图纸与山间影像实景](https://www.archiposition.com/items/20210425032200) |
+| 汉阳造工业建筑群 | `hanyangworks` | 取 17 号厂房与相邻巷道，以约 700 平方米的厂房平面、20 米抬升步道和钢梁控制尺度。Tripo 主要识别出马头与钢梁，马头砖片分割和邻房开间按实拍估算。 | [青微舍与赵奕龙实景](https://www.lingganlb.com/index/index/detail.html?code=A8307968223154667960) · [园区平面](https://hanyang.hmltec.com/index.php?c=show&id=9) |
+| 禹稷行宫 | `yuji` | 按前殿、天井、两廊和后殿布局恢复院落，依实拍校正三门石券、题额及卷棚，内院檐高和背墙细部为推断。 | [武汉市晴川阁管理处](https://www.qcgmuseum.com/list/32.html)、[正门实拍](https://commons.wikimedia.org/wiki/File:禹稷行宫_20260920.jpg) |
+| 禹碑亭 | `yubei` | 柱距按 3.6 米，十六攒斗栱，实拍校正四角攒尖与双面碑。古篆按拓片构形简绘，两面共用字形。 | [晴川阁管理处](https://www.qcgmuseum.com/view/118.html)、[形制与尺寸](https://www.iwenbo.fun/heritage/3769.html) |
+| 武汉体育中心主体育场 | `whsports` | 取军运会后六万人田径场。以 280.414 × 248.01 米轴距、54.681 米顶点、四筒和 56 个立柱单元校核 68 榀悬挑桁架与八道跑道。局部膜面、塔身钢网与看台通道按实拍简化。 | [中信设计](https://design.citic/portal/article/index/id/618.html)、[索膜施工方](https://www.taiyokogyo.com.cn/index.php/2024/07/10/wuhan-stadium/)、[火炬塔高度](https://www.mod.gov.cn/gfbw/qwfb/yw_214049/4853451.html)、[主体实拍](https://commons.wikimedia.org/wiki/File:Wuhan_Sport_Centre_01.jpg) |
+| 武汉国际博览中心 | `whiec` | 按两列各六座、单馆约 140 × 72 米、净高 17.5 米恢复编钟式展馆。在环形展馆内保留高 51 米的汉厅、下沉花园与八条连桥。通过俯拍估算弧顶坡度、光伏排布与入口高差，剔除 Tripo 原模中混入的背景墙和相邻酒店。 | [中信设计·编钟式展馆](https://design.citic/portal/article/project_detail/id/756/cid/22.html) · [中信设计·汉厅](https://design.citic/portal/article/project_detail/id/3419/cid/22.html) · [长江网航拍](https://news.cjn.cn/whpd/yw_19947/202601/t5255589.htm) · [OpenStreetMap 展馆轮廓](https://www.openstreetmap.org/way/404526056) |
+| 武汉洲际酒店与武汉国际会议中心 | `whicc` | 采用酒店高 101 米及悬空椭圆会所 45 × 40 米、最高点 96 米的设计数据。保留会议中心两翼各三瓣的重叠屋面和 23～29 米长的斜柱，结合正面实拍和航拍补齐 Tripo 截短的酒店两翼。会议中心曲率、客房分格、台地下方车道与两栋交接处按照片估算。 | [酒店工程参数](https://www.mepm.com.cn/CaseDetail/1177.html) · [中信设计·星空会所](https://design.citic/portal/article/index/id/2618.html) · [中信设计·会议中心](https://design.citic/portal/article/index/id/621.html) · [武汉市商务局航拍](https://sw.wuhan.gov.cn/xwdt/gzdt/202307/t20230731_2239717.shtml) · [OpenStreetMap 会议中心轮廓](https://www.openstreetmap.org/way/404526059) |
+| 晴川饭店 · 晴川假日酒店 | `qingchuanhotel` | 主楼采用 86.6 米的高度口径，按实景修整楼角折窗、屋顶观景餐厅和低层裙房。楼顶设备、屋顶花园与连廊尺度取近似。地图为避开晴川桥引道和禹功矶，单独缩放并移位。 | [建筑回顾](https://www.sohu.com/a/963494403_121124716) · [高度资料](https://wh.cnhubei.com/gygs/201410/t3069534.shtml) · [主楼轮廓](https://www.openstreetmap.org/way/132727666) |
+| 江汉大学 · 图书馆 | `jhun` | 以约 82 米见方的轮廓和四处方形檐口校形，保留半地下层、东阶、两处天井和逐层内收的阅览区。屋顶高约 46 米，西入口及设备简化。 | [校方实拍](https://www.jhun.edu.cn/12/96/c9249a201366/page.htm) · [馆方资料](https://tsgdag.jhun.edu.cn/8871/list.htm) · [东立面](https://www.wuhan.com/education/34142.html) |
+| 武汉商学院 · 游泳馆 | `wbu` | 按 101.25 × 75.6 米轴网、高 19.8 米和东侧临湖露台定形。设计说明列出十六处天窗，俯视图另有两处圆形构件，按圆盖表现。 | [设计图 1–5、8](https://doi.org/10.61369/ERA.2025060039) · [学校建设记录](https://www.wbu.edu.cn/2018/0918/c2192a40811/page.htm) · [赛事实拍](https://www.wbu.edu.cn/2019/0408/c2194a46392/page.htm) |
+
+### 东湖 · 5 处
+
+| 景点 | 景点键 | 复原重点与估算范围 | 依据 |
+| --- | --- | --- | --- |
+| 东湖 · 楚城 | `chugate` | 约 117 米长的折线城垣沿湖展开，主体墙高约 11 米，门楼通高 23.4 米。重做门券、狭缝、水门、城垛和楚城匾。 | [楚城考察](https://www.sohu.com/a/672410275_121687424) · [实拍](https://commons.wikimedia.org/wiki/File:Wuhan_Chu_town.jpg) · [地物轮廓](https://www.openstreetmap.org/way/1051081715) |
+| 东湖 · 楚市 | `chumarket` | 沿街长约 200 米，两侧 29 间店铺。入口石阙、临街挑檐和巷口按实拍布置。近景可看「今楚日月城」市招的凤鸟挑杆和钟形挂件，也可从街心看双层铺面的挑檐、山墙、木格窗与柱脚。铺面顺序及后场进深为推定。 | [楚市街景](https://www.sohu.com/a/672410275_121687424) · [极目新闻](https://www.ctdsb.net/c1722_202610/2870827.html) · [位置锚点](https://www.openstreetmap.org/node/2442852558) |
+| 东湖之眼 | `eastlakeeye` | 按 49.9 米轮径、55 米最高点校正 28 个铅垂轿舱，补出湖侧门厅、双倒 Y 形支臂和传动桥。站内动线及机件依照片简化，按日景表现轮辐。 | [东湖风景区管委会](https://www.whdonghu.gov.cn/xwzx_6309/dhyw/202008/t20200812_1419758.shtml)、[实拍与尺寸](https://www.sohu.com/a/413676297_120207620) |
+| 东湖樱花园五重塔 | `sakurapagoda` | 锁定 31 米总高，以正视、斜俯视和仰视校正原模纵向拉伸与五层收分。四面踏步、青金分色屋面、檐铃和九轮相轮据实拍重建。各层跨度、白栅和檐下构件为估值。 | [设计单位](https://www.eadwh.com/public/cultural/103.html)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202503/t20250313_2551041.shtml)、[武汉地方志航拍](https://dfz.wuhan.gov.cn/szdt/tpxw/202110/t20211011_1792616.shtml)、[檐下近景](https://hb.ifeng.com/a/20190315/7277867_0.shtml) |
+| 东湖听涛长天楼 | `changtian` | 主楼取两层、正面七间，两侧各接一座方亭。按三机位照片校正模型的前坪高度、窗墙比例，补直廊、花栏和八角窗。主楼进深、附房、檐下构件据影像估算，后部简化。 | [省发改委](https://fgw.hubei.gov.cn/fbjd/xxgkml/xkfw/xzxkjg/xmspqk/202003/t20200312_3757924.shtml)、[正面与方亭](https://you.ctrip.com/photos/sight/shanghai2/r1489032.html)、[长天楼实拍](https://www.sohu.com/a/541548614_100157697)、[20 世纪 80 年代旧影](https://k.sina.cn/article_6448285125_p1805905c500100t1ro.html) |
+
+### 桥梁 · 11 处
+
+| 景点 | 景点键 | 复原重点与估算范围 | 依据 |
+| --- | --- | --- | --- |
+| 武汉长江二桥 | `second` | 两座 H 形主塔之间 400 米，边跨各 180 米。保留两侧引桥至桥台的 1,856 米桥面、横梁题名和分开的双索面。 | [桥梁史料](https://www.sohu.com/a/905307243_121284943) · [桥跨资料](https://bkso.baidu.com/item/武汉长江二桥/4561388) · [实拍](https://commons.wikimedia.org/wiki/File:Yangzi_Wuhan_Second_Bridge-edit.jpg) · [地物轮廓](https://www.openstreetmap.org/way/1092815743) |
+| 二七长江大桥 | `erqi` | 主桥长 1,732 米。三座瓶形塔高约 209 米，两个主跨各 616 米。注意中塔下部的交叉和两边索面在桥轴方向的开合。 | [中交二航局](https://www.sneb.com.cn/col24/3762) · [桥梁实景与参数](https://www.china-qiao.com/ql10/whql/whql007.htm) · [实拍](https://commons.wikimedia.org/wiki/File:Wuhan_Erqi_Yangtze_River_Bridge.jpg) · [地物轮廓](https://www.openstreetmap.org/way/1279847058) |
+| 杨泗港长江大桥 | `yangsigang` | 主跨 1,700 米，两边各 465 米。保留 231.9 米主塔、双层桥面、约 10 米高的钢桁架和成对吊杆。 | [施工技术资料](https://jcgcw.com/index/news/detail?id=96696) · [武汉市政府](https://www.wuhan.gov.cn/zwgk/xxgk/zdjsxm/ssqk/202011/t20201102_1489857.shtml) · [实拍](https://commons.wikimedia.org/wiki/File:Yangsigang_Bridge1.JPG) · [地物轮廓](https://www.openstreetmap.org/way/1060275316) |
+| 晴川桥 | `qingchuanbridge` | 红色系杆拱主跨 280 米，矢高 56 米。按 5.5 米桁高、四根直径 1 米弦管和九道横撑重建拱肋。 | [福州大学桥梁论文](https://arch-bridges.fzu.edu.cn/__local/4/DE/63/19C8211809B631430A66DBCA654_0746BF19_93F8A.pdf?e=.pdf#page=2) · [武汉市交通运输局](https://www.wuhan.gov.cn/gwfbpt/sbm/sjtysj_79502/202311/t20231129_2309645.shtml) · [实拍](https://commons.wikimedia.org/wiki/File:Qingchuan_Bridge_-_panoramio_%281%29.jpg) · [地物轮廓](https://www.openstreetmap.org/way/1062136961) |
+| 江汉一桥 | `jianghanbridge` | 七孔共 322.37 米。中央孔 87.37 米，相邻两孔各 54.3 米。主桥宽 21.5 米，两侧慢行桥各约 7.5 米。 | [汉阳区政府](https://www.hanyang.gov.cn/xwdt_38/hyyw/202207/t20220729_2014817.shtml) · [汉江桥梁组图](https://www.thepaper.cn/newsDetail_forward_16839733) · [地物轮廓](https://www.openstreetmap.org/way/1062136960) |
+| 白沙洲长江大桥 | `baishazhou` | 主跨 618 米，塔高 174.75 米，桥面宽 26.5 米。两座 A 形主塔、192 根拉索、桥名和内收的塔脚共同确定正面轮廓。 | [武汉市政府](https://www.wuhan.gov.cn/ztzl/25zt/qiao/whbszdq/index.shtml) · [《人民长江》](https://www.rmcjzz.cjw.cn/cn/article/pdf/preview/rmcj_3816.pdf#page=1) · [实拍](https://commons.wikimedia.org/wiki/File:Baishazhou_Yangtze_River_Bridge1.JPG) · [地物轮廓](https://www.openstreetmap.org/way/1279847064) |
+| 天兴洲长江大桥 | `tianxingzhou` | 选南汊主桥 1,092 米，主跨 504 米。三片钢桁按 78 个 14 米节间布置，四线铁路在公路下方，三索面共 192 根斜拉索。 | [工程力学论文](https://pubs.cstam.org.cn/data/article/em/preview/pdf/em_2304.pdf#page=1) · [南汊主桥构造](https://pubs.cstam.org.cn/data/article/em/preview/pdf/1000-4750%282008%29Sup.II-0099-07.pdf#page=2) · [实拍](https://commons.wikimedia.org/wiki/File:Tianxingzhou_Yangtze_River_Bridge1.JPG) · [地物轮廓](https://www.openstreetmap.org/way/79581703) |
+| 古田桥 · 江汉六桥 | `gutian` | 七跨合计 682 米，主桥为 110、252、110 米。保留蓝色格构塔、拱形门架、自锚主缆和间隔 7 米的吊杆。 | [大桥资料](https://www.china-qiao.com/ql10/whql/whql014.htm) · [湖北日报](https://news.cnhubei.com/xw/wuhan/201408/t3023312.shtml) · [实拍](https://commons.wikimedia.org/wiki/File:Wuhan_Gutian_Bridge_a.k.a._Jianghan_6th_Bridge.jpg) · [地物轮廓](https://www.openstreetmap.org/way/1150164224) |
+| 月湖桥 · 江汉四桥 | `yuehu` | 新旧双桥分设两幅路面，主跨均 232 米。旧桥塔在汉阳岸，新桥塔在汉口岸。引道和两桥间净距据航拍调整，旧桥部分索距按新桥估计。 | [桥型资料](https://www.china-qiao.com/ql10/whql/whql012.htm) · [双桥合龙](https://news.cnhubei.com/xw/wuhan/201804/t4097139.shtml) · [通车实景](https://hb.cri.cn/2018-08-31/a102eb60-2455-2689-73e4-546c4a6f1b48.html) · [实拍](https://www.sohu.com/a/251385595_100199096) · [地物轮廓](https://www.openstreetmap.org/way/1062136952) |
+| 知音桥 · 江汉二桥 | `zhiyinspan` | 两座 T 形刚构主墩相距 135 米。各向两侧挑出 51.5 米，在跨中留 32 米挂梁。边跨各 83.95 米，按照片恢复变截面梁底和检修梯。 | [桥梁尺寸](https://bkso.baidu.com/item/知音桥/9136446) · [汉江桥梁组图](https://www.thepaper.cn/newsDetail_forward_16839733) · [实拍](https://commons.wikimedia.org/wiki/File:Wuhan_Zhiyin_Bridge.jpg) · [地物轮廓](https://www.openstreetmap.org/way/773089356) |
+| 长丰桥 | `changfeng` | 中承式钢管混凝土系杆拱，跨径为 60.5、251、60.5 米。桥宽 31.9 米，主拱肋高 4.5 米。拱轴曲线、风撑和吊杆间距根据立面图及桥上照片推定。 | [改造技术与设计图](https://csdqyfh.ijournals.cn/csdqyfh/article/html/241039) · [武汉市交通报道](https://news.cjn.cn/zjzycsqpd/wh_20023/202309/t4699802.htm) · [实拍](https://news.cnhubei.com/content/2023-09/18/content_16644299.html) · [地物轮廓](https://www.openstreetmap.org/way/1150164225) |
+
+## 原有 15 景的独立版
+
+**鹦鹉洲长江大桥（米制独立版）**　三塔四跨，主梁 200 + 850 + 850 + 200 米，主缆两端的边跨各 225 米，主跨矢跨比 1/9。按中塔 152 米、边塔 126.2 米、桥面宽 38 米及成对吊索重建，桥面纵坡、塔脚开口、索夹和锚室按图估算。 [桥塔设计摘要](https://eurekamag.com/research/097/973/097973505.php) · [主梁吊装参数](https://ptmc.tongji.edu.cn/yyljsen/article/pdf/201405002#page=1) · [桥型立面图 1c](https://hit.ijournals.cn/hitxb_en/article/pdf/20120816#page=2) · [江中塔实拍](https://k.sina.cn/article_1976476374_75cea2d6040018hdn.html)。
 
 | 景点 | 景点键 | 建模依据与可看的构件 |
 | --- | --- | --- |
@@ -11,26 +146,64 @@
 | 鹦鹉洲长江大桥 | yingwuzhou | 三塔四跨悬索桥，橘红主塔、纵向人字中塔、桥面下钢混交界与塔冠索鞍，开口 Π 形钢-混结合梁与外侧斜面风嘴。索夹下的双吊杆经锚套和耳板接入风嘴。上横梁六面（网页端四面）以暖白浮字还原实拍繁体「鸚鵡洲長江大橋」。经 Tripo H3.5 三组多视图重建并在 Blender 5.2 中实例化精修。[桥名与桥塔实景](https://hanyang.hmltec.com/index.php?c=show&id=227)、[中国中铁中塔结构资料](https://www.crecg.com/web/xwzx61/zfgsdt39/2025021110084953628/index.html)、[湖北日报实景](https://hbrbapp.hubeidaily.net/rmtShare/appPhoto/2021-11/33e415ee-4d4f-46fb-9154-b5e471e5f5f3.jpg) |
 | 龟山电视塔 | tv | 混凝土塔筒、环状塔楼、天线与发射设备。[武汉生态环境局实景](https://hbj.wuhan.gov.cn/hjsj/ztzl/mryt/2025mryt/202503/t20250328_2558830.html) |
 | 江汉关 | customs | 临江石柱廊、四向钟面、敞开的钟亭和浅顶。[武汉市政府建筑实景与博物馆访谈](https://3g.wuhan.gov.cn/sy/kwh/202401/t20240122_2347703.shtml) |
-| 武汉大学老斋舍 | wuda | 四栋斋舍、三座券门、八处天井、红色窗扇和绿琉璃瓦亭楼。[武汉大学建筑史料](https://news.whu.edu.cn/info/1002/46686.htm)、[长江日报实景](https://news.cjn.cn/whpd/ttxw_19945/202408/t4968226.htm) |
+| 武汉大学老斋舍 | wuda | 四栋斋舍、三座券门、八处天井、红色窗扇和绿琉璃瓦亭楼。樱园路两侧的花冠按[武大校方记述](https://news.whu.edu.cn/info/1017/46798.htm)和[校园春景](https://news.hubeidaily.net/pc/c_1889042.html)放在屋顶平台以下，具体树位按台阶和步行视线调整。[武汉大学建筑史料](https://news.whu.edu.cn/info/1002/46686.htm)、[长江日报实景](https://news.cjn.cn/whpd/ttxw_19945/202408/t4968226.htm) |
 | 汉口水塔 | watertower | 八角砖体、雉堞、偏置的高出屋面的楼梯塔。[武汉市水务局史料](https://swj.wuhan.gov.cn/tzdt/gzdt/202609/t20260902_2842003.html)、[湖北日报实景](https://m.cnhubei.com/content/2021-12/03/content_14295613.html) |
 | 湖北省博物馆 | museum | 北馆呈品字形，综合陈列馆三重蓝灰屋面向上收分，左右四组屋面在内院相对。[武汉文明网航拍](https://hbwh.wenming.cn/zt2025/wcnrxwhdcs/sxdd/202509/t20250924_9034770.html)、[湖北省住建厅建筑档案](https://zjt.hubei.gov.cn/bmdt/ztzl/hbcjda/gzdt_7471/201910/t20191028_80086.shtml) |
 | 红楼 | honglou | 湖北谘议局旧址主楼面阔 73 米，进深 42 米。每层中廊两侧各有七开间，三角山花下悬「鄂軍都督府」，后方两院敞开。图录可切换门廊和背面俯视。[荆楚网建筑尺度](https://www.cnhubei.com/xwzt/2012/hbwh/whhbzs/jcls/201209/t2220417.shtml)、[辛亥革命博物院](https://www.1911museum.cn/view_2910.html) |
 | 东湖行吟阁 | lake | 从岛上步道到四角攒尖的宝顶高 22.5 米，前后穿堂通透。屈原像高 3.6 米，连基座高 6.8 米。图录可近看竖匾、门联与雕像。地图保留东湖全景，并可定位到行吟阁。[东湖风景区管委会](https://www.whdonghu.gov.cn/xwzx_6309/dhyw/202006/t20200629_1386587.shtml)、[OSM 建筑轮廓](https://www.openstreetmap.org/way/126869184) |
 | 晴川阁 | qc | 江岸石台、双重灰瓦飞檐。铁门关以独立模型 `tiemen` 随晴川阁展示。[汉阳区政府实景](https://www.hanyang.gov.cn/xwdt_38/hyyw/202309/t20230914_2263603.shtml) |
-| 磨山楚天台 | chutian | 层台、橙色山花和屋顶铜凤，另建山下双凤标。[湖北日报实拍](https://news.hubeidaily.net/pc/707930.html)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202308/t20230814_2246453.shtml) |
+| 磨山楚天台 | chutian | 层台、橙色山花和屋顶铜凤，另建山下双凤标。按正面照片把五层匾额宽度控制在顶檐的四分之一左右，挂耳扣住两侧柱头，避开铺作。[湖北日报实拍](https://news.hubeidaily.net/pc/707930.html)、[武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202308/t20230814_2246453.shtml) |
 | 洪山宝塔与宝通禅寺 | hongshan | 七级八角砖石塔，石檐、铁栏及铜刹。寺院黄墙青额，山门中高侧低。[武汉市文旅局实景](https://m.thepaper.cn/newsDetail_forward_25571447)、[历史照片](https://www.hpcbristol.sjtu.edu.cn/visual/GJ01-056) |
 | 归元禅寺 | guiyuan | 山门内分三院。中院放生池两侧立钟鼓楼，北院为藏经阁与翠微古池，南院是田字形罗汉堂。[湖北省佛教协会](https://www.hbsfjxh.cn/article.html?id=6964742653959213056)、[武汉政协文史资料](https://www.whzx.gov.cn/zxzl/wsl/whwszl/202508/P020250801384624511936.pdf) |
 | 古琴台 | qintai | 汉白玉方台、带抱厦的歇山主殿、石框方门与碑廊。重绘「高山流水」「古琴臺」「琴臺」和「印心石屋」。[汉阳区政府建筑介绍](https://www.hanyang.gov.cn/mlhy/fjms/202509/t20250923_2651436.shtml)、[汉阳区政府实景](https://www.hanyang.gov.cn/xwdt_38/hyyw/202304/t20230423_2190289.shtml) |
 
+## 另外可拆看的 13 件
+
+这些单体随主景放进地图。按下表的编号可直接在独立展厅和两个模型包中查找。在地图里，先进入所属主景，再用细部镜头切换。分离出来的关城、亭、坊等仍保留自己的比例。
+
+| 编号 | 模型 | 文件键 | 所属主景 | 识别处 |
+|---|---|---|---|---|
+| 112 | 铁门关 | `tiemen` | 晴川阁 | 三道券门、城台及门额 |
+| 113 | 磨山双凤标 | `moshan_gate` | 楚天台 | 两侧相对的凤形立标 |
+| 114 | 胜像宝塔 | `park_stupa` | 黄鹤楼 | 覆钵与三层折角座 |
+| 115 | 三楚一楼牌坊 | `park_paifang` | 黄鹤楼 | 正背题额、彩画 |
+| 116 | 瞰川亭 | `park_pavilion` | 黄鹤楼 | 池南八角重檐 |
+| 117 | 揽虹亭 | `park_pavilion_north` | 黄鹤楼 | 池北八角重檐 |
+| 118 | 黄鹤归来铜雕 | `park_cranes` | 黄鹤楼 | 龟蛇、双鹤、归鹤池 |
+| 119 | 千禧吉祥钟 | `park_bell` | 白云阁 | 四柱、三层梁架与钟体 |
+| 120 | 春坊 | `park_spring` | 白云阁 | 煙繞鶴樓、綠滿高觀 |
+| 121 | 夏坊 | `park_summer` | 白云阁 | 荷風送香、竹露滴清 |
+| 122 | 秋坊 | `park_autumn` | 白云阁 | 白花浪濺、紅葉林籠 |
+| 123 | 冬坊 | `park_winter` | 白云阁 | 玉樹參差、銀洲浩蕩 |
+| 124 | 岳飞广场 | `park_yuefei` | 白云阁 | 人马铜像、骑兵浮雕与词碑 |
+
+原有主景和前七件配景沿用已有的 Tripo 参考。磨山双凤标用楚天台旧版的单图凤标原模作对照。归鹤池双亭共用同一组照片生成的参考，另做各自题额。东区六件使用三组新原模，四季牌坊共用春坊的两面实拍体块，四座分开精修。故模型件数与生成次数不同。
+
+## 九处地标的比例复核
+
+单位为米。从独立 GLB 中读取各构件的位置，以楼板、柱轴、墙面、桥台或桥塔支承面为基准取值。这里只核对选定的外形尺寸，照片推定的细部、内部净空和地图上的显示倍率另计。
+
+| 地标 | 公开资料与建模取值 | 在独立 GLB 上量到的尺寸 |
+| --- | --- | --- |
+| 黄鹤楼 | [湖北省住建厅](https://zjt.hubei.gov.cn/bmdt/ztzl/hbcjda/gzdt_7471/201910/t20191028_79891.shtml)记总高 51.4、五层。模型中各层楼板边长 30、22、22、22、18。 | 一层铺面至宝顶航标灯 55.363 − 3.963 = **51.400**。五层边长逐一相符，四角与凸廊每层合计 12 个翘角。含台基与石阶平面约 40.97 × 48.25。 |
+| 江汉关大楼 | [武汉市政府](https://3g.wuhan.gov.cn/sy/kwh/202401/t20240122_2347703.shtml)记总高 45.85。模型四向钟面直径取 4。 | 地坪至旗杆饰顶 **45.85**，不含旗杆时钟亭顶栏至 40.60。四面青玻璃直径均 4.00，钟心标高 27.90。 |
+| 古德寺圆通宝殿 | [武汉市政府](https://www.wuhan.gov.cn/zjwh/whly/202506/t20250628_2602209.shtml)记殿基边长 35、外高 25。[武汉市档案馆](https://www.whda.org.cn/dawh/whjy/202512/t20251223_2699330.shtml)记九塔、96 莲花墩、24 诸天。 | 方座 **35 × 35**，地坪至中塔刹杆 25.00。中塔、内塔、角塔为 1 + 4 + 4，莲花墩与诸天数相符。连门廊纵深 39.81，室内净高未建模核验。 |
+| 磨山楚天台 | [武汉市政府](https://www.wuhan.gov.cn/sy/whyw/202308/t20230814_2246453.shtml)记台高 35.26、铜凤高 1.2。模型将铜凤计入总高。 | 入口平台至凤顶 38.94 − 3.68 = **35.26**，铜凤 38.94 − 37.74 = 1.20。独立件含上段 22 级踏步，不含整条登山道。 |
+| 晴川阁 | [武汉市民政局](https://mzj.wuhan.gov.cn/mzdt_912/mzyw/202612/t20261214_2893717.shtml)记高 17.5。[阁楼形制](https://travel.sina.com.cn/china/p/2008-10-15/094930216.shtml)记五间 20.8、四间 16。 | 禹功矶石台上沿至鱼龙吻 18.652 − 1.152 = **17.50**。18 个底层柱础的外轴距 20.80 × 16.00。组合模型最高点 26.00 属铁门关。 |
+| 汉口水塔 | [市水务局转述 1982 年实测](https://swj.wuhan.gov.cn/tzdt/gzdt/202609/t20260902_2842003.html)高 41.32。[荆楚网](https://news.cnhubei.com/xw/wuhan/201303/t2496689_1.shtml)记八角墙每边 8.2。 | 地坪到西南楼梯间顶 **41.32**，主体雉堞金属压顶 36.385。八角墙外平边宽 8.20，楼梯塔砖墙起脚截面 4 × 4。 |
+| 龟山电视塔 | [武汉市政府](https://www.wuhan.gov.cn/zjwh/whly/202609/t20260930_2856282.shtml)记塔高 221.2、塔尖海拔 311.4。模型筒高取 183。 | 按山顶广场地坪，塔筒 183.00 加顶部天线 38.20，合计 **221.20**。首道塔楼环窗下缘 111.50。未把山高或地基裙边计入。 |
+| 武汉长江大桥 | [湖北省委外办](https://webadmin.fohb.gov.cn/info/2024-07/20240710210900_5260.html)记全长 1670.4、主桥 1155.5。[长安大学](https://zzq.chd.edu.cn/info/1012/1501.htm)记 8 墩 9 孔、计算跨 128、车道 18、两侧人行道各 2.25。 | 上层沿桥轴 303.45 + 1155.50 + 211.45 = **1670.40**，桥面宽 22.50，八墩、三联各 384、桁高 16。下层两股道的轨头内侧净距均为 1.435。主桥含端部及联间余量 3.50。上层路面标高 39.20 采用展示水线，不作通航净高。 |
+| 鹦鹉洲长江大桥 | [主桥长度](https://news.cjn.cn/sywh/201211/t2159150.htm)为 2100。[中国中铁通车资料](https://www.crecg.com/web/xwzx61/zfgsdt39/2025021110090719095/index.html)记主跨 850、线路全长 3420、桥面宽 38。[塔柱设计](https://eurekamag.com/research/097/973/097973505.php)取中塔 152、边塔 126.2。 | 主梁 200 + 850 + 850 + 200 = **2100**，风嘴外缘宽 38。按各自承台顶至塔柱顶，中塔 156 − 4 = 152，边塔 138 − 11.8 = 126.2。两散索点间 2150，含两岸锚碇外包 2216，不含全线引桥。 |
+
 ## 多视角校形
 
-对下列建筑，用不同方位的实拍生成 Tripo 体块，在 Blender 中按同一方向、基面和尺度叠合。对照照片重做可编辑的构件，优先保留开间、通透空间和檐线。公开尺寸用于定标，未标尺寸由照片估计。三维展厅和地图使用简化网格，建筑图录展示细部。题字采用[霞鹜文楷](wenkai-license.txt)重绘。
+对下列建筑，用不同方位的实拍生成 Tripo 体块，在 Blender 中按同一方向、基面和尺度叠合。对照照片重做可编辑的构件，优先保留开间、通透空间和檐线。公开尺寸用于定标，未标尺寸由照片估计。地图及其内置展厅使用简化网格，建筑图录展示细部。题字采用[霞鹜文楷](wenkai-license.txt)重绘。
 
-`output/architecture/` 在本机保留参考照片裁片、`*-multiview.glb` 原模、`*-study.blend` 分层工程和 `*-refined.glb` 精修模型。原模在隐藏的参考集合里。发布文件仅使用自建几何和渲染。重建以红楼为例，在项目根目录执行以下命令。没有本地原模时仍能重建建筑。
+`output/architecture/` 在本机保留参考照片裁片、`*-multiview.glb` 原模、`*-study.blend` 分层工程和 `*-refined.glb` 精修模型。原模在隐藏的参考集合里。建筑与桥梁在 Blender 中分件重建。岳飞人马铜像保留了 Tripo 的立体造型，修整后的网格存入 `tools/blender/park_yuefei_sculpture.npz` 供离线重建。重建以红楼为例，在项目根目录执行以下命令。没有本地原模时仍能重建建筑。
 
 ```sh
-blender -b --factory-startup --python-exit-code 1 --python tools/blender/build.py -- --only honglou
-blender -b --factory-startup --python-exit-code 1 --python tools/blender/study_export.py -- honglou
+"$HOME/.local/bin/blender" -b --factory-startup --python-exit-code 1 --python tools/blender/build.py -- --only honglou
+"$HOME/.local/bin/blender" -b --factory-startup --python-exit-code 1 --python tools/blender/original_studies.py -- honglou
 npm run build
 ```
 
@@ -48,9 +221,11 @@ npm run build
 - **鹦鹉洲长江大桥**　以 Tripo Studio H3.5 无贴图多视图分「主塔」「缆索与风嘴边梁」「三塔四跨全桥」三组生成参考体块，并在 Blender 5.2 中按实拍与公开跨径重建（`tools/blender/suspension.py`、`yingwuzhou_study.py`）。参考包括[汉阳文旅正轴实拍](https://hanyang.hmltec.com/index.php?c=show&id=227)、[中塔纵向人字腿侧视](https://commons.wikimedia.org/wiki/File:Yellow_Crane_Tower,_Wuhan,_China1.jpg)（Meraj Chhaya，[CC BY 2.0](https://creativecommons.org/licenses/by/2.0/)）、[上横梁浮字与梁底斜拍](https://commons.wikimedia.org/wiki/File:Yingwuzhou_Bridge.JPG)（Howchou，[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)）、[全景与斜面风嘴](https://commons.wikimedia.org/wiki/File:Yingwuzhou_Yangtze_River_Bridge1.JPG)（Glabb，[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)）、[两江夜色剪影](https://commons.wikimedia.org/wiki/File:%E6%B1%89%E9%98%B3%E4%B8%8E%E6%AD%A6%E6%98%8C_%E9%81%A5%E6%9C%9B%E6%AD%A6%E6%B1%89%E9%95%BF%E6%B1%9F%E5%A4%A7%E6%A1%A5%E4%B8%8E%E9%B9%A6%E9%B9%89%E6%B4%B2%E9%95%BF%E6%B1%9F%E5%A4%A7%E6%A1%A5_01.jpg)（Liuxingy，[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/)）、[航拍轴向俯视](https://hbj.wuhan.gov.cn/hjsj/ztzl/mryt/2026mryt/202601/t20260112_2709617.html)及[索夹双吊杆特写](https://news.cjn.cn/hbpd_19912/wh_19927/202307/t4636080.htm)。校正两项关键形制：上横梁改为实拍繁体「鸚鵡洲長江大橋」，主梁改为开口 Π 形钢-混结合梁加外侧斜面风嘴；网页端启用共享网格实例化与近景分级，并保持地图岸线引道锚点不变。局部杆件截面、钢混交界绝对标高与施工塔吊以外的细部由透视估计，不能替代测绘。
 - **黄鹤归来铜雕**　黄鹤楼西区归鹤池雕塑（刘政德、李正文 1982 年创作，1985 年落成，通高 5.1 米）。以[正面实拍](https://commons.wikimedia.org/wiki/File:Yellow_Crane_Tower_Park_-_crane,_snake,_and_tortoise_-_P1040890.JPG)与[湖北省博物馆同构藏品斜视](https://commons.wikimedia.org/wiki/File:VM_4743_Hubei_Provincial_Museum_-_turtle,_snake,_and_cranes.jpg)（User:Vmenkov，[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)）及[《黄鹤楼设计纪事》图 4-1-17、4-1-18](https://hhl.cnkgraph.com/Picture/%E9%BB%84%E9%B9%A4%E6%A5%BC%E8%AE%BE%E8%AE%A1%E7%BA%AA%E4%BA%8B)作为 Tripo Studio H3.5 四向多视图输入，在 Blender 5.2 中重建为闭合流形网格（`tools/blender/park_cranes.py`）。对照实拍修正原代码双鹤镜像，还原高鹤居南右足前屈踏于昂首蛇首、伏蛇于龟背呈 S 形交叉盘环，以及矩形铜座嵌入湖石的层次。
 
-## 桥梁细部
+## 武汉长江大桥与鹦鹉洲长江大桥细部
 
-选中任一座桥，在「建筑图录」点「看桥名」可看 Blender 细部渲染。「在地图中看桥名」会将镜头带到实际三维模型的题字前；再次点底栏的桥名可回到全桥视角。「看铸铁栏花」和「看主缆与吊杆」分别对准桥面栏板和索梁接头，点「在地图中看构件」可在实景模型上转动视角。两桥题字取霞鹜文楷简体字形转成立体网格。[字体与许可](wenkai-license.txt)
+武汉长江大桥下层有两线铁路，线路中心相距 4.10 米。两根钢轨之间按内侧工作边留足 1.435 米。精模将轨头宽度简化为 83 毫米，地图远景为便于辨识加宽到 140 毫米，两者均按轨头宽度反推各自的钢轨中心位置。[国家铁路局《铁路技术管理规程》第 40 条](https://www.nra.gov.cn/xxgk/gkml/ztjg/gfzd/bmgz/202206/t20220624_327439.shtml) · [《中华人民共和国铁路法》第 38 条](https://www.nra.gov.cn/jglz/ysjg/fgys/202105/t20210519_198790.shtml)
+
+选中这两座桥中的一座，在「建筑图录」点「看桥名」可看 Blender 细部渲染。「在地图中看桥名」会将镜头带到三维模型的题字前。再次点底栏的桥名可回到全桥视角。「看铸铁栏花」和「看主缆与吊杆」分别对准桥面栏板和索梁接头，点「在地图中看构件」可在实景模型上转动视角。两桥题字取霞鹜文楷简体字形转成立体网格。[字体与许可](wenkai-license.txt)
 
 近景细部依照各处的使用方式处理。江汉关柱廊前的台阶有短翼墙，汉口水塔的花岗岩塔基保留分块石缝，宝通寺门前是一对石狮，古琴台院门以内可辨券石、门槛与石界。鹦鹉洲桥的扶索安装在两段主跨主缆上。小构件的断面随地图缩放作了简化。[武汉出版社水塔史料](https://www.whcbs.com/Upload/BookReadFile/202002/815f04fc613b45f399c1d43f7777afc5/ops/chapter071.html) · [宝通寺石狮](https://www.whcbs.com/Upload/BookReadFile/202004/374488c7148346979e2dc3d58c563eb5/ops/chapter007.html) · [鹦鹉洲大桥巡检实景](https://news.cjn.cn/hbpd_19912/wh_19927/202307/t4636080.htm)
 
@@ -58,15 +233,23 @@ npm run build
 
 西侧镜头沿上山顺序收入胜像宝塔、三楚一楼牌坊、归鹤池和黄鹤楼。下院接山脚街道，穿过牌坊后拾级至池院，绕过池岸，从上院北口接入登楼石阶。南侧瞰川亭与北侧揽虹亭隔池相望，均为八角重檐、朱柱黄瓦，树丛和山坡延续到园外。院落顺序、牌坊正背题字和龟蛇托双鹤的组合取自园史照片与西区平面图。种植按照片概括，院落间距按地图地形调整。[《黄鹤楼设计纪事》西区平面与实景照片](https://hhl.cnkgraph.com/Picture/%E9%BB%84%E9%B9%A4%E6%A5%BC%E8%AE%BE%E8%AE%A1%E7%BA%AA%E4%BA%8B) · [武汉市园林和林业局公园资料](https://ylj.wuhan.gov.cn/zwgk/zwxxgkzl_12298/jggk_12304/xsdwszjzz_12308/202001/t20200110_726398.shtml)
 
-胜像宝塔按圆台、三层十字折角须弥座、覆钵塔身和塔刹分件，取座宽 5.68 米、通高 9.36 米。外围石栏按照片另计。铜鹤、龟蛇、牌坊题字、池岸和水面在 Blender 中均可分别选择。网页「黄鹤楼」保留整个片区的镜头，「建筑图录」可轮看主楼四面匾额，也可以点「看胜像宝塔」翻看西区建筑。[武汉出版社胜像宝塔资料](https://www.whcbs.com/Upload/BookReadFile/202004/6b12d252be024801b0a9a083ae91f393.pdf)
+胜像宝塔按圆台、三层十字折角须弥座、覆钵塔身和塔刹分件，取座宽 5.68 米、通高 9.36 米。外围石栏按照片另计。铜鹤、龟蛇、牌坊题字、池岸和水面在 Blender 中均可分别选择。网页「黄鹤楼」保留整个片区的镜头，「建筑图录」可轮看主楼四面匾额。点「看胜像宝塔」可接着查看牌坊、双亭、归鹤池铜鹤及龟蛇底座。[武汉出版社胜像宝塔资料](https://www.whcbs.com/Upload/BookReadFile/202004/6b12d252be024801b0a9a083ae91f393.pdf)
 
 西门石坪向北接山脚土径，土径通向武昌街区。池院下方以两组低灌丛承接台缘和山坡，西门的一株乔木收小树冠，让出入口。网页和两份 Blender 工程共用场地坐标。红楼位于画面东南侧，本片区游线从北侧石阶抵达黄鹤楼。
 
+## 黄鹤楼公园东区
+
+[武汉市公布的游线](https://3g.wuhan.gov.cn/sy/whyw/202501/t20250125_2526131.shtml)由岳飞广场经四季牌坊、白云阁和千禧吉祥钟，通往黄鹤楼。山脊东端和西区在同一套 Blender 坐标中衔接。地图放大了地形和园内景物，调整石阶、亭台之间的距离以保留游路和视线。场景中的朝向、相对位置与米制单体模型的几何尺寸应分别看待。
+
+- **千禧吉祥钟**　用[主楼俯视](https://commons.wikimedia.org/wiki/File:Yellow_Crane_Tower_Bell_Wuhan.JPG)（gugganij，[CC BY-SA 3.0](https://creativecommons.org/licenses/by-sa/3.0/)）和[东侧斜视](https://commons.wikimedia.org/wiki/File:Yellow_Crane_Tower_%2810160077894%29.jpg)（Gary Todd，CC0）核对梁架，按[钟架高 11 米的记载](https://www.nbdnews.cn/08/10/54/29518.html)控制总高，台阶另计。柱距估为 8 米。根据[钟身照片](https://commons.wikimedia.org/wiki/File:千禧钟_20240608.jpg)重做双龙钮、十块铸饰区和波纹裙边，细字用铸纹提示。
+- **四季牌坊**　[公园形制与实拍](https://www.sohu.com/a/743943348_100097375)、[四坊正反面](https://www.meipian.cn/3uhvj84l)、[《武汉文史资料》题额辨析](https://www.whzx.gov.cn/zxzl/wsl/whwszl/202407/P020240712324504922948.pdf#page=53)、[春坊位置](https://www.openstreetmap.org/way/1490035665)。自西向东分设春、夏、秋、冬。按宽约 7 米、高约 8 米校形，分别做鹤舞、鹤翔、鹤鸣、鹤栖画壁。夏坊西面采用「荷風送香」，冬坊还原柱脚直收。斗栱排布、出挑和雕刻取实拍近似。
+- **岳飞广场**　依[长江日报](https://news.cjn.cn/whpd/yw_19947/202301/t4440692.htm)、[正面](https://commons.wikimedia.org/wiki/File:2020-01-02.China.Wuhan.P1720628.Yuefei_Statue_in_Yellow_Crane_Park.黃鶴樓公園岳飛像.jpg)、[背侧航拍](https://hb.ifeng.com/c/8N2vD9HKRfj)和[刻字与骑兵浮雕](https://m.zol.com.cn/dcbbs/d34050_15749.html)核对。人马连同 2 米石座通高 8 米。青石墙以 25.6 米为弧长，曲率、骑兵层次、背面和末段分栏依图估计。用霞鹜文楷直排[《满江红·登黄鹤楼有感》](https://zh.wikisource.org/w/index.php?title=滿江紅_%28登黃鶴樓有感%29&oldid=2554879)的 93 字正文，精修版将每笔嵌进弧形石墙。原碑书法与局部刀刻从简。
+
 ## 桥身与匾额检查
 
-旧版武汉长江大桥工程里有八对沿桥向重合的分段端盖，桥头窗框留下 240 条开放边，70 段车道线脱离路面，两端桥台与下部钢件之间也有可量出的间隙。重建了连续的坡道、带厚度的窗框和端部支承。为适配地图上的龟山坡脚，汉阳引桥在桥头堡外以弯道绕山，桥面、步道、护栏和钢轨沿同一走向。首桥现有 100,048 个三角形，鹦鹉洲桥有 72,108 个。两座桥均检查了构件边界、壳体方向，以及网页 1/128 单位坐标网格上的重合三角形和零面积三角形。回归测试直接读取交付给网页的索引与坐标。
+旧版武汉长江大桥工程里有八对沿桥向重合的分段端盖，桥头窗框留下 240 条开放边，70 段车道线脱离路面，两端桥台与下部钢件之间也有可量出的间隙。重建了连续的坡道、带厚度的窗框和端部支承。为适配地图上的龟山坡脚，汉阳引桥在桥头堡外以弯道绕山，桥面、步道、护栏和钢轨沿同一走向。独立模型和地图沿用各自的尺度与细节层次。两座桥均检查了构件边界、壳体方向，以及网页 1/128 单位坐标网格上的重合三角形和零面积三角形。回归测试直接读取交付给网页的索引与坐标。
 
-黄鹤楼的黑漆匾板、金线边框、浮雕字、款识、朱印和撑拱按顶层与底层分件，均可在 Blender 中选取。四面顶层匾各有一台近景相机，图录里的「细部」从西面开始依次翻到东、南、北面。顶层位置与传统读序按实景处理，笔画采用开源字形重绘，并在 `tools/fonts/glyphs.py` 中抽稀，八块匾共增加约七千个三角形；凸廊屋顶、鱼尾翅角、滴水与顶部攒尖再增加约一万三千个，主楼合计 78,831 个，比改造前多 34.5%。
+黄鹤楼的黑漆匾板、金线边框、浮雕字、款识、朱印和撑拱按顶层与底层分件，均可在 Blender 中选取。四面顶层匾各有一台近景相机，图录里的「细部」从西面开始依次翻到东、南、北面。顶层位置与传统读序按实景处理，笔画采用开源字形重绘，并在 `tools/fonts/glyphs.py` 中抽稀，再检查轮廓是否相交。对「鐵」「鶴」等字的相接笔端作微调，「攬」「寶」「煙」的内孔保留原轮廓，改从相邻点起笔，避免挤出时孔壁朝反方向。共核对 326 个字形。
 
 ## 两桥之间的街道
 
@@ -74,7 +257,7 @@ npm run build
 
 武汉长江大桥按武珞路、龟山南路的方向衔接，鹦鹉洲大桥参考汉阳马鹦路至武昌复兴路的线路关系。桥间街道的转弯、里巷和屋舍间距按这张水墨地图的比例取舍。[武汉市公安局交通通告](https://gaj.wuhan.gov.cn/zwgk_12/zcfg/tzgg/202601/t20260115_2712143.html) · [武汉市发改委鹦鹉洲长江大桥工程介绍](https://fgw.wuhan.gov.cn/xwzx/fgyw/202001/t20200115_858366.html)
 
-## 画面审查
+## 初版画面审查记录（2026-12-25）
 
 GPT-6.2 Astra 核对了游览入口、资产边界和验收视角。GPT-6.2 Sol 依据实景分组制作单体，并在 Blender 中检查构件。Gemini 4 Neon High 先看了旧版截图，再实际查看十五景总览、两张建筑特写、桌面入口与黄鹤楼视角，以及手机匾额图录。它从右向左读出了「黃鶴樓」，在所审画面中未提出必须修复的视觉问题。
 

@@ -20,7 +20,7 @@ from mathutils import Vector
 from gardens import Assembly, loft
 
 REFERENCE = (5.10, 0, (0.0, 0.0, 0.36))
-DIRECTION = (0.48, -1.0, 0.16)
+DIRECTION = (-0.48, -1.0, 0.20)
 BACKDROP = (0.76, 0.72, 0.62, 1)
 SUN = (0.58, 0.45, -1.0)
 EXPOSURE = -0.10
@@ -82,6 +82,26 @@ def _catmull_rom(controls, subdiv=2):
     return out
 
 
+def _ease_bends(samples, tangents):
+    """Spread tight turns across the nape and haunch so inner rings stay apart."""
+    # A ring of radius r travels up to r * angle along the inside of the bend.
+    limits = [(q - p).length / max(rx, ry, sx, sy)
+              for (p, rx, ry), (q, sx, sy) in zip(samples, samples[1:])]
+    if all(a.angle(b) <= limit for a, b, limit in zip(tangents, tangents[1:], limits)):
+        return
+    # Reserve 30% of each chord for clearance and share the turn between both rings.
+    for _ in range(4):
+        for order in (range(len(limits)), reversed(range(len(limits)))):
+            for i in order:
+                a, b = tangents[i:i + 2]
+                turn = a.angle(b)
+                limit = .70 * limits[i]
+                if turn > limit:
+                    fraction = 0.5 * (1 - limit / turn)
+                    tangents[i] = a.slerp(b, fraction)
+                    tangents[i + 1] = b.slerp(a, fraction)
+
+
 def _sweep(part, controls, sides=10, subdiv=1, up_hint=(0, 1, 0), cap=True):
     """Sweep a closed tapered section along a 3D centerline using a Bishop frame."""
     samples = _catmull_rom(controls, subdiv)
@@ -93,19 +113,20 @@ def _sweep(part, controls, sides=10, subdiv=1, up_hint=(0, 1, 0), cap=True):
         if t.length_squared < 1e-10:
             t = Vector((0.0, 0.0, 1.0))
         tangents.append(t.normalized())
+    _ease_bends(samples, tangents)
 
     hint = Vector(up_hint).normalized()
     if abs(tangents[0].dot(hint)) > 0.92:
         hint = Vector((1.0, 0.0, 0.0)) if abs(tangents[0].x) < 0.85 else Vector((0.0, 0.0, 1.0))
     side = tangents[0].cross(hint).normalized()
-    up = side.cross(tangents[0]).normalized()
 
     rings = []
     for i, ((_, rx, ry), p, t) in enumerate(zip(samples, points, tangents)):
         if i > 0:
             rot = tangents[i - 1].rotation_difference(t)
             side = (rot @ side).normalized()
-            up = side.cross(t).normalized()
+        # loft expects side × up to follow the path, including on descending legs.
+        up = t.cross(side).normalized()
         rings.append([p + side * (rx * cos(j * tau / sides)) + up * (ry * sin(j * tau / sides))
                       for j in range(sides)])
     loft(part, rings, cap=cap)

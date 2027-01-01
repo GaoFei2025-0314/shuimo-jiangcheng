@@ -3,10 +3,10 @@
 
   // Blender meshes are embedded in the HTML so file:// and offline model loading share one path.
   const architectureTints = {
-    brownAshlar: ['#946f55', '#d3b496'],
+    brownAshlar: ['#946f55', '#d3b496'], weatheredAshlar: ['#675547', '#b69877'],
     blueTile: ['#425062', '#84919e'],
     paleGranite: ['#8f8473', '#dfdccb'],
-    cobalt: ['#243549', '#536787'],
+    cobalt: ['#243549', '#536787'], archBlue: ['#1b425e', '#5587ae'],
     ochre: ['#a6793c', '#e6bb69'],
     oldOchre: ['#724539', '#b5785d'],
     pineNeedles: ['#394e45', '#617b64'],
@@ -18,6 +18,7 @@
     enamelWhite: ['#e4d9c6', '#fff7e6'],
     tvWhite: ['#c3c6be', '#fffcf0'], tvGlass: ['#425966', '#8ca8aa'],
     tvRed: ['#c84b3e', '#ff9163'], tvSteel: ['#697b7f', '#b3c4bd'],
+    sakuraPink: ['#b9667b', '#fac7d0'], riverAzure: ['#558ca5', '#acdaeb'],
     tvScreen: ['#243238', '#495958'],
     timber: ['#473831', '#a16f55'], vermilion: ['#623d34', '#b0785e'],
     chuTile: ['#8b3c28', '#dd8050'], chuLacquer: ['#6b3028', '#c05c43'],
@@ -75,13 +76,14 @@
     return [key, material];
   }));
   const bridgeFinishes = {};
-  for (const key of ['steel', 'bridgeSteel', 'suspensionOrange', 'vermilion']) {
+  for (const key of ['steel', 'bridgeSteel', 'archBlue', 'suspensionOrange', 'vermilion']) {
     const base = architectureMaterials[key], finish = base.clone();
     finish.uniforms = base.uniforms;
     finish.defines = { ...base.defines, BRIDGE_PAINT: 1 };
     bridgeFinishes[key] = finish;
   }
   const landmarkReflect = {
+    sakuraPink: .16, riverAzure: .16, archBlue: .28,
     tvWhite: .17, tvGlass: .46, tvRed: .20, tvSteel: .33, tvScreen: .10,
     jhGranite: .14, jhTrim: .17, jhWindow: .11, jhDial: .26, jhRed: .15,
     wtBrick: .10, wtTrim: .07, wtGlass: .32, wtStone: .10, wtSash: .18,
@@ -119,6 +121,11 @@
       return [key, material];
     })
   );
+  // A warmer oxidised bronze separates the figure and horse from the slate relief.
+  const memorialFinishes = {
+    ink: litLandmark('ink', .31, ['#494a3e', '#918565']),
+    qcSlate: litLandmark('qcSlate', .30, ['#586361', '#969f94'])
+  };
   const specialFinishes = {
     gateScreen: litLandmark('gateScreen', .04, architectureTints.plaqueInk),
     towerRib: landmarkFinishes.roofGold.clone()
@@ -134,21 +141,28 @@
   };
   // Three south-facing gateways are viewed against the light from the cherry walk.
   const dormWalls = Object.fromEntries(['cityBrick', 'granite', 'stone'].map(key => [key, litLandmark(key)]));
+  const glassTowerFinishes = {
+    tvGlass: litLandmark('tvGlass', .33, ['#5b7e8e', '#c3d4d3']),
+    wtGlass: litLandmark('wtGlass', .28, ['#526b79', '#93b1b7']),
+    bridgeSteel: litLandmark('bridgeSteel', .27, ['#718995', '#d0dddd'])
+  };
   const apartmentWindow=architectureMaterials.cityShade.clone();
   apartmentWindow.uniforms={...architectureMaterials.cityShade.uniforms,uApartmentWindow:{value:1}};
   function decodeWords(data, Type) {
     return new Type(decodeBase64(data).buffer);
   }
-  function architectureParts(name, kind = name) {
-    return ARCHITECTURE[name].map(part => {
+  function architectureParts(name, kind = name, parts = ARCHITECTURE[name]) {
+    return parts.map(part => {
       const { material: key, level, transforms } = part;
       const geometry = architectureGeometry(name, part);
       let material = architectureMaterials[key];
       if (name === 'wuda' && dormWalls[key]) material = dormWalls[key];
       if (kind === 'apartment' && key === 'cityShade') material = apartmentWindow;
-      if ((name === 'bridge' || name === 'yingwuzhou') && bridgeFinishes[key]) material = bridgeFinishes[key];
-      if (bounceLandmarks.has(name) && landmarkFinishes[key]) material = landmarkFinishes[key];
+      if ((name === 'bridge' || name === 'yingwuzhou' || ATLAS_MODELS[name]?.shots) && bridgeFinishes[key]) material = bridgeFinishes[key];
+      if ((bounceLandmarks.has(name) || ATLAS_SITES[name]) && landmarkFinishes[key]) material = landmarkFinishes[key];
       if (name === 'tiemen' && passFinishes[key]) material = passFinishes[key];
+      if (name === 'park_yuefei' && memorialFinishes[key]) material = memorialFinishes[key];
+      if (['greenland', 'minsheng', 'corporateavenue'].includes(name) && glassTowerFinishes[key]) material = glassTowerFinishes[key];
       material = specialFinishes[washKey(name, key)] ?? material;
       return { geometry, material, key, level, transforms };
     });
@@ -179,11 +193,11 @@
     };
     return detail;
   }
-  function builtLandmark(name) {
+  function builtLandmark(name, parts) {
     const group = new THREE.Group();
     group.userData.modelKey = name;
     const levels = { near: new THREE.Group(), far: new THREE.Group() };
-    architectureParts(name).forEach(({ geometry, material, key, level, transforms }) => {
+    architectureParts(name, name, parts).forEach(({ geometry, material, key, level, transforms }) => {
       const mesh = transforms ? instancedPart(geometry, material, transforms) : new THREE.Mesh(geometry, material);
       mesh.userData.materialKey = key;
       (level ? levels[level] : group).add(mesh);

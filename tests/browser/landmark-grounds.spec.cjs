@@ -215,6 +215,32 @@ test('the Yellow Crane Tower view includes the west courts, pond and selectable 
   await expect(page.locator('#b-tower')).toHaveAttribute('aria-pressed', 'true');
 });
 
+test('the ridge links the north stair and both halls, with all six exhibits seated on paving', async ({ page }) => {
+  await page.goto('/?debug#view=park_bell');
+  await page.waitForFunction(() => window.__ready && window.__dbg);
+  const result = await page.evaluate(() => {
+    const { towerRidge, towerPark, scene, cityGround } = window.__dbg;
+    const ground = scene.getObjectByName('山脊游线 · 平台和石阶');
+    const down = new THREE.Vector3(0, -1, 0);
+    const mesh = new THREE.Mesh(ground.geometry, new THREE.MeshBasicMaterial({side: THREE.DoubleSide}));
+    const gaps = towerRidge.assets.map(asset => {
+      const p = asset.getWorldPosition(new THREE.Vector3());
+      const ray = new THREE.Raycaster(p.clone().addScaledVector(down, -.2), down);
+      return ray.intersectObject(mesh)[0]?.point.y - p.y;
+    });
+    mesh.material.dispose();
+    const seats = towerRidge.assets.map(asset => asset.userData.parkAsset);
+    const branches = [...new Set(cityGround.streets.filter(r => r.group === '黄鹤楼公园山脊').map(r => r.name))];
+    return { gaps, seats, branches, west: towerPark.assets.length };
+  });
+  expect(result.west).toBe(5);
+  expect(result.seats).toEqual(['park_bell', 'park_spring', 'park_summer', 'park_autumn', 'park_winter', 'park_yuefei']);
+  for (const gap of result.gaps) expect(Math.abs(gap)).toBeLessThan(.003);
+  expect(result.branches.sort()).toEqual([
+    '蛇山 · 钟亭至岳飞广场', '蛇山 · 北阶绕台至钟亭', '蛇山 · 白云阁前庭', '蛇山 · 落梅轩西侧坡阶'
+  ].sort());
+});
+
 test('landmark paths reach their gates, streets and banks on the rendered terrain', async ({ page }) => {
   await page.goto('/?debug');
   await page.waitForFunction(() => window.__ready && window.__dbg);
@@ -320,8 +346,8 @@ test('Baotong halls sit on their hillside terraces', async ({ page }) => {
       return bottom ? bottom.point.y - grade : null;
     }
     const terraces = [
-      { name: '山门', z: 22.55, across: 4.1, along: 1.45 },
-      { name: '大雄宝殿', z: 16.95, across: 5.2, along: 1.6 },
+      { name: '山门', z: 29.1, across: 4.1, along: 1.45 },
+      { name: '大雄宝殿', z: 18.1, across: 5.2, along: 1.6 },
       { name: '祖师殿', z: 11.48, across: 2.85, along: 1.08 }
     ].map(({ name, z, across, along }) => ({
       name,
@@ -329,7 +355,7 @@ test('Baotong halls sit on their hillside terraces', async ({ page }) => {
         [-along, along].map(offset => bottomGap(x, z + offset)))]
     }));
     // Between terraces, outside the stair width, the earlier footing must end.
-    const separations = [19.875, 13.81].flatMap(z => [-3.4, 3.4].map(x => bottomGap(x, z)));
+    const separations = [25.84, 13.54].flatMap(z => [-3.4, 3.4].map(x => bottomGap(x, z)));
     return { terraces, separations };
   });
   for (const { name, gaps } of result.terraces) {

@@ -30,10 +30,11 @@
     guiyuan:    orbit(AT.guiyuan, 5, 135, 21, 29),
     qintai:     orbit(AT.qintai, 4, 110, 25, 23)
   };
+  for (const { key, view } of cityAtlas.sites.values()) VIEWS[key] = view;
   const townText = '汉水自西北来，于南岸嘴汇入长江。江北为汉口，两江之间是汉阳，大江东南岸为武昌。';
   const pedestalText = townText + '沙盘外沿取武汉市界之形，放大三镇，江湖方位依实测。';
   const COPY_TEXT = {
-    home:    townText + '图上方位依实测经纬度，水平一比一，山楼竖向略作夸张。',
+    home:    townText + '江湖方位依实测，楼塔放大，密集处略调间距。',
     core:    '龟蛇隔江对峙：蛇山踞武昌，上有黄鹤楼；龟山在汉阳，顶立电视塔。大桥自蛇山头跨向龟山东麓。',
     tower:   '从蛇山西麓拾级而上，经过胜像宝塔、三楚一楼牌坊和归鹤池，抵达主楼。楼高五十一点四米，西面顶层悬「黃鶴樓」匾。',
     bridge:  '全长一千六百七十点四米。正桥八墩九孔，每孔跨度一百二十八米。上层通汽车，下层走双线铁路，两端各有一对七层桥头堡。',
@@ -52,7 +53,19 @@
     guiyuan:    '始建于清顺治十五年（一六五八年），以五百罗汉堂闻名，武汉四大丛林之一。',
     qintai:     '相传春秋时俞伯牙在此鼓琴，钟子期听出「高山流水」，二人结为知音。台在龟山西麓，临月湖。'
   };
+  for (const [key, site] of Object.entries(ATLAS_SITES)) COPY_TEXT[key] = site.text;
   const COPY = Object.fromEntries(Object.entries(COPY_TEXT).map(([k, text]) => [k, [SITE_NAMES[k].title, text]]));
+  // The ridge has its own close views, without six overlapping map labels.
+  for (const asset of towerRidge.assets) {
+    const key = asset.userData.parkAsset;
+    const centre = new THREE.Box3().setFromObject(asset).getCenter(new THREE.Vector3());
+    const angle = THREE.MathUtils.radToDeg(asset.rotation.y);
+    // Alternate sides of the path where the previous roof or the tower would
+    // otherwise block the view. Bearings are offsets from each entrance.
+    const azimuth = { park_bell: -34, park_spring: -28, park_winter: 40, park_yuefei: 31 };
+    VIEWS[key] = orbit(centre, centre.y, 12, angle + (azimuth[key] ?? 34), RIDGE_STUDIES[key].west ? 14 : 17);
+    COPY[key] = [asset.name, ridgePlates.find(p => p.plate === key).caption];
+  }
   const captureMode = /[?&]capture=1\b/.test(location.search);
   if (captureMode) document.body.setAttribute('data-capture', '');
   const motionPreference = window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -109,7 +122,11 @@
   scene.updateMatrixWorld(true);
   const surveyRadius = Math.hypot(Math.max(-X0, X1), Math.max(-ZTOP, ZBOT));
   const viewBounds = {};
-  pickables.forEach(object => { viewBounds[object.userData.focus] = new THREE.Box3().setFromObject(object); });
+  towerRidge.assets.forEach((model, i) => { viewBounds[model.userData.parkAsset] = towerRidge.assetBounds[i]; });
+  for (const object of pickables) {
+    const key = object.userData.focus;
+    viewBounds[key] = cityAtlas.sites.get(key)?.bounds || new THREE.Box3().setFromObject(object);
+  }
   viewBounds.home = pickables.filter(object => object.userData.focus !== 'lake')
     .map(object => viewBounds[object.userData.focus]);
   // 从沙湖一带沿 70° 方位、42° 俯角看：江城在上、东湖在下，竖幅从题头到导览都有画。
@@ -171,6 +188,7 @@
     if (!walkSelect.hidden) return W / H < .9 ? 52 : 38;
     if (key === 'home' && baseMode === 'pedestal') return W < H ? 41 : 31;
     if (WIDE_VIEWS.has(key)) return W < H ? 60 : 50;
+    if (RIDGE_STUDIES[key]) return W < H ? 63 : 54;
     if (key === 'lake' || (activeView === key && bridgeCloseView !== 'whole')) return W / H < .9 ? 52 : 38;
     return W / H < .9 ? 36 : 26;
   }
@@ -233,8 +251,11 @@
     if (landscapeBridge) base = orbit(AT.bridge, 6.2, 174, 140, 7);
     if (portraitBridge) base = orbit(AT.bridge, 6.2, 174, -100, 8);
     if (!isFramed(key)) return base;
-    const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds : viewBounds[key];
-    let fill = .8;
+    const atlasSite = cityAtlas.sites.get(key);
+    const bounds = key === 'tower' ? [viewBounds.tower, ...towerPark.assetBounds] : key === 'bridge' ? bridgeBounds
+      : atlasSite ? atlasSite.slices : viewBounds[key];
+    let fill = atlasSite ? .96 : RIDGE_STUDIES[key] ? 1 : .8;
+    if (key === 'shanghaichurch' && !layout.compact) fill = 1.12;
     if (portraitLake) fill = .96;
     if (key === 'chutian') fill = .98;
     if (key === 'xingyin') fill = layout.compact ? .98 : 1.28;
@@ -249,7 +270,7 @@
     // 顺江的锁江构图让两山和大桥撑满画面，鹦鹉洲大桥留在镜头后方。
     if (key === 'core' && !layout.compact && W >= H) fill = .96 + .14 * THREE.MathUtils.smoothstep(W / H, 1.6, 1.78);
     if (portraitCore) fill = .95;
-    const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill, portraitCore);
+    const view = fittedView(base, bounds, safeRect, W, H, mapFov(key), fill, portraitCore, RIDGE_STUDIES[key] ? 2 : 22);
     if (key === 'core' && !layout.compact && W >= H) {
       // 江面和大桥压在导览之上，天空留给远山和太阳。
       view.target.y += -12.0;
@@ -327,7 +348,7 @@
   const qintaiGroundY = plantingSurface(qintai.position.x, qintai.position.z) ?? terrainTop(qintai.position.x, qintai.position.z);
   const scenicWalkViews = {
     // 贴着花冠望向中券门，保留瓦檐上方的天光。
-    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicWorldPose(wudaAt.x + .15, wuda.position.y + 2.3, wudaAt.z, -17.5, -37.1, 5.4)],
+    'wuda-arch': ['武大 · 樱道望斋舍', ...scenicPose(wuda, -21.5, 31, 38, 5.65, 0, 2.8, 4.9)],
     'lake-dyke': ['东湖 · 听涛水杉堤', ...scenicWorldPose(xingyin.position.x - 4, LAND_Y + 3.8, xingyin.position.z - 1, -17.5, 53, 15)],
     'moshan-steps': ['磨山 · 楚天台石阶', ...scenicPose(chutian, 3.7, 68, 63, 12.5, 0, 17.6, 0)],
     'qintai-lake': ['古琴台 · 月湖曲岸', ...scenicWorldPose(qintai.position.x - 2, qintaiGroundY + 3.0, qintai.position.z + 2, -36, -26, 15.0)],
@@ -443,8 +464,9 @@
     bridgeCloseView = bridgeInscriptions[key] && (mode === 'name' || mode === 'craft') ? mode : 'whole';
     bridgeWhole.hidden = bridgeCloseView === 'whole';
     layout.setBridgeDetail(bridgeCloseView === 'craft');
-    controls.minDistance = bridgeCloseView === 'craft' ? 2 : bridgeCloseView === 'name' ? (key === 'bridge' ? 1.2 : 6) : 22;
-    cardTitle.textContent = COPY[key][0];
+    controls.minDistance = RIDGE_STUDIES[key] ? 2 : bridgeCloseView === 'craft' ? 2
+      : bridgeCloseView === 'name' ? (key === 'bridge' ? 1.2 : 6) : 22;
+    cardTitle.replaceChildren(campusCaption(key, COPY[key][0]));
     cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
       : bridgeCloseView === 'name' && key === 'bridge'
       ? '武昌桥头栏杆上嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'
@@ -629,12 +651,13 @@
     moveCamera(viewFor(key), true);
     const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
     const btn = buttons.find(b => b.dataset.view === navKey);
-    const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
+    const firstInGroup = btn && btn.parentElement?.querySelector('button') === btn;
     (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
   // 切换景点的状态部分：导览高亮、说明卡和网址。首帧前从 #view= 恢复时也用它，不动镜头。
   function selectView(key, mode = 'whole') {
     activeView = key; cameraMode = 'preset';
+    cityAtlas.focus(key);
     const navKey = ['chutian','xingyin'].includes(key) ? 'lake' : key;
     buttons.forEach(b => b.setAttribute('aria-pressed', String(b.dataset.view === navKey)));
     document.querySelectorAll('#nav .grp').forEach(g => g.toggleAttribute('data-active', !!g.querySelector('[aria-pressed="true"]')));
@@ -732,43 +755,21 @@
   const atlas = document.getElementById('atlas'), atlasSite = document.getElementById('atlas-site');
   const atlasPlate = document.getElementById('atlas-plate'), detailButton = document.getElementById('atlas-detail');
   const atlasTrigger = document.getElementById('atlas-open');
-  // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
-  const details = {
-    guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
-    museum: [['museum-axis','看中轴大阶'], ['museum-hip','看叠檐和高窗']],
-    wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
-    qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],
-    hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
-    lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],
-    honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
-    tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
-      ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
-    customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
-    watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
-    tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']],
-    bridge: [['bridge-detail','看桥头与桁架']]
-  };
-  for (const key of galleryKeys) {
-    atlasSite.add(new Option(COPY[atlasView(key)][0], key));
+  const details = { ...originalDetails };
+  const campusGroup = document.createElement('optgroup');
+  campusGroup.label = '高校建筑';
+  for (const key of atlasKeys) {
+    if (ATLAS_MODELS[key]) {
+      details[key] = Object.entries(ATLAS_MODELS[key].details).map(([id, label]) => [id, '看' + label.split(' · ').at(-1)]);
+    }
+    if (!campusKeys.includes(key)) atlasSite.add(new Option(COPY[atlasView(key)][0], key));
   }
+  for (const key of campusKeys) campusGroup.appendChild(new Option(COPY[atlasView(key)][0], key));
+  atlasSite.appendChild(campusGroup);
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
-  const westCourt = [
-    { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
-    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' },
-    { plate: 'park_paifang', label: '三楚一楼', caption: '四根朱柱分出三间，西面额题「三楚一樓」。' },
-    { plate: 'park_paifang-reverse', label: '牌坊背面', caption: '从主楼回望，牌坊东面题「江山入畫」。' },
-    { plate: 'park_pavilion', label: '瞰川亭', caption: '南侧瞰川亭坐南朝北，八根朱柱围合出开敞的亭心。' },
-    { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' }
-  ];
-  const passPlates = [
-    { plate: 'tiemen', label: '铁门关', caption: '铁门关横跨洗马长街，通高二十六米。关楼立在三座拱门上，中央关体向前突出。' },
-    { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
-    { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
-  ];
   function craftPlates(key) {
-    if (key === 'tower') return westCourt;
-    if (key === 'qc') return passPlates;
+    if (companionPlates[key]) return companionPlates[key];
     return bridgeCraft[key] ? [bridgeCraft[key]] : [];
   }
   let plateMode = 'whole', detailIndex = 0, craftIndex = 0;
@@ -891,7 +892,8 @@
     craftButton.hidden = !craft;
     craftButton.textContent = nextCraft ? '看' + nextCraft.label : craftView ? '看全貌' : '';
     craftButton.setAttribute('aria-pressed', String(craftView));
-    atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌');
+    const caption = ATLAS_MODELS[key]?.details[plateKey];
+    atlasPlate.alt = COPY[atlasView(key)][0] + ' · ' + (caption || (craftView ? craft.label : nameView ? '桥名题字' : detailView ? detail[1].slice(1) : '建筑全貌'));
     atlasPlate.src = printedUrls.get(cacheKey) || 'data:image/jpeg;base64,' + LANDMARK_PLATES[plateKey];
     atlasPlate.dataset.plate = cacheKey;
     printPlate(plateKey, seasonCtrl.current).then(url => {
@@ -902,7 +904,7 @@
     detailButton.setAttribute('aria-pressed', String(detailView));
     document.getElementById('atlas-note').hidden = !(nameView && key === 'bridge');
     const siteText = COPY[atlasView(key)][1];
-    document.getElementById('atlas-caption-text').textContent = craftView ? craft.caption : siteText.split('。')[0] + '。';
+    document.getElementById('atlas-caption-text').textContent = caption || (craftView ? craft.caption : siteText.split('。')[0] + '。');
     nameButton.hidden = !inscription;
     nameButton.textContent = nameView ? '看全貌' : '看桥名';
     nameButton.setAttribute('aria-pressed', String(nameView));
@@ -920,16 +922,23 @@
     atlasPrefetchB = setTimeout(() => { atlasPrefetchB = 0; if (atlas.open) printPlate(atlasSite.options[(at - 1 + n) % n].value); }, 420);
   }
   function openGallery(key) {
-    location.assign('?gallery#' + (galleryKeys.includes(key) ? key : 'tower'));
+    const query = campusKeys.includes(key) ? '?gallery&campus#' : '?gallery#';
+    location.assign(query + (galleryKeys.includes(key) ? key : 'tower'));
   }
   document.getElementById('gallery-open').addEventListener('click', () =>
     openGallery(activeView === 'xingyin' ? 'lake' : activeView));
-  document.getElementById('atlas-gallery').addEventListener('click', () => openGallery(atlasSite.value));
+  document.getElementById('atlas-gallery').addEventListener('click', () => {
+    const key = atlasSite.value;
+    const companion = plateMode === 'craft' && companionPlates[key]?.[craftIndex]?.plate.split('-')[0];
+    openGallery(COMPANION_SITES[companion] ? companion : key);
+  });
   atlasTrigger.addEventListener('click', event => {
     clearTip();
     layout.closeSeasonMenu();
-    atlasSite.value = activeView === 'xingyin' ? 'lake' : LANDMARK_PLATES[activeView] ? activeView : 'tower';
-    showPlate(bridgeCloseView);
+    const companion = COMPANION_SITES[activeView];
+    atlasSite.value = companion?.view || (activeView === 'xingyin' ? 'lake' : LANDMARK_PLATES[activeView] ? activeView : 'tower');
+    if (companion) showPlate('craft', craftPlates(companion.view).findIndex(item => item.plate === activeView));
+    else showPlate(bridgeCloseView);
     atlas.showModal();
     // 鼠标打开时把焦点放在册页本身，关闭按钮不亮焦点框；键盘打开仍落在「关闭」上。
     if (event.detail > 0) atlas.focus({ preventScroll: true });
@@ -989,7 +998,12 @@
   });
   nameButton.addEventListener('click', () => showPlate(plateMode === 'name' ? 'whole' : 'name'));
   document.getElementById('atlas-close').addEventListener('click', () => atlas.close());
-  locateButton.addEventListener('click', () => { atlas.close(); flyTo(atlasView(atlasSite.value), plateMode); });
+  locateButton.addEventListener('click', () => {
+    const companion = plateMode === 'craft' && companionPlates[atlasSite.value]?.[craftIndex]?.plate.split('-')[0];
+    atlas.close();
+    if (RIDGE_STUDIES[companion]) flyTo(companion);
+    else flyTo(atlasView(atlasSite.value), plateMode);
+  });
   document.getElementById('atlas-walk').addEventListener('click', event => {
     atlas.close();
     visitWalk('hy-in');
@@ -1055,7 +1069,7 @@
       layoutSignature = ''; refreshLayout(false);
       if (layout.compact) {
         const btn = buttons.find(b => b.getAttribute('aria-pressed') === 'true');
-        const firstInGroup = btn?.parentElement?.querySelector('button') === btn;
+        const firstInGroup = btn && btn.parentElement?.querySelector('button') === btn;
         (firstInGroup ? btn.parentElement : btn)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
       }
     }
@@ -1072,7 +1086,7 @@
 
   /* ═════════ 十四、点选 ═════════ */
   const ray = new THREE.Raycaster(), ndc = new THREE.Vector2(), tip = document.getElementById('tip');
-  const sitePickables = [...pickables, ...towerPark.assets];
+  const sitePickables = [...pickables, ...towerPark.assets, ...towerRidge.assets];
   function clearTip() {
     hoverEv = null;
     tip.style.opacity = 0;
@@ -1094,7 +1108,11 @@
     const moved = Math.hypot(e.clientX - down.x, e.clientY - down.y); down = null;
     if (moved > 5) return;
     const o = pick(e);
-    if (o) { clearTip(); flyTo(o.userData.parkAsset ? 'tower' : o.userData.focus); }
+    if (o) {
+      clearTip();
+      const key = o.userData.parkAsset;
+      flyTo(key ? (RIDGE_STUDIES[key] ? key : 'tower') : o.userData.focus);
+    }
   });
   const paintingToggle = document.getElementById('painting-toggle');
   const canHover = () => app.state === 'ready' && !flight && !atlas.open && walkSelect.hidden && !paintingToggle.hasAttribute('data-painting');
@@ -1348,8 +1366,8 @@
     const rasterHeight=Math.min(H,renderer.domElement.height);
     const lens = camera.projectionMatrix.elements;
     const pixelsPerUnit = rasterHeight * lens[5];
-    // 总览以 1440 × 900 为树木细分参考画幅，宽屏按横向视角折算。走近后恢复实际分辨率。
-    const widePixels = Math.min(pixelsPerUnit, 1440*lens[0], 900*lens[5]);
+    // 总览以 1152 × 720 为树木细分参考画幅，宽屏按横向视角折算。走近后恢复实际分辨率。
+    const widePixels = Math.min(pixelsPerUnit, 1152*lens[0], 720*lens[5]);
     const treePixels = THREE.MathUtils.lerp(pixelsPerUnit, widePixels, THREE.MathUtils.smoothstep(eqFocus,175,300));
     if (previousClip.equals(clipMatrix) && previousHeight === rasterHeight && previousTreePixels === treePixels) return;
     previousClip.copy(clipMatrix);
@@ -2284,7 +2302,8 @@
 
     const ground = Math.max(plantingSurface(camera.position.x, camera.position.z) ?? 0,
       baseMode === 'pedestal' ? groundSampler(countrysideGround, camera.position.x, camera.position.z) : -Infinity);
-    let clearance = 7, laneCloseness = 0;
+    // The low platforms need a visitor-height view through the stone gates.
+    let clearance = cameraMode === 'preset' && RIDGE_STUDIES[activeView] ? 2.2 : 7, laneCloseness = 0;
     if (cameraMode === 'manual' && camera.position.y < ground + clearance) {
       // Lower the camera floor gradually near a lookout so the steps and street can share the foreground.
       for (const lookout of riverfrontLookouts) {
@@ -2385,6 +2404,11 @@
     // Follow the target after OrbitControls has applied any damped pan.
     const focusDistance = camera.position.distanceTo(controls.target);
     const eqFocus = focusDistance * fovRatio;
+    if (sceneDirty && !flight && !capturing) {
+      if (cameraMode === 'manual' || !['core', 'home', 'lake'].includes(activeView)) {
+        cityAtlas.approach(activeView, controls.target, eqFocus);
+      } else cityAtlas.focus(activeView);
+    }
     // 只有全城是总览。两江与各景点都有画心：画心之外的街坊聚成团块、退向纸色，
     // 手动拉到很远时才恢复整城均匀的墨色。
     const broadPreset = activeView === 'home';
@@ -2460,15 +2484,17 @@
     document.removeEventListener('visibilitychange', onVisibilityChange);
   });
   enterScene();
+  await cityAtlas.focus(activeView);
   // ?debug 时把内部状态挂出来，供浏览器里核对；正常访问不暴露。就绪与否仍以 app.ready() 置的 window.__ready 为准
   if (/[?&]debug\b/.test(location.search)) window.__dbg = {
+    campusGrounds: cityAtlas.campusGrounds,
     get slowRaster() { return slowRaster; },
     get pixelRatio() { return renderer.getPixelRatio(); },
     get printMSAA() { return inkPrinter?.multisample ?? false; },
     get shaderWarmupState() { return shaderWarmupState; },
     get base() { return baseMode; }, setBase: applyBaseState, pedestalGroup,
     farHills, season: seasonCtrl, GEO, LAKES, LAND_HOLES, HILLS, HILL, YZ, HAN, HANKOU, HANYANG, WUCHANG, AT, VIEWS, MARKS: overlays.marks, LABELS: overlays.labels,
-    LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
+    LAND_Y, terrainTop, plantingSurface, cityGround, landmarkGrounds, towerPark, towerRidge, BRIDGES, approachRoads, roadAt, approachHalfWidth, vessels, updateVessels, reliefAt, onLand, inPoly, geo, camera, controls, flyTo, scene,
     CORE_AREAS, CORE_BOXES, CORE_WALK_POINTS, coreAreaAt, inGuard, STREETS
   };
   if (captureMode) window.__capture = {

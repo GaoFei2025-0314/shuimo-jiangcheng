@@ -42,6 +42,72 @@ INSCRIPTIONS = {
     'qintai': ('古琴臺', '高山流水', '琴臺', '印心石屋', '高山流水詩千首', '明月清風酒一船',),
     'guiyuan': ('藏經閣', '歸元禪寺', '應如是觀', '歸元古剎', '羅漢堂',),
     'tiemen': ('鐵門關',),
+    # Additional landmarks. Keep old outlines at their original tolerances.
+    'dazhimen': ('京漢火車站',),
+    'wuhanstation': ('武汉站',),
+    'xinhaisouth': ('辛亥革命博物馆',),
+    'yuji': ('禹稷行宮', '萬世蒙澤', '陳常', '錫範'),
+    'yubei': ('禹碑亭', '龍畫旁分結構古', '螺書匾刻戈鋒銛'),
+    'whugate': ('國立武漢大學',),
+    'whuadmin': ('武汉大学',),
+    'qiyimen': ('起義門',),
+    'baiyun': ('白雲閣', '視通萬里'),
+    'luomei': ('落梅軒',),
+    'changchun': ('長春觀', '妙門', '玄境', '名山藏古觀', '盛世樂長春', '太清殿', '七眞殿', '地步天機', '會仙橋', '三皇殿', '元辰殿', '呂祖殿'),
+    'chugate': ('楚城',),
+    'chumarket': ('楚市', '今楚日月城'),
+    'second': ('武汉长江二桥',),
+    'gude': ('佛',),
+    'hankouart': ('武汉美术馆', '金城銀行'),
+    'qinart': ('武汉美术馆琴台馆',),
+    'qinopera': ('售票厅',),
+    'jianghanhotel': ('江汉饭店',),
+    'yangsigang': ('杨泗港长江大桥',),
+    'baotongHall': ('慈航普渡', '名甲海內'),
+    'whmuseum': ('武漢博物館',),
+    'wuchangstation': ('武昌', '售票处'),
+    'whscience': ('武汉科学技术馆', '武汉港', '方毅题'),
+    'shanghaichurch': ('天主堂',),
+    'eastlakeeye': ('东湖之眼',),
+    'hubeiart': ('湖北美术馆',),
+    'baishazhou': ('武汉白沙洲大桥',),
+    'gutian': ('古田桥',),
+    'yuehu': ('月湖桥',),
+    'whiec': ('武汉国际博览中心', '汉厅'),
+    'whicc': ('武汉洲际酒店', '武汉国际会议中心'),
+    'minsheng': ('中国民生银行', '武汉分行'),
+    'changfeng': ('長豐橋',),
+    'changtian': ('長天樓',),
+    'zhonghua': ('中华路趸1',),
+    'parkYuefei': ('岳飛', '還我河山',
+                   '遙望中原荒煙外許多城郭想當年花遮柳護鳳樓龍閣萬歲山前珠翠繞蓬壺殿裏笙歌作到而今鐵騎滿郊畿風塵惡'
+                   '兵安在膏鋒鍔民安在填溝壑歎江山如故千村寥落何日請纓提銳旅一鞭直渡清河洛卻歸來再續漢陽遊騎黃鶴'),
+    'park_seasons': ('煙繞鶴樓', '綠滿高觀', '荷風送香', '竹露滴清',
+                     '白花浪濺', '紅葉林籠', '玉樹參差', '銀洲浩蕩'),
+    'wanlin': ('万林艺术博物馆',),
+    'hblibrary': ('湖北省图书馆',),
+    'hongshanhall': ('洪山礼堂',),
+    'hankoupost': ('中国邮政',),
+    'shoujiang': ('受降堂',),
+    'zhiyinhao': ('知音號',),
+    'yangtzeculture': ('長江文明館',),
+    'cugmuseum': ('中国地质大学逸夫博物馆',),
+    'whuscience': ('理學院',),
+    'zuel': ('文波楼',),
+    'hzau': ('华中农学院',),
+    'whut': ('武汉理工大学图书馆',),
+    'hifa': ('湖北美术学院美术馆',),
+    'ccnu': ('文華公書林', '爱我中华'),
+    'hust': ('华中科技大学人工智能与自动化学院', '华中科技大学计算机科学与技术学院'),
+    'wpu': ('武汉轻工大学', '图书馆'),
+    'wust': ('沁湖体育馆',),
+    'hbtcm': ('湖北中医药大学',),
+    'wtu': ('图书馆', '圖書館'),
+    'wsi': ('体育馆', '排球馆'),
+    'hue': ('图书馆',),
+    'whxy': ('陈一丹伉俪图书馆',),
+    'wdu': ('体育馆',),
+    'hbue': ('湖北经济学院',),
 }
 TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
 
@@ -106,17 +172,58 @@ def thin(points, tolerance):
     return out
 
 
+# LXGW WenKai TC Medium 1.530. A few simplified brush tips cross the
+# neighbor's boundary. In 夢往觀鐵護續 this also happens before thinning.
+# Keep the same number of points and separate only those tips. Three
+# one-unit offsets in 還橫甲 avoid collinear cap triangles on export.
+TIP_CORRECTIONS = {
+    '黃': {(387, 502): (387, 506)},
+    '鶴': {(513, 33): (508, 34)},
+    '夢': {(425, 579): (425, 583), (562, 588): (562, 591), (536, 588): (536, 589)},
+    '洲': {(815, 329): (812, 329)},
+    '往': {(582, 524): (582, 520)},
+    '觀': {(519, -6): (517, -4), (544, 14): (542, 17), (368, 597): (369, 606), (562, 694): (560, 694)},
+    '藏': {(632, 46): (627, 50)},
+    '鐵': {(279, 102): (282, 102), (376, 528): (374, 535), (594, 306): (594, 300)},
+    '步': {(524, 150): (522, 153)},
+    '機': {(674, 429): (676, 429)},
+    '题': {(517, 44): (519, 52)},
+    '還': {(489, 44): (490, 48), (501, 284): (501, 283)},
+    '橫': {(628, 327): (628, 326)},
+    '甲': {(454, 480): (454, 479)},
+    '護': {(475, 198): (475, 202), (522, 144): (522, 136), (547, 140): (547, 137)},
+    '珠': {(406, 401): (406, 406)},
+    '騎': {(357, 147): (354, 147)},
+    '續': {(471, 357): (471, 353), (504, 421): (504, 426), (583, 58): (583, 55),
+          (604, 58): (604, 55), (865, 473): (858, 473), (851, 440): (858, 440),
+          (859, 534): (863, 534)},
+}
+
+# In these counters, the ray from the first point touches a concave corner
+# of the surrounding outline. Start the same loop one vertex later to keep
+# Blender's 2D curve extruder from turning the counter walls inside out.
+COUNTER_STARTS = {'攬': (700, 544), '寶': (507, 544), '煙': (839, 526)}
+
+
+def adjust_contour(char, points):
+    changes = TIP_CORRECTIONS.get(char, {})
+    loop = [changes.get(p, p) for p in points]
+    if loop and loop[0] == COUNTER_STARTS.get(char):
+        loop = loop[1:] + loop[:1]
+    return loop
+
+
 def outlines(font, char, tolerance):
     glyphs = font.getGlyphSet()
     pen = Flatten(glyphs)
     glyphs[font.getBestCmap()[ord(char)]].draw(pen)
     loops = []
     for contour in pen.contours:
-        loop = thin(contour, tolerance)
+        loop = adjust_contour(char, [(round(x), round(y)) for x, y in thin(contour, tolerance)])
         # Rounding can repeat a point; drop slivers that would fill to nothing.
         loop = [p for i, p in enumerate(loop) if p != loop[i - 1]]
         if len(loop) >= 3:
-            loops.append(' '.join(f'{round(x)},{round(y)}' for x, y in loop))
+            loops.append(' '.join(f'{x},{y}' for x, y in loop))
     return tuple(loops)
 
 
@@ -131,7 +238,7 @@ def main():
         table = {}
         for tier, texts in INSCRIPTIONS.items():
             for char in dict.fromkeys(''.join(texts)):
-                table.setdefault(char, outlines(font, char, TOLERANCE[tier]))
+                table.setdefault(char, outlines(font, char, TOLERANCE.get(tier, 8.0)))
     lines = [
         '"""Generated by tools/fonts/glyphs.py; do not edit."""',
         '# Outlines from LXGW WenKai TC Medium v1.530, (c) The LXGW WenKai Project Authors.',

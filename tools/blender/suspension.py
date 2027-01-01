@@ -610,12 +610,12 @@ def bridge_name(web=False):
     relief.dimensions = "2D"
     relief.fill_mode = "BOTH"
     relief.extrude = .015 if web else .032
-    tolerance = 14.0 if web else 0.0
     for index, char in enumerate(TITLE):
         for contour in GLYPHS[char]:
             points = [tuple(map(int, point.split(","))) for point in contour.split()]
             if web:
-                points = _simplify_closed(points, tolerance)
+                # At 14 font units two strokes in the bird radical meet.
+                points = _simplify_closed(points, 13.0 if char == "鵡" else 14.0)
             loop = relief.splines.new("POLY")
             loop.points.add(len(points) - 1)
             for point, (x, y) in zip(loop.points, points):

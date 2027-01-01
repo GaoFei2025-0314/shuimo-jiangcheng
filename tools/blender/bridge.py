@@ -214,9 +214,9 @@ def build_trusses_and_rail():
     deck_ribbon(railbed, 0, 7.78, (-107, 107), 0, .33, height=lambda _: 5.32 + DECK_LIFT)
     for side in (-1, 1):
         deck_ribbon(rails, side * 3.8, .29, (-107, 107), 0, .39, height=lambda _: 5.32 + DECK_LIFT)
-    for track in (-2.02, 2.02):
-        for offset in (-.72, .72):
-            for width, top, thickness in ((.065, 5.59 + DECK_LIFT, .17), (.14, 5.635 + DECK_LIFT, .058)):
+    for track in profile.TRACKS:
+        for offset in profile.rail_offsets(profile.MAP_RAIL_HEAD):
+            for width, top, thickness in ((.065, 5.59 + DECK_LIFT, .17), (profile.MAP_RAIL_HEAD, 5.635 + DECK_LIFT, .058)):
                 deck_ribbon(rails, track + offset, width, (-107, 107), 0, thickness,
                             height=lambda _, z=top: z)
         for y in range(-106, 107, 2):
@@ -799,7 +799,8 @@ def carve(part, text, origin, normal, top, pitch, scale, depth, across=0):
         bmesh.ops.remove_doubles(welded, verts=list(welded.verts), dist=1e-6)
         welded.to_mesh(lettering)
         ox, oy = origin
-        lift = depth + .001
+        # Keep the visible face while bedding the back of each stroke in the stone.
+        lift = depth - .003
         part.solid([(ox + nx*(lift + v.co.z) + rx*v.co.x, oy + ny*(lift + v.co.z) + ry*v.co.x, v.co.y)
                     for v in lettering.vertices],
                    [poly.vertices for poly in lettering.polygons])
@@ -825,8 +826,8 @@ def parapet_tablet(x, y, road, lettering=True):
     if lettering:
         letters = Part("長江大橋 · 一九五七年十月", "shadow", local_frame="micro")
         origin = (x-.226, y)
-        carve(letters, "長江大橋", origin, (-1, 0), z+.339, .229, .000209, .006)
-        carve(letters, "一九五七年十月", origin, (-1, 0), z+.21, .075, .000068, .004, across=-.191)
+        carve(letters, "長江大橋", origin, (-1, 0), z+.339, .229, .000209, .008)
+        carve(letters, "一九五七年十月", origin, (-1, 0), z+.21, .075, .000068, .006, across=-.191)
         letters.finish()
     frame.finish()
     face.finish()

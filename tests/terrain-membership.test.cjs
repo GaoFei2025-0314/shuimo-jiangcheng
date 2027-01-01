@@ -97,11 +97,34 @@ function terrainMesh() {
     read('architecture-codec.js').split('  async function')[0],
     'const V = (...p) => new THREE.Vector3(...p), M = {}, scene = new THREE.Scene();',
     terrain.split('  const FLOW_H')[0],
+    read('architecture-sites.js'), read('architecture-atlas.gen.js'),
     terrain.slice(terrain.indexOf('  const VEX ='), terrain.indexOf('  // Restore Snake Hill')),
-    'return { AT, HILL, HILLS, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField };'
+    'return { AT, HILL, HILLS, LAND_Y, terrainTop, plantingSurface, hillRise, sampleField, atlasLayout, ridgeSites, ridgeRoute };'
   ].join('\n');
   return compileFunction(source, ['THREE'])(require('three'));
 }
+
+test('the Snake Hill ridge supports six footings and leaves Luomeixuan on the south slope', () => {
+  const { terrainTop, atlasLayout, ridgeSites, ridgeRoute } = terrainMesh();
+  const hall = atlasLayout.find(s => s.key === 'luomei'), pavilion = atlasLayout.find(s => s.key === 'baiyun');
+  assert.ok(hall.at.z > pavilion.at.z && hall.level < pavilion.level);
+  assert.deepEqual(ridgeSites.map(s => s.key), ['park_bell', 'park_spring', 'park_summer',
+    'park_autumn', 'park_winter', 'park_yuefei']);
+  for (const seat of [...ridgeSites, hall, pavilion]) {
+    const { at, x, z, yaw, scale, level } = seat;
+    for (const u of [x[0], 0, x[1]]) for (const v of [z[0], 0, z[1]]) {
+      const wx = at.x + scale * (u * Math.cos(yaw) + v * Math.sin(yaw));
+      const wz = at.z + scale * (v * Math.cos(yaw) - u * Math.sin(yaw));
+      const h = terrainTop(wx, wz);
+      assert.ok(Math.abs(h - level) < .06, seat.key + ' ' + u + ',' + v + ' at ' + h);
+    }
+  }
+  for (let i=1; i<ridgeRoute.length; i++) {
+    const a = ridgeRoute[i-1], b = ridgeRoute[i];
+    const distance = Math.hypot(b.x-a.x, b.z-a.z);
+    assert.ok(b.x > a.x && Math.abs(b.y-a.y) < distance * .65, 'stair grade at ' + b.x);
+  }
+});
 
 function edgeSlopes(geometry) {
   const p = geometry.attributes.position, index = geometry.index.array;

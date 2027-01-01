@@ -435,12 +435,30 @@ test('re-entering from painting mode restores UI without entry lag, aligns top b
   }
 });
 
+test('campus names stay above the building name and keep the map actions inside the card', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/#view=whxy');
+  const label = page.locator('#cardTitle');
+  await expect(label).toHaveText('武汉学院 · 陈一丹伉俪图书馆', { timeout: 60_000 });
+  for (const [width, height] of [[320, 568], [390, 844], [667, 375], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    const fit = await label.evaluate(el => {
+      const card = el.closest('#card'), line = el.querySelector('.campus-caption span:last-child');
+      const button = document.getElementById('atlas-open').getBoundingClientRect();
+      return card.scrollWidth <= card.clientWidth + 1 && el.getBoundingClientRect().right < button.left &&
+        line.getBoundingClientRect().top > el.getBoundingClientRect().top &&
+        line.getBoundingClientRect().height < 1.1 * parseFloat(getComputedStyle(line).lineHeight);
+    });
+    expect(fit, String(width)).toBe(true);
+  }
+});
+
 test('compact atlas caption, landscape dock and open action menu avoid crowding and collisions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.setViewportSize({ width: 390, height: 844 });
   await ready(page);
   await page.locator('#atlas-open').click();
-  await expect(page.locator('#atlas-count')).toHaveText(/^\d+ \/ 15$/);
+  await expect(page.locator('#atlas-count')).toHaveText(/^\d+ \/ 111$/);
   const metrics = await page.evaluate(() => {
     const dialog = document.getElementById('atlas').getBoundingClientRect();
     const caption = document.getElementById('atlas-caption-text').getBoundingClientRect();

@@ -252,8 +252,9 @@ test('every exported and Blender palette material has a defined map tint and gal
   const archSrc = read('src/architecture.gen.js');
   const packed = new Function(archSrc + '\nreturn PACKED_ARCHITECTURE;')();
   const used = new Set();
-  for (const [, parts] of packed.layout) {
-    for (const part of parts) used.add(part[0]);
+  const atlas = new Function(read('src/architecture-atlas.gen.js') + '\nreturn ATLAS_MODELS;')();
+  for (const record of [packed, ...Object.values(atlas)]) {
+    for (const [, parts] of record.layout) for (const part of parts) used.add(part[0]);
   }
   const lmBlock = read('src/02-landmarks.js').match(/const architectureTints = \{([\s\S]*?)\};/)?.[1];
   const galBlock = read('src/gallery.js').match(/const pigments = \{([\s\S]*?)\};/)?.[1];

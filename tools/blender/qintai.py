@@ -7,7 +7,7 @@ in the doorway. The garden is condensed to the existing Moon Lake plot.
 
 from math import cos, sin, pi
 from mesh import Part, placement
-from gardens import Assembly, slab, flight, perimeter, loft
+from gardens import Assembly, elevation_prism, slab, flight, perimeter, loft
 from roofwork import gable_roof, xieshan, tablet, dougong
 
 REFERENCE = (22.92, -90, (0, 9.43, 0.19))
@@ -20,6 +20,30 @@ DETAILS = (
 BACKDROP = (0.65, 0.603, 0.49, 1)
 EXPOSURE = -0.09
 FLOOR = 0.795
+
+
+def round_light(wood, glass, x):
+    # The recessed glazing and the timber reveal both run into the plaster
+    # at y=7.523. Cut the five rails to the chords of the circular frame.
+    n = 40
+    circle = [(cos(i * 2 * pi / n), sin(i * 2 * pi / n)) for i in range(n)]
+    elevation_prism(glass, [(x + 0.495 * u, 5.066 + 0.495 * v) for u, v in circle], 7.464, 7.541)
+    profile = [(0.529, 7.408), (0.461, 7.408), (0.461, 7.542), (0.529, 7.542)]
+    faces = []
+    for k in range(4):
+        a, b = k * n, (k + 1) % 4 * n
+        for i in range(n):
+            j = (i + 1) % n
+            faces.append((a + i, a + j, b + j, b + i))
+    wood.solid([(x + r * u, y, 5.066 + r * v) for r, y in profile for u, v in circle], faces)
+    for j in range(-2, 3):
+        dz = j * 0.181
+        chord = 2 * (0.485 ** 2 - dz ** 2) ** 0.5
+        wood.box((x, 7.453, 5.066 + dz), (chord, 0.038, 0.038))
+    for j in (-1, 0, 1):
+        dx = j * 0.213
+        half = (0.485 ** 2 - dx ** 2) ** 0.5
+        slab(wood, x + dx, 7.446, 0.037, 0.04, 5.066 - half, 5.066 + half)
 
 
 def hall(site, web):
@@ -99,13 +123,19 @@ def hall(site, web):
         if not web:
             for i in range(-2, 3):
                 dx = i * 3.652
-                slab(site.part(label + " · 梁心", "cobalt"), dx, py - 0.171, 2.521, 0.059, 5.599, 5.911)
+                # Carry the gilt border all the way around the pointed ends.
+                panel = [(dx + x, 5.759 + z) for x, z in (
+                    (-1.533, 0), (-1.346, -0.185), (1.346, -0.185),
+                    (1.533, 0), (1.346, 0.185), (-1.346, 0.185),
+                )]
+                elevation_prism(site.part(label + " · 梁心", "cobalt"), panel, py - 0.204, py - 0.14)
                 for j in (-1, 1):
                     gold.box((dx, py - 0.217, 5.759 + 0.19 * j), (2.722, 0.056, 0.037))
                     for t in (-1, 1):
+                        face = py - 0.217 + j * 0.001
                         gold.beam(
-                            (dx + 1.351 * t, py - 0.217, 5.76 + 0.19 * j),
-                            (dx + 1.544 * t, py - 0.217, 5.762),
+                            (dx + 1.351 * t, face, 5.76 + 0.19 * j),
+                            (dx + 1.544 * t, face, 5.762),
                             0.043,
                         )
     xieshan(
@@ -126,7 +156,7 @@ def hall(site, web):
     )
     if not web:
         # Light screens and a lantern in the recessed vestibule.
-        slab(plaster, 0, 9.748, 2.967, 0.064, FLOOR + 0.367, 4.245)
+        slab(plaster, 0, 9.762, 2.967, 0.092, FLOOR + 0.367, 4.245)
         for x in (-1.09, -0.853, 0.853, 1.09):
             slab(wood, x, 9.677, 0.058, 0.082, FLOOR + 0.341, 4.259)
         wood.cylinder(0, 6.817, 4.22, 6.29, 0.03, 7)
@@ -138,16 +168,7 @@ def hall(site, web):
         for z in (3.875, 4.223):
             wood.cylinder(0, 6.817, z, z + 0.05, 0.291, 8)
         for s in (-1, 1):
-            for i in range(18):
-
-                def spot(j):
-                    a = j * pi / 9
-                    return (s * 6.887 + 0.495 * cos(a), 7.442, 5.066 + 0.495 * sin(a))
-
-                wood.beam(spot(i), spot(i + 1), 0.068)
-            for j in range(-2, 3):
-                yy = 5.066 + j * 0.181
-                glass.beam((s * 6.887 - 0.45, 7.453, yy), (s * 6.887 + 0.45, 7.453, yy), 0.038)
+            round_light(wood, glass, s * 6.887)
     # The porch has its own higher eave and a transverse ridge.
     port = "抱厦"
     for s in (-1, 1):
@@ -407,11 +428,17 @@ def courtyard(web):
         rows = []
         for j, (dz, rad) in enumerate(levels):
             row = []
+            # Keep neighbouring leaf lobes aligned on the closely spaced
+            # detailed rings. Taper vertical variation and close on flat caps.
+            phase = j * (2.351 if web else 0.65)
+            ripple = 0.086 if web else 0.07 * r * rad
+            if not web and j in (0, len(levels) - 1):
+                ripple = 0
             for k in range(n):
                 a = k * 2 * pi / n + j * 0.159
-                size = rad * r * (1 + 0.139 * sin(3.471 * k + 2.351 * j + 19 * i))
+                size = rad * r * (1 + 0.139 * sin(3.471 * k + phase + 19 * i))
                 row.append(
-                    (x + size * cos(a), y + size * 0.827 * sin(a), z + r * dz + 0.086 * cos(k * 5.62 + j))
+                    (x + size * cos(a), y + size * 0.827 * sin(a), z + r * dz + ripple * cos(k * 5.62 + j))
                 )
             rows.append(row)
         loft(leaf, rows)
@@ -458,6 +485,7 @@ def build(web=False):
     gallery(site, web)
     doorway(site, web)
     slab(site.part("印心石屋 · 照壁", "plaster"), -8.16, -12.88, 4.76, 0.54, 0.04, 2.54)
+    slab(site.part("印心石屋 · 压顶", "stone"), -8.16, -12.88, 4.916, 0.626, 2.48, 2.595)
     gable_roof(
         site, "印心石屋", web, -8.16, -12.88, 2.522, 5.245, 1.172, 0.421, tile="ink", ridge="shadow", turn=0
     )

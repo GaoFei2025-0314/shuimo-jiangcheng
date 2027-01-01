@@ -168,6 +168,8 @@ def gallery(site, web, label, span, base, eave, bays, *, entrance=False):
                 doors.box((x, y - 0.29, base + 3), (4.951, 0.115, 0.116))
                 for dx in (-1.404, -1.051, 1.051, 1.404):
                     slab(doors, x + dx, y - 0.481, 0.063, 0.068, base + 0.746, base + 1.761)
+                    for h in (base + .82, base + 1.69):
+                        doors.box((x + dx, y - .333, h), (.045, .254, .045))
 
 
 def axial(site, web):

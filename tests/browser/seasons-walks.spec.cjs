@@ -98,6 +98,53 @@ test('portrait compositions separate the two hills and frame the dormitory and p
   }
 });
 
+test('the cherry avenue frames the three dormitory arches below the roof terrace', async ({ page }) => {
+  await page.setViewportSize({ width: 1152, height: 715 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?debug#walk=wuda-arch&season=spring');
+  await expect.poll(() => page.evaluate(() => Boolean(window.__ready && window.__dbg)), STARTUP).toBe(true);
+  const corridor = await page.evaluate(() => {
+    const { camera, scene } = window.__dbg;
+    const find = key => scene.children.find(n => n.userData.modelKey === key);
+    const dorm = find('wuda'), administration = find('whuadmin');
+    const world = (x, y, z) => dorm.localToWorld(new THREE.Vector3(x, y, z));
+    const axes = [-12.65, 0, 12.65].map(x => {
+      const delta = world(x, 1.45, 5.12).sub(camera.position);
+      return new THREE.Raycaster(camera.position, delta.clone().normalize(), 0, delta.length());
+    });
+    const blocked = axes.some(ray => ray.intersectObject(administration, true).length);
+    // The path is at z=13 in dormitory coordinates. Require both banks to extend
+    // across both halves of the façade, without overtopping the roof terrace.
+    const rows = [0, 0, 0, 0];
+    const terrace = world(0, 3.76, 0).y;
+    const matrix = new THREE.Matrix4(), box = new THREE.Box3(), foot = new THREE.Vector3();
+    let tallest = -Infinity, trunks = 0;
+    for (const mesh of scene.children) {
+      const { vegetation, authoredMatrices } = mesh.userData;
+      if (vegetation?.species !== 'cherry') continue;
+      for (let i = 0; i < authoredMatrices.length; i += 16) {
+        matrix.fromArray(authoredMatrices, i);
+        dorm.worldToLocal(foot.setFromMatrixPosition(matrix));
+        if (Math.abs(foot.x) > 25 || foot.z < 8 || foot.z > 19) continue;
+        if (vegetation.part === 'foliage') {
+          rows[Number(foot.x > 0) + 2 * Number(foot.z > 13)]++;
+          box.copy(mesh.geometry.boundingBox).applyMatrix4(matrix);
+          tallest = Math.max(tallest, box.max.y);
+        } else if (vegetation.part === 'wood') {
+          const stem = new THREE.Mesh(mesh.geometry, mesh.material);
+          stem.matrixWorld.copy(matrix);
+          if (axes.some(ray => ray.intersectObject(stem, false).length)) trunks++;
+        }
+      }
+    }
+    return { blocked, rows, underEaves: tallest < terrace, trunks };
+  });
+  expect(corridor.blocked).toBe(false);
+  expect(corridor.trunks).toBe(0);
+  expect(corridor.underEaves).toBe(true);
+  expect(Math.min(...corridor.rows)).toBeGreaterThanOrEqual(3);
+});
+
 test('URL season state normalizes invalid keys and persists across view and scenic walk transitions', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?debug#view=wuda&season=Spring');

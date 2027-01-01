@@ -675,6 +675,17 @@
     #atlas-open, #bridge-whole { min-height: 44px; }
     #nav { padding-bottom: 2px; }
   }
+  #card h2:has(.campus-caption) { letter-spacing: .055em; }
+  #card .campus-caption span { display: block; font: 500 16px/1.4 var(--song); margin-top: 4px; letter-spacing: .06em; }
+  /* 校名最长八字。给图录、详情和边距留出空间，长楼名另起一行。 */
+  @media (max-width: 640px) {
+    #card h2:has(.campus-caption) { font-size: clamp(16px, calc((100vw - 180px) / 8.6), 25px); }
+    #card .campus-caption span { font-size: 14px; }
+  }
+  @media (min-width: 641px) and (max-height: 500px) {
+    #card h2:has(.campus-caption) { font-size: clamp(15px, calc((45vw - 155px) / 8.6), 21px); }
+    #card .campus-caption span { font-size: 14px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     #stage, #labels, #marks, #title, #poem, #dock, #sound { animation: none; }
     #labels b, .mark, .mark .plate, #nav button::after, .ink-underline::after, #sound, #scaleBar, #tip,
@@ -791,20 +802,37 @@
   #gallery[data-close] #gallery-title { writing-mode: horizontal-tb; font-size: min(25px, calc(50vw / var(--letters))); filter: none; }
   #gallery[data-close] :is(.stamp, strong) { display: none; }
   #gallery[data-close] #gallery-tools { background: var(--wash); border-radius: 22px; }
+  @media (min-width: 700px) {
+    #gallery[data-close] #gallery-title { font-size: min(25px, calc((88vw - 382px) / var(--letters))); }
+  }
   @media (pointer: fine) {
     #gallery[data-close] #gallery-hint .mouse { display: none; }
     #gallery[data-close] #gallery-hint .pan { display: inline; }
   }
   #gallery-hint .pan { display: none; }
-  #gallery-index {
+  #gallery .gallery-browse { gap: clamp(15px, 2.2vw, 36px); }
+  #gallery :is(#study-open, #gallery-regions [aria-pressed="true"], #study-views [aria-pressed="true"]) { color: var(--cinnabar); }
+  #gallery-regions, #study-views { display: flex; align-items: center; justify-content: center; }
+  #gallery-regions { gap: clamp(5px, 1.1vw, 18px); }
+  #gallery-regions [aria-pressed="true"], #study-views [aria-pressed="true"] { box-shadow: inset 0 -2px var(--cinnabar); }
+  #gallery-index, #gallery-study {
     border: 0; padding: 0; width: min(1010px, 92vw); max-height: 90dvh; color: var(--ink); background: var(--paper);
     box-shadow: 0 18px 80px #211e1730; overscroll-behavior: contain;
   }
-  #gallery-index::backdrop { background: rgba(34,31,26,.42); }
+  #gallery-study { width: min(1280px, 94vw); max-width: 96vw; max-height: 94dvh; }
+  #gallery-study[open] { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: min(94dvh, calc(86vw + 158px), 1080px); }
+  #gallery-study header { display: flex; justify-content: space-between; align-items: center; padding: 6px 16px 6px 22px; }
+  #study-title { font: 500 clamp(15px, 1.8vw, 22px)/1.5 var(--song); letter-spacing: .08em; margin: 0; }
+  #study-plate { height: 100%; width: 100%; min-height: 0; object-fit: contain; background: #e9e6df; }
+  #study-views { flex-wrap: wrap; padding: 4px 14px 10px; gap: 0 clamp(15px, 1.35vw, 22px); }
+  #study-views:has(:nth-child(7)) { box-sizing: border-box; max-height: 39dvh; overflow-y: auto; }
+  #gallery-index::backdrop, #gallery-study::backdrop { background: rgba(34,31,26,.42); }
   #gallery-index header { display: flex; justify-content: space-between; align-items: center; position: sticky; top: 0; padding: 12px 18px 8px 30px; background: var(--paper); z-index: 1; }
   #gallery-index h2 { font: 400 26px var(--brush); letter-spacing: .14em; margin: 0; }
   #gallery-list { display: grid; grid-template-columns: repeat(5, 1fr); padding: 8px 28px 28px; gap: 18px; }
-  #gallery #gallery-list button { font-size: 14px; letter-spacing: .03em; flex-direction: column; padding-bottom: 7px; }
+  #gallery #gallery-list button { font-size: 14px; letter-spacing: .03em; flex-direction: column; padding-bottom: 7px; text-wrap: balance; }
+  #gallery-list .campus-caption { font-size: clamp(12px, 3.65vw, 14px); line-height: 1.6; }
+  #gallery-list .campus-caption span { display: block; font-size: max(12px, .93em); opacity: .84; }
   #gallery-list button[aria-current="true"] { box-shadow: inset 0 -2px var(--cinnabar); }
   #gallery-list img { width: 100%; height: min(15vh, 144px); min-height: 90px; object-fit: contain; filter: brightness(1.36); mix-blend-mode: multiply; }
   @media (max-width: 940px) {
@@ -822,12 +850,30 @@
   @media (max-width: 699px), (max-height: 520px) {
     #gallery header strong { display: none; }
     #gallery[data-close] > header :is(a, button) { gap: 0; font-size: 0; }
+    #gallery[data-close] .gallery-browse { gap: 0; }
+    #gallery[data-close]:has(#study-open:not([hidden])) #gallery-label { left: calc(50% - 22px); }
+    #gallery[data-close] #gallery-title { font-size: min(23px, calc((88vw - 141px) / var(--letters))); letter-spacing: .04em; }
     #gallery :is(a, button) { font-size: 14px; gap: 6px; letter-spacing: .04em; }
     #gallery-count { font-size: 22px; }
     #gallery-pages { gap: 5px; font-size: 15px; }
     #gallery #gallery-pages svg { width: 28px; }
     #gallery-list { grid-template-columns: repeat(2, 1fr); padding: 8px 12px 20px; gap: 12px; }
-    #gallery-index header { padding: 6px 6px 6px 16px; }
+    #gallery-index header { padding: 6px 6px 6px 16px; flex-wrap: wrap; }
+    #gallery-regions { order: 3; width: 100%; gap: 0; justify-content: space-evenly; }
+    #gallery #gallery-regions button { min-width: 0; flex: 1; }
+    #gallery-study header { padding: 4px 8px 4px 14px; }
+    #gallery #study-views button { font-size: 13px; }
+    #gallery-study[open]:has(#study-views :nth-child(7)) { height: min(94dvh, calc(82vw + 244px)); }
+    #gallery .gallery-browse { gap: 14px; }
+  }
+  @media (max-width: 479px) {
+    /* First row shares the heading with the two collections. The five other filters fit below. */
+    #gallery-index header { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); grid-template-rows: 44px auto; padding: 4px 9px; }
+    #gallery-index h2 { grid-area: 1 / 1 / 2 / 3; text-align: center; font-size: clamp(21px, 6.4vw, 26px); letter-spacing: .06em; }
+    #gallery-close { grid-area: 1 / 5; }
+    #gallery #gallery-regions { display: grid; order: 0; grid-area: 1 / 1 / 3 / -1; grid-template-columns: repeat(5, minmax(0, 1fr)); }
+    #gallery-regions button:first-child { grid-column: 3; }
+    #gallery-regions button:nth-child(3) { grid-column: 1; }
   }
   @media (max-height: 520px) {
     #gallery { --gy: 5px; }
@@ -835,6 +881,18 @@
     #gallery-tools { right: 3vw; }
     #gallery-label .stamp { font-size: 12px; }
     #gallery-list { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  }
+  /* Keep long shot lists beside the photo on short landscape screens. */
+  @media (min-width: 480px) and (max-height: 520px) {
+    #gallery-study[open]:has(#study-views :nth-child(7)) {
+      grid-template: auto minmax(0, 1fr) / minmax(0, 1fr) 234px;
+    }
+    #gallery-study header { grid-column: 1 / -1; padding-block: 4px; }
+    #study-views:has(:nth-child(7)) {
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 5px; max-height: 100%;
+      align-content: safe center; overflow-y: auto; padding: 4px 9px;
+    }
+    #gallery #study-views:has(:nth-child(7)) button { font-size: 13px; letter-spacing: .02em; white-space: normal; }
   }
 </style>
 <body data-state="loading">
@@ -999,10 +1057,13 @@
 
 <main id="gallery" class="ui" aria-label="建筑展厅">
   <header>
-    <div><a id="gallery-back" href="?" aria-label="返回地图"><svg viewBox="0 0 30 22" aria-hidden="true"><path d="M28 11H2l8-7M2 11l8 7"/></svg>返回地图</a><strong>建筑展厅</strong></div>
-    <button id="gallery-grid" aria-label="全部建筑" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部建筑</button>
+    <div><a id="gallery-back" href="?" aria-label="返回地图"><svg viewBox="0 0 30 22" aria-hidden="true"><path d="M28 11H2l8-7M2 11l8 7"/></svg>返回地图</a><strong id="gallery-section">建筑展厅</strong></div>
+    <div class="gallery-browse">
+      <button id="study-open" aria-label="精修图" aria-haspopup="dialog" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h18v16H3zM3 16l5-6 6 6 3-3 4 4"/><circle cx="15" cy="9" r="1.5"/></svg>精修图</button>
+      <button id="gallery-grid" aria-label="全部建筑" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>全部建筑</button>
+    </div>
   </header>
-  <div id="gallery-label"><h1 id="gallery-title" aria-live="polite"></h1><span class="stamp" aria-hidden="true">江城</span></div>
+  <div id="gallery-label"><h1 id="gallery-title" aria-live="polite"></h1><span id="gallery-stamp" class="stamp" aria-hidden="true">江城</span></div>
   <div id="bridge-views" role="group" aria-label="长江大桥取景" hidden>
     <button data-shot="span">全桥</button><button data-shot="pier">钢桁梁</button><button data-shot="gate">桥头堡</button>
   </div>
@@ -1020,8 +1081,13 @@
     <div id="gallery-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6C5 6.5 2 9 2 12s4 5.5 10 5.5S22 15 22 12s-2-4.3-5-5.3M7 3l3 3-3 3"/></svg><span>拖动旋转</span><span class="mouse">滚轮缩放</span><span class="touch">双指缩放</span><span class="pan">右键平移</span></div>
     <button id="gallery-spin" aria-pressed="true"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="13" r="11"/><path class="pause" d="M11 9v8M15 9v8"/><path class="play" d="M11 8.5v9L18 13Z"/></svg>自动旋转</button>
   </footer>
+  <dialog id="gallery-study" aria-labelledby="study-title">
+    <header><h2 id="study-title" aria-live="polite"></h2><button id="study-close" aria-label="关闭精修图"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 16M4 20 20 4"/></svg></button></header>
+    <img id="study-plate" alt="">
+    <div id="study-views" role="group" aria-label="选择取景"></div>
+  </dialog>
   <dialog id="gallery-index" aria-labelledby="gallery-index-title">
-    <header><h2 id="gallery-index-title">全部建筑</h2><button id="gallery-close" aria-label="关闭目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 16M4 20 20 4"/></svg></button></header>
+    <header><h2 id="gallery-index-title">全部建筑</h2><div id="gallery-regions" role="group" aria-label="按地区或主题筛选"></div><button id="gallery-close" aria-label="关闭目录"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 4 16 16M4 20 20 4"/></svg></button></header>
     <div id="gallery-list"></div>
   </dialog>
 </main>

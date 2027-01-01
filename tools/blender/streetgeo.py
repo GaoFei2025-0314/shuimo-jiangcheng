@@ -2344,6 +2344,56 @@ def _back_clear(poly, center, roads, ri, a, b):
     return True
 
 
+# Existing street blocks can predate the landmarks fitted into the map.
+# Keep the approved houses and routes intact; the web pass uses these
+# alternative sites only when a landmark now occupies a primary site.
+def reserve_frontage(routes, lots, elements, area_key, context):
+    """Find unoccupied, buildable frontages on the existing OSM street lines.
+
+    Sample both sides of bends at half-unit intervals. A compact house may
+    straddle two nearly collinear edges, so test its complete footprint against
+    every nearby road. Keep half a unit of pavement after coordinate rounding.
+    """
+    roads = _Roads(routes, context)
+    check = _Checker(context)
+    voids = [(ring, box) for ring, box, _ in _features(elements)["voids"]]
+    taken = _PolyIndex(_lot_rect(lot) for lot in lots)
+    scale = SCALE_MIN
+    hw, hd = HOUSE_HW * scale, HOUSE_HD * scale
+    pavement = 0.5
+    reserve = []
+    for route in routes:
+        cls, points = route["cls"], route["points"]
+        width = CLASS_WIDTH[cls]
+        offset = width / 2 + pavement + 0.04 + hd
+        for a, b in zip(points, points[1:]):
+            length = _dist(a, b)
+            if length < 1:
+                continue
+            edge = {"edges": [{"a": a, "b": b, "cls": cls, "width": width}]}
+            ux, uz = _unit(a, b)
+            for nx, nz in ((uz, -ux), (-uz, ux)):
+                yaw = round(_yaw((-nx, -nz)), 4)
+                for step in range(math.floor(length / 0.5) + 1):
+                    x = round(a[0] + ux * step * 0.5 + nx * offset, 2)
+                    z = round(a[1] + uz * step * 0.5 + nz * offset, 2)
+                    center = (x, z)
+                    if taken.overlaps(_rect(x, z, yaw, hw + LOT_GAP, hd + LOT_GAP)):
+                        continue
+                    poly = _rect(x, z, yaw, hw, hd)
+                    if not check.rect(poly, center) or _in_rings(poly, center, voids):
+                        continue
+                    if any(_poly_seg_dist(poly, p, q) < half + pavement
+                           for p, q, half, _ in roads.near(center, HOUSE_HW + HOUSE_HD + 3)):
+                        continue
+                    kinds = assign_kinds([(None, x, z, yaw, scale, None)], edge, elements, area_key)
+                    if kinds:
+                        kind, _, _, _, _, height = kinds[0]
+                        reserve.append([kind, x, z, yaw, scale, round(height, 3)])
+                        taken.add(poly)
+    return reserve
+
+
 def layout(area_key, elements, context, stats=None):
     """Routes, lots and furniture for one area (coordinates rounded to 0.01).
 

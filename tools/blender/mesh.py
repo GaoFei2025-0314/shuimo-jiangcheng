@@ -16,7 +16,7 @@ PALETTE = {
     "weatheredAshlar": "795f4c",
     "blueTile": "3c5062",
     "paleGranite": "c2bdb0",
-    "cobalt": "27447a",
+    "cobalt": "27447a", "archBlue": "275c92",
     "ochre": "daa048",
     "oldOchre": "975747",
     "pineNeedles": "435e4c",
@@ -39,6 +39,7 @@ PALETTE = {
     "plaqueInk": "141b22", "plaqueGold": "e8c774", "suspensionOrange": "c86542",
     "tvWhite": "e1e2dc", "tvGlass": "4b616d", "tvScreen": "202930",
     "tvSteel": "657479", "tvRed": "b84234",
+    "sakuraPink": "e18ca0", "riverAzure": "77b9d2",
     "cityWall": "c3b9a2", "cityRoof": "687168", "cityBrick": "8f8c80", "cityShade": "81847b",
 }
 
@@ -221,7 +222,7 @@ def neighborhood_uv(mesh, key):
                 pane.uv[loop].vector = ((cell%2)*.5+.005+.49*u, (cell//2)*.5+.005+.49*v)
 
 
-def brick_courses(mat):
+def brick_courses(mat, width=.26, height=.086, mortar=.0035, relief=.003):
     """World-space masonry stays aligned across projecting piers and recessed bays."""
     tree = mat.node_tree
     shader = tree.nodes.get("Principled BSDF")
@@ -241,11 +242,11 @@ def brick_courses(mat):
     rgb = mat.diffuse_color[:3]
     for name, gain in (("Color1", .86), ("Color2", 1.12), ("Mortar", 1.34)):
         courses.inputs[name].default_value = (*[c * gain for c in rgb], 1)
-    for name, value in (("Scale", 1), ("Brick Width", .26), ("Row Height", .086),
-                        ("Mortar Size", .0035), ("Mortar Smooth", .57)):
+    for name, value in (("Scale", 1), ("Brick Width", width), ("Row Height", height),
+                        ("Mortar Size", mortar), ("Mortar Smooth", .57)):
         courses.inputs[name].default_value = value
     bump = tree.nodes.new("ShaderNodeBump")
-    bump.inputs["Distance"].default_value = .003
+    bump.inputs["Distance"].default_value = relief
     bump.inputs["Strength"].default_value = .38
     bump.invert = True
     tree.links.new(courses.outputs["Fac"], bump.inputs["Height"])
@@ -393,7 +394,7 @@ class Part:
             if pole0 and pole1:
                 continue
             if pole0:
-                faces.extend((a0, b0 + k, b0 + (k + 1) % sides) for k in range(sides))
+                faces.extend((a0, b0 + (k + 1) % sides, b0 + k) for k in range(sides))
             elif pole1:
                 faces.extend((a0 + k, a0 + (k + 1) % sides, b0) for k in range(sides))
             else:
@@ -494,19 +495,22 @@ def save_project(scene, filepath):
     with tempfile.TemporaryDirectory(prefix="wuhan-blend-") as tmp:
         source = Path(tmp) / "scene.blend"
         bpy.data.libraries.write(str(source), {scene})
-        subprocess.run([bpy.app.binary_path, "--background", "--factory-startup", "--python-exit-code", "1",
-                        "--python", __file__, "--", str(source), str(filepath)],
+        # The macOS launcher checks Metal availability before starting the isolated writer.
+        blender = str(Path.home() / ".local/bin/blender") if sys.platform == "darwin" else bpy.app.binary_path
+        subprocess.run([blender, "--background", "--factory-startup", "--python-exit-code", "1",
+                        "--python", __file__, "--", str(source), str(filepath), scene.name],
                        check=True, stdout=subprocess.DEVNULL)
 
 
-def save_with_workspace(source, target):
-    with bpy.data.libraries.load(source) as (available, loaded):
-        loaded.scenes = [available.scenes[0]]
-    scene = loaded.scenes[0]
+def save_with_workspace(source, target, scene_name=None):
+    # This runs in a separate factory process. Keep its workspace while reading
+    # the scene directly, avoiding per-object library localisation in large cities.
+    if not bpy.app.background:
+        raise RuntimeError("The project writer needs a separate background process")
+    bpy.ops.wm.open_mainfile(filepath=str(Path(source).resolve()), load_ui=False, use_scripts=False)
     window = bpy.context.window
-    startup = window.scene
+    scene = bpy.data.scenes[scene_name] if scene_name else window.scene
     window.scene = scene
-    bpy.data.scenes.remove(startup)
     bpy.data.orphans_purge(do_recursive=True)
     for area in window.screen.areas:
         if area.type == 'VIEW_3D':
@@ -516,7 +520,8 @@ def save_with_workspace(source, target):
             view.overlay.show_overlays = False
     scene.render.filepath = "//" + Path(target).stem + ".png"
     bpy.context.preferences.filepaths.save_version = 0
-    bpy.ops.wm.save_as_mainfile(filepath=target, compress=True)
+    if 'FINISHED' not in bpy.ops.wm.save_as_mainfile(filepath=target, compress=True):
+        raise RuntimeError(f"Could not save {target}")
 
 
 if __name__ == "__main__":

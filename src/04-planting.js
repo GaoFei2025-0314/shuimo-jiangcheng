@@ -109,15 +109,15 @@
     }
   `;
 
-  async function buildVegetation() {
-    // Separate seeds keep both street layouts and unrelated planting schemes stable.
-    function seeded(seed) {
-      return () => {
-        seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-        return seed / 4294967296;
-      };
-    }
+  // Separate seeds keep both street layouts and unrelated planting schemes stable.
+  function seeded(seed) {
+    return () => {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+  }
 
+  async function buildVegetation() {
     const treeTypes = {
       pine: { material: 'plantPine', radius: 2.75, wind: .51 },
       redwood: { material: 'plantRedwood', radius: 1.54, wind: .34 },
@@ -130,13 +130,13 @@
       model.instances = [];
     }));
 
-    const shadow = new THREE.Box3();
+    const dormFootprint = new THREE.Box3();
     const landscapeFootings = scene.children.filter(node => node.userData.keepTreesClear);
-    const landmarkGrids = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
+    const landmarkGrids = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus) && !riverSections[g.userData.focus])
       .concat(landscapeFootings)
       .flatMap(g => {
         g.updateMatrixWorld(true);
-        const bounds = shadow.setFromObject(g).clone();
+        const bounds = (g === wuda ? dormFootprint : new THREE.Box3()).setFromObject(g);
         if (g !== chutian) return [bounds];
         // The stair is narrower than the podium. Leave room for the woods on its shoulders.
         const stair = bounds.clone();
@@ -149,6 +149,7 @@
     const cell = (x, z) => [Math.floor(x / cellSize), Math.floor(z / cellSize)];
     const keyAt = (x, z) => x + ',' + z;
     const trunks = new Map(), roadCells = new Map();
+    const parkBounds = [...towerPark.assetBounds, ...towerRidge.assetBounds];
     const parkCourts = towerPark.courts.map(court=>court.polygon.map(p=>[p.x,p.z]));
     function indexRoad(road) {
       const { a, b, width } = road, margin = width / 2 + 6;
@@ -171,7 +172,6 @@
     const roots = [[-1, 0], [1, 0], [0, -1], [0, 1]];
     const transform = new THREE.Object3D();
     const plantedVariants = new WeakMap();
-    const pinnedVariants = new WeakSet();
     function plant(species, x, z, spread, height, rng, bed = null) {
       const model = treeTypes[species], radius = model.radius * spread;
       // 手工定位的树穴让枝叶伸过步道，树干仍须避开屋基与路缘。
@@ -180,9 +180,11 @@
       if (BRIDGES.some(([a, b]) => distanceTo(x, z, a, b) < 12 + radius) ||
           distanceTo(x, z, { x: 8, z: 40.56 }, { x: -30, z: 7.2 }) < radius + 1.2 ||
           (roadAt(x,z)?.distance ?? Infinity) < approachHalfWidth + radius + .45 ||
-          landmarkGrids.some(b => x + gap > b.min.x && x - gap < b.max.x
-                              && z + gap > b.min.z && z - gap < b.max.z) ||
-          towerPark.assetBounds.some(b => x+radius+.6>b.min.x && x-radius-.6<b.max.x
+          landmarkGrids.some(b => x + gap > b.min.x && x - gap < b.max.x &&
+            z + gap > b.min.z && z - gap < b.max.z &&
+            // 斜向的老斋舍包围盒覆盖部分樱道。手植树穴按南墙的实际朝向复核退距。
+            (!bed || b !== dormFootprint || wuda.worldToLocal(V(x, 0, z)).z < 7.8 + gap / wuda.scale.z)) ||
+          parkBounds.some(b => x+radius+.6>b.min.x && x-radius-.6<b.max.x
                                       && z+radius+.6>b.min.z && z-radius-.6<b.max.z) ||
           parkCourts.some(court=>inPoly(court,x,z) || roots.some(([dx,dz])=>inPoly(court,x+dx*radius*.62,z+dz*radius*.62))) ||
           occupied(x, z, radius * .81 + .42) ||
@@ -209,10 +211,9 @@
       transform.scale.set(spread, height, bed ? spread : spread * (.90 + rng() * .19));
       transform.updateMatrix();
       const matrix = transform.matrix.clone();
-      const variant = bed?.variant ?? chooseVariant(costs, x, z);
+      const variant = chooseVariant(costs, x, z);
       model.instances.push(matrix);
       plantedVariants.set(matrix, variant);
-      if (bed?.variant != null) pinnedVariants.add(matrix);
       groundContacts.push({x,z, rx:.55+radius*.44, rz:.45+radius*.25,c:.78,s:.626,tree:true});
       const key = keyAt(cx, cz);
       if (!trunks.has(key)) trunks.set(key, []);
@@ -304,13 +305,16 @@
       const p = chutian.localToWorld(V(x, 0, z));
       plant(z > 10 ? 'pine' : 'broadleaf', p.x, p.z, size, size, moshan, { yaw: moshan() * Math.PI * 2 });
     }
-    // Trees follow the two sides of the descent without crossing the line of the gate.
+    // Lower the east row where the stair passes the pagoda, preserving the seed sequence.
+    const pagoda = cityAtlas.sites.get('sakurapagoda').base.position;
     for (const sign of [-1, 1]) {
       for (let i = 0; i < 33; i++) {
         const z = 30 + i * 2.47 + moshan() * 1.6;
         const offset = i % 2 === 0 ? 11.8 : 6.25;
         const p = chutian.localToWorld(V(sign * (offset + moshan() * 2.4), 0, z));
-        const size = .95 + moshan() * .54;
+        const gap = Math.hypot(p.x - pagoda.x, p.z - pagoda.z);
+        const canopy = sign < 0 ? 1 : .39 + .61 * THREE.MathUtils.smoothstep(gap, 6, 18);
+        const size = (.95 + moshan() * .54) * canopy;
         plantWood(moshan() < .38 ? 'pine' : 'broadleaf', p.x, p.z, size, size * .95, moshan,
           { yaw: moshan() * Math.PI * 2 });
       }
@@ -318,6 +322,28 @@
     slopeGrove(AT.chutian, 0x88731bf, [
       [-16, 13, 7, 7.5], [20, 13, 9, 9.3], [-12, 30, 7, 6.9], [11, 30, 7, 5.1]
     ], 'pine');
+    // Keep the eastern entrance to the hill wooded without screening its twin towers.
+    const grove = seeded(0x37aa13);
+    function smallGrove(site, positions) {
+      for (const [x, z, size] of positions) {
+        const s = size ?? .24 + grove() * .17;
+        plant(grove() > .52 ? 'pine' : 'broadleaf', site.x + x, site.z + z,
+          s, s * .94, grove, { yaw: grove() * Math.PI * 2 });
+      }
+    }
+    smallGrove(cityAtlas.sites.get('chugate').base.position, [
+      [-4,-2], [-4.4,1.1], [-4,3], [-4,6], [-3,9], [-6.3,4], [-6,8], [-6.2,12,.55],
+      [-4.9,13], [-2.5,12], [2.7,11], [4,8], [4.9,10], [6,8], [7,9], [10,10],
+      [13,11], [15,10], [18,12], [18,14], [20,11], [22,13], [24,11], [27,10]
+    ]);
+    smallGrove(cityAtlas.sites.get('changchun').base.position, [
+      [-8.4,5], [-8.7,2], [-10.6,2.6], [-9.3,-2], [-7,-7], [-8.6,-8.4],
+      [-3,-9], [0,-9,.51], [4,-9.5], [8,-7], [10.1,-5,.44], [9.4,-2], [9.8,1]
+    ]);
+    smallGrove(hongshan.position, [
+      [-11,-4,.84], [-11,2,.65], [-10.8,6,.59], [-11.6,9,.44], [-11.1,13,.58],
+      [-11,16,.62], [11,4,.73], [11,7,.48], [12.6,9,.82], [11,11,.53], [11.4,16,.75]
+    ]);
     slopeGrove(AT.tv, 0x855733e, [
       [-19, -11, 8, 7.5], [-19, 13, 6, 7.0], [-36, 14, 8, 8.4], [-8, -15, 5, 5.8]
     ], 'pine');
@@ -529,17 +555,19 @@
       trunks.set(key,trees.filter(({x,z}) => !removed.has(keyAt(x,z))));
     }
 
-    // 斋舍前两层樱树夹景。以中券门所在的楼体为基准，给石阶留一条通视线。
-    // 横纵偏移、冠幅、树高、树形。轮换朝向，避免相邻花冠重复。
-    const cherryBeds = [
-      [-16.5,-8.9,1.22,1.29,0], [-12.7,-8.6,1.20,1.12,1], [-6.5,-8,1.19,1.30,2],
-      [.3,-11.7,1.36,1.83,0], [11.3,-11.3,1.28,1.70,1], [15.1,-11.5,1.39,1.65,2],
-      [19.1,-12,1.22,1.37,0], [3.1,-16,1.35,1.68,1], [14.4,-16.8,1.33,2.02,2],
-      [8.2,-22.1,1.57,1.76,0], [18,-23.7,1.71,1.93,1]
-    ];
-    cherryBeds.forEach(([dx,dz,spread,height,variant],i) => {
-      plant('cherry', AT.wuda.x+dx, AT.wuda.z+dz, spread, height, null, {variant, yaw: i*2.4});
-    });
+    // 樱花大道跟随老斋舍的朝向。两列树穴分置在园路（局部 z=13）两侧，
+    // 避开三条石阶。花冠停在三四层窗前，露出屋顶的绿琉璃瓦。
+    const avenue = seeded(0x1831ba);
+    function cherryRow(z, beds) {
+      for (const x of beds) {
+        const p = wuda.localToWorld(V(x, 0, z + .24 * (avenue() - .5)));
+        const spread = .54 + .13 * avenue(), height = .39 + .105 * avenue();
+        plant('cherry', p.x, p.z, spread, height, avenue, { yaw: avenue() * 2 * Math.PI });
+      }
+    }
+    cherryRow(10.1, [-24.1, -21, -17.94, -9.23, -7.02, 3.34, 9.71, 15.7, 19.36, 23.1]);
+    cherryRow(17.65, [-23.97, -21.25, -15.39, -12.6]);
+    cherryRow(16.19, [-5.69, -2.63, 3.76, 7.85, 12.8, 16.6, 21.9]);
 
     const bankShade = seeded(0x2c7bbe);
     for (const { groves } of riverfrontBlocks) {
@@ -796,6 +824,17 @@
     }
     plantOuterGroves();
 
+    // Frame the walk with low, irregular groups. Keep the sight line below
+    // the lintels and leave gaps on the south slope above Luomei Pavilion.
+    const hillside = seeded(0x563e9ff);
+    for (const [x, z, species, size] of [
+      [20.3, 5.4, 'pine', .60], [26.2, 4.7, 'broadleaf', .47], [29, 6.1, 'pine', .50],
+      [38, 6.8, 'pine', .52], [40.2, 7.3, 'broadleaf', .41], [48.5, 10.3, 'pine', .52],
+      [60.9, -1.2, 'pine', .46], [62.4, -.8, 'broadleaf', .39],
+      [68.2, 5.4, 'pine', .42], [73.5, 5.8, 'broadleaf', .38],
+      [76.2, 6, 'pine', .49], [80.6, 7.1, 'broadleaf', .32], [82.3, 16.9, 'pine', .40],
+      [70.1, 30.4, 'broadleaf', .47], [73, 29.1, 'pine', .61], [62, 27.5, 'pine', .46]
+    ]) plant(species, x, z, size, size * .8, hillside);
     // 林带落在水岸、测绘绿地和缓坡上。每丛的树根单独贴地，留出屋基、路口和登山步道。
     function plantSurveyGroves() {
       const rand = seeded(0x572013);
@@ -888,7 +927,7 @@
     }
     plantSurveyGroves();
 
-    // 多轮邻域着色松弛：压低 9 单位内同树种相邻重复对，保留樱园手工指定变体。
+    // 多轮邻域着色松弛：压低 9 单位内同树种相邻重复对。
     for (const model of Object.values(treeTypes)) {
       const n = model.instances.length, k = model.variants.length;
       if (n < 2 || k < 2) continue;
@@ -909,7 +948,7 @@
       for (let pass = 0; pass < 3; pass++) {
         for (let i = 0; i < n; i++) {
           const m = model.instances[i];
-          if (pinnedVariants.has(m) || !adj[i].length) continue;
+          if (!adj[i].length) continue;
           const costs = Array.from({ length: k }, () => 0);
           for (const [j, d] of adj[i]) {
             costs[plantedVariants.get(model.instances[j])] += 1 + 1 / (1 + d * d);
@@ -1066,6 +1105,7 @@
       vertexShader: vegetationWind + brushVertex + `
         attribute float windResponse;
         attribute vec3 crownCenter;
+        uniform float uSpring;
         uniform vec3 uPaperTrees[${paperTargets.length}];
         varying vec3 vTint, vNormal, vWorld, vSprig;
         varying vec2 vTreeMeta;
@@ -1075,6 +1115,11 @@
           vTreeMeta = vec2(windResponse, fract(dot(root, vec2(.1731, .2917))));
           vec3 sprig=position;
           #ifdef LEAF_BRUSH
+            // 春樱沿枝梢成簇，保留枝条和树冠骨架的位置。
+            if (windResponse > .79 && windResponse < 1.05 && uSpring > .001) {
+              vec3 tip = crownCenter.y > 0. ? crownCenter : leafCenter;
+              sprig += (sprig - tip) * uSpring * (crownCenter.y > 0. ? .48 : .72);
+            }
             bool onSprigBank=(root.x>-227. && root.x<-210. && root.y>30. && root.y<44.) ||
               (root.x>-80. && root.x<-50. && root.y>78. && root.y<82.);
             if(onSprigBank && (crownCenter.y>0. || leafCenter.y>0.)){
@@ -1183,7 +1228,7 @@
               float isWillow = step(1.05, vTreeMeta.x);
               float crownShade = .76 + .28 * smoothstep(.24, .82, light);
               if (uSpring > .001) {
-                pigment = mix(pigment, vec3(.86, .68, .66) * crownShade, uSpring * isCherry * .78);
+                pigment = mix(pigment, vec3(.99, .80, .78) * crownShade, uSpring * isCherry * .94);
                 pigment = mix(pigment, vec3(.62, .69, .54) * crownShade, uSpring * isWillow * .52);
                 pigment = mix(pigment, vec3(.45, .62, .46) * crownShade, uSpring * isRedwood * .50);
               }

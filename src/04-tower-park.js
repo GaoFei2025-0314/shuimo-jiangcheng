@@ -367,3 +367,107 @@
   buildCoreFurniture({ roadAt, approachHalfWidth, guards: cityGround.coreGuards });
   // 两座跨江大桥的桥岸土木交界构造（台基、翼墙、穿券、京广线路堑洞门、锚碇台院、驳岸护坦与接地暗墨）。
   buildBridgeShoreArticulation();
+
+  // East of the west courts, the path traverses four stone archways. The piers
+  // stand on short level landings. Sample the hillside under both edges of each
+  // tread so the retaining stone reaches the earth even across a steep bank.
+  async function buildTowerRidge() {
+    // These small exhibits also open independently from the gallery. Only
+    // the map needs all six at once, in the same frame as the hillside.
+    const models = Object.assign({}, ...await Promise.all(
+      ridgeSites.map(({key}) => unpackArchitecture(STUDIO_MODELS[key]))));
+    const group = '黄鹤楼公园山脊';
+    const assets = [], assetBounds = [], paving = new Acc(), edging = new Acc();
+    const tread = inkMat(.32, false, ['#877f69', '#d5c9ad']);
+    const cap = inkMat(.25, false, ['#766f60', '#b6ac95']);
+    const slab = (batch, x, z, yaw, w, d, low, high) =>
+      batch.box(w, high-low, d, x, (high+low)/2, z, yaw);
+    for (const seat of ridgeSites) {
+      const {key, at, scale, yaw, level} = seat;
+      const square = key === 'park_bell' || key === 'park_yuefei';
+      const margin = square ? .68 : .29;
+      const half = seat.x[1]*scale + margin;
+      const front = seat.z[1]*scale + margin, back = seat.z[0]*scale - margin;
+      const middle = (front+back)*.5;
+      const x = at.x + middle*Math.sin(yaw), z = at.z + middle*Math.cos(yaw);
+      const floor = level + .153;
+      slab(edging, x,z,yaw, 2*half,front-back,level-.17,floor-.066);
+      slab(paving, x,z,yaw, 2*half-.07,front-back-.07,level+.08,floor);
+      const asset = builtLandmark(key, models[key]);
+      delete asset.userData.modelKey;
+      asset.userData.parkAsset = key;
+      asset.userData.name = asset.name = RIDGE_STUDIES[key].title;
+      asset.scale.setScalar(scale);
+      asset.rotation.y = yaw;
+      asset.position.set(at.x, floor, at.z);
+      scene.add(asset);
+      asset.updateMatrixWorld(true);
+      assets.push(asset);
+      const bounds = new THREE.Box3().setFromObject(asset);
+      assetBounds.push(bounds);
+    }
+
+    function section(a, b, width, name) {
+      const dx=b.x-a.x, dz=b.z-a.z, run=Math.hypot(dx,dz), yaw=Math.atan2(-dz, dx);
+      // Sample steeper runs more often where the terrain blends into a
+      // landing, keeping adjacent risers close to the intended step height.
+      const rise=Math.abs(b.y-a.y), treadLength=rise>.7 ? .27 : .72;
+      const count=Math.max(Math.ceil(run/treadLength), Math.ceil(rise/.16));
+      const point = (t, side) => ({
+        x: a.x + dx*t - dz/run*side, z: a.z + dz*t + dx/run*side
+      });
+      const height = p => plantingSurface(p.x,p.z) ?? LAND_Y;
+      const half = width/2;
+      for (let i=0; i<count; i++) {
+        const t=(i+.5)/count, mid=point(t,0);
+        // Only the ends overlap the adjoining turn. Support the full slab,
+        // including both outer corners where the shoulder falls away sharply.
+        const overlap = i===0 || i===count-1 ? .12 : 0;
+        const pad = overlap/(2*run);
+        const probes=[i/count-pad,t,(i+1)/count+pad].flatMap(t=>[-half,0,half].map(s=>height(point(t,s))));
+        const high=Math.max(THREE.MathUtils.lerp(a.y,b.y,t)+.076, Math.max(...probes)+.04);
+        const low=Math.min(...probes,high-.14)-.065;
+        slab(paving,mid.x,mid.z,yaw,run/count+overlap,width,low,high);
+        for (const sign of [-1,1]) {
+          const edge=point(t,sign*(half+.058));
+          // The outer corners can be lower than the centre on a bend.
+          const outside = sign*(half+.121);
+          const base = Math.min(low, height(edge)-.055, height(point(i/count, outside))-.055,
+            height(point((i+1)/count, outside))-.055);
+          slab(edging,edge.x,edge.z,yaw,run/count,.126,base,high+.056);
+          if (i%4===0 && height(point(t,sign*(half+1.3))) < high-.9)
+            slab(edging,edge.x,edge.z,yaw,.155,.155,high+.05,high+.37);
+        }
+      }
+      cityGround.streets.push({a,b,width:width+.26,group,name,scenicWalk:true});
+    }
+    // The east face of the tower plinth has no opening. Join the north
+    // steps through the break in the curb, then turn around the clipped corner.
+    const stair = landmarkGrounds.tower.steps.find(s => s.side === -1).sections[3];
+    const join = stair[0].clone().lerp(stair[1], .042);
+    const apron = [join, ...[[9.75,-16.27], [13.33,-12.55], [13.33,-4.6]].map(([x, z]) =>
+      tower.localToWorld(V(x, 0, z))), ridgeRoute[0]].map(({x, z}) => ({x, z, y:join.y-.076}));
+    for (let i=1; i<apron.length; i++) section(apron[i-1], apron[i], 1.02, '蛇山 · 北阶绕台至钟亭');
+    for (let i=1; i<ridgeRoute.length; i++) {
+      const a=ridgeRoute[i-1], b=ridgeRoute[i];
+      section(a,b, i<8 ? 1.88 : 1.58, '蛇山 · 钟亭至岳飞广场');
+    }
+    // Cross the last apron along Baiyun's entrance axis. Sink the paving
+    // slightly at the junction so its top is not coplanar with the main path.
+    section({x:50.40, z:-.53, y:baiyunLevel-.004}, {x:49.82, z:2.03, y:baiyunLevel-.004}, 1.50, '蛇山 · 白云阁前庭');
+    // On the south terrace, skirt the west gable and meet Luomei's front steps.
+    const turn = [...ridgeSpur, {x:61.8,z:25.85,y:luomeiLevel}, {x:68.25,z:26.95,y:luomeiLevel}, {x:68.58,z:24.66,y:luomeiLevel}];
+    for (let i=1; i<turn.length; i++) section(turn[i-1],turn[i],1.18,'蛇山 · 落梅轩西侧坡阶');
+    for (const [name, tiles, mat, material] of [
+      ['山脊游线 · 平台和石阶',paving,tread,'Path'],
+      ['山脊游线 · 护阶与望柱',edging,cap,'BankStone']
+    ]) {
+      const path=tiles.mesh(mat,false);
+      path.name=name;
+      path.userData.landscapeSurface={group,name,material};
+      path.raycast=()=>{};
+      scene.add(path);
+    }
+    return {assets,assetBounds};
+  }
+  const towerRidge = await buildTowerRidge();

@@ -1,15 +1,146 @@
-  // 地图图录和三维展厅共用同一套全貌条目。行吟阁的模型键和地图键不同。
-  function atlasView(key) { return key === 'lake' ? 'xingyin' : key; }
-  const galleryKeys = Object.keys(LANDMARK_PLATES).filter(key => Object.hasOwn(SITE_NAMES, atlasView(key)));
-  if (new URLSearchParams(location.search).has('gallery')) return initializeGallery();
+  // 附属建筑可以单独查看和下载，回到地图时与所属景区合在一张册页。
+  function atlasView(key) { return COMPANION_SITES[key]?.view || (key === 'lake' ? 'xingyin' : key); }
+  const galleryKeys = window.wuhanStudio?.order || [
+    ...Object.keys(LANDMARK_PLATES).filter(key => !COMPANION_SITES[key] && Object.hasOwn(SITE_NAMES, atlasView(key))),
+    ...Object.keys(COMPANION_SITES)
+  ];
+  const atlasKeys = galleryKeys.filter(key => !COMPANION_SITES[key]);
+  // 校园建筑同时属于所在城区。展厅内可单独翻阅，不改变全册与下载文件编号。
+  const campusKeys = Object.keys(LANDMARK_PLATES).filter(key =>
+    (key === 'wuda' || ATLAS_SITES[key]?.campus) && atlasKeys.includes(key));
+  // Keep the accessible full title and break campus labels only between school and building.
+  function campusCaption(key, name) {
+    const at = name.indexOf(' · ');
+    if (at < 0 || !campusKeys.includes(key)) return name;
+    const caption = document.createElement('span'), separator = document.createElement('span');
+    const building = document.createElement('span');
+    caption.className = 'campus-caption';
+    separator.hidden = true;
+    separator.textContent = ' · ';
+    building.textContent = name.slice(at + 3);
+    caption.append(name.slice(0, at), separator, building);
+    return caption;
+  }
+  function gallerySelection(hash, campus) {
+    const match = /^#(?:(campus|all)\/)?(\w*)$/.exec(hash || '#');
+    const key = match?.[2];
+    if (match?.[1]) campus = match[1] === 'campus';
+    const known = galleryKeys.includes(key);
+    if (campus && campusKeys.length && (!known || campusKeys.includes(key))) {
+      return { key: known ? key : campusKeys[0], keys: campusKeys };
+    }
+    return { key: known ? key : studio && !hash ? galleryKeys[0] : 'tower', keys: galleryKeys };
+  }
+  function galleryLocation(href, key, campus) {
+    const url = new URL(href);
+    // Local files can only change the fragment without reloading the embedded GLBs.
+    const changed = campus !== url.searchParams.has('campus');
+    if (url.protocol === 'file:' && changed) {
+      url.hash = (campus ? 'campus/' : 'all/') + key;
+    } else {
+      if (changed) {
+        if (campus) url.searchParams.set('campus', '');
+        else url.searchParams.delete('campus');
+        url.search = url.search.replace(/(^\?|&)(gallery|campus)=(?=&|$)/g, '$1$2');
+      }
+      url.hash = key;
+    }
+    return url.href;
+  }
+  // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
+  const originalDetails = {
+    guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
+    museum: [['museum-axis','看中轴大阶'], ['museum-hip','看叠檐和高窗']],
+    wuda: [['wuda-arch','看券门与亭楼'], ['wuda-courts','看樱顶和天井']],
+    qintai: [['qintai-hall','看高山流水厅'], ['qintai-gate','看月湖山门']],
+    hongshan: [['hongshan-spire','看铜刹与石檐'], ['hongshan-door','看山门与石阶']],
+    lake: [['lake-crown','看飞檐与竖匾'], ['lake-statue','看屈原像']],
+    honglou: [['honglou-portico','看正门与山花'], ['honglou-courts','看后院与两翼']],
+    tower: [['tower-plaque','看西面匾额'], ['tower-plaque-east','看东面匾额'],
+      ['tower-plaque-south','看南面匾额'], ['tower-plaque-north','看北面匾额']],
+    chutian: [['chutian-phoenix','看屋脊与铜凤'], ['chutian-plaque','看五层题匾与檐铃']],
+    customs: [['customs-clock','看钟楼'], ['customs-door','看正门']],
+    watertower: [['watertower-crown','看塔顶'], ['watertower-base','看石基']],
+    tv: [['tv-head','看塔楼环窗'], ['tv-base','看塔座环屏']],
+    bridge: [['bridge-detail','看桥头与桁架']],
+    yingwuzhou: [['yingwuzhou-tower','看江中主塔']]
+  };
+  const westCourt = [
+    { plate: 'park_stupa', label: '胜像宝塔', caption: '石栏内是三层折角塔座，覆钵上方的十三层相轮逐层收窄。' },
+    { plate: 'park_stupa-lotus', label: '塔座与覆莲', caption: '从斜侧看三层折角，覆莲向上托住塔身。' },
+    { plate: 'park_paifang', label: '三楚一楼', caption: '四根朱柱分出三间，西面额题「三楚一樓」。' },
+    { plate: 'park_paifang-reverse', label: '牌坊背面', caption: '从主楼回望，牌坊东面题「江山入畫」。' },
+    { plate: 'park_pavilion', label: '瞰川亭', caption: '南侧瞰川亭坐南朝北，八根朱柱围合出开敞的亭心。' },
+    { plate: 'park_pavilion_north', label: '揽虹亭', caption: '北侧揽虹亭与瞰川亭隔池相对，重檐之间嵌着一圈透空窗格。' },
+    { plate: 'park_cranes', label: '黄鹤归来', caption: '归鹤池里，一高一低两只铜鹤立在龟背上。' },
+    { plate: 'park_cranes-back', label: '双鹤背面', caption: '转到背面，可以沿着垂下的尾羽看到盘在龟甲上的蛇身。' },
+    { plate: 'park_cranes-base', label: '龟蛇底座', caption: '高鹤一足前屈，脚爪按住昂起的蛇头。' }
+  ];
+  const passPlates = [
+    { plate: 'tiemen', label: '铁门关', caption: '铁门关横跨洗马长街，通高二十六米。关楼立在三座拱门上，中央关体向前突出。' },
+    { plate: 'tiemen-arches', label: '三券城门', caption: '正中是宽阔的主券。两侧的小券向后退让，券顶与垛口之间各有两扇拱窗。' },
+    { plate: 'tiemen-hall', label: '关楼重檐', caption: '关楼覆墨瓦，飞檐下露出朱柱和彩枋。左右两翼敞开，和中间的五开间连在一起。' }
+  ];
+  const ridgePlates = Object.entries(RIDGE_STUDIES).flatMap(([key, entry]) => {
+    const label = entry.title.split(' · ').at(-1);
+    const caption = entry.caption || '沿山脊由西向东，' + label + '的西额刻着「' + entry.west + '」。';
+    const details = entry.details || [
+      ['reverse', label + '东面', '从东面回望，' + label + '的题额是「' + entry.east + '」。'],
+      ['carving', label + '鹤纹', '近看题额下方的镂花石枋和两边的石雕鹤纹。']
+    ];
+    return [{ plate: key, label, caption }, ...details.map(([suffix, label, caption]) =>
+      ({ plate: key + '-' + suffix, label, caption }))];
+  });
+  const companionPlates = {
+    tower: westCourt,
+    baiyun: ridgePlates,
+    qc: passPlates,
+    chutian: [
+      { plate: 'moshan_gate', label: '磨山双凤标', caption: '沿着山路来到台下，石座上的一对铜凤相向而立。' },
+      { plate: 'moshan_gate-scroll', label: '铜凤卷羽', caption: '铜凤的长尾向上卷起，几枝羽翎围出镂空的弧线。' }
+    ]
+  };
+  // A plate has one owner in the catalogue. A parent exhibit can also
+  // show its courtyard views without duplicating the image data.
+  function studyTitles(key) {
+    const nearby = (companionPlates[key] || []).map(({plate, label}) => [plate, label]);
+    return { ...plateTitles(key), ...Object.fromEntries(nearby) };
+  }
+  function plateTitles(key) {
+    if (ATLAS_MODELS[key]) return ATLAS_MODELS[key].details;
+    const sections = Object.fromEntries((originalDetails[key] || []).map(([id, action]) => [id, action.slice(1)]));
+    if (COMPANION_SITES[key]) {
+      for (const { plate, label } of companionPlates[atlasView(key)])
+        if (plate.startsWith(key + '-')) sections[plate] = label;
+    }
+    if (key === 'bridge') return { ...sections, 'bridge-name': '石刻桥名', 'bridge-craft': '铸铁栏花' };
+    if (key === 'yingwuzhou') return { 'yingwuzhou-detail': '横梁桥名', 'yingwuzhou-craft': '主缆与吊杆', ...sections };
+    return sections;
+  }
+  const studio = window.wuhanStudio, galleryQuery = new URLSearchParams(location.search);
+  if (galleryQuery.has('gallery') || (studio && !galleryQuery.has('map'))) return initializeGallery();
 
   async function initializeGallery() {
     const byId = id => document.getElementById(id);
     const stage = byId('stage'), index = byId('gallery-index'), list = byId('gallery-list');
+    const entries = new Map();
     const spin = byId('gallery-spin'), preference = matchMedia('(prefers-reduced-motion: reduce)');
     document.body.dataset.gallery = '';
     byId('loadMessage').textContent = '正在布置建筑展厅…';
-    const models = await unpackArchitecture(PACKED_ARCHITECTURE);
+    let originalModels, requested, fullModel, ticket = 0;
+    // Only load a stand-alone stream for the selected exhibit. The original
+    // ensemble shares one stream, with a metric suspension bridge override.
+    const studies = { ...ATLAS_MODELS, ...STUDIO_MODELS };
+    async function readModel(key) {
+      if (studio && byId('glb-' + key)) return { full: await studio(key, decodeBase64, instancedPart) };
+      if (Object.hasOwn(studies, key)) return unpackArchitecture(studies[key]);
+      originalModels ||= unpackArchitecture(PACKED_ARCHITECTURE);
+      if (key === 'hongshan') {
+        const [precinct, hall] = await Promise.all([originalModels, unpackArchitecture(ATLAS_MODELS.baotong)]);
+        return { hongshan: precinct.hongshan, baotong: hall.baotong };
+      }
+      return originalModels;
+    }
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.outputEncoding = THREE.sRGBEncoding;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -52,7 +183,7 @@
       brownAshlar: 0xa5846b, weatheredAshlar: 0x795f4c,
       blueTile: 0x3c5062,
       paleGranite: 0xc2bdb0,
-      cobalt: 0x27447a,
+      cobalt: 0x27447a, archBlue: 0x275c92,
       ochre: 0xdaa048,
       oldOchre: 0x975747,
       pineNeedles: 0x435e4c,
@@ -66,6 +197,7 @@
       qcScreen: 0x463633, qcGilt: 0xefc570, qcWood: 0x905042,
       tvWhite: 0xe1e2dc, tvGlass: 0x4b616d, tvScreen: 0x202930,
       tvSteel: 0x657479, tvRed: 0xb84234,
+      sakuraPink: 0xe18ca0, riverAzure: 0x77b9d2,
       stone: 0xc2b6a0, plaster: 0xedddbd, enamelWhite: 0xf1e9da, timber: 0x8a4c38, roofGold: 0xb78846,
       glaze: 0x57736c, ink: 0x363c37, bronze: 0xc19a56, shadow: 0x4b4840, vermilion: 0xa4513e,
       steel: 0x526e6c, deck: 0x88877e, bridgeSteel: 0x7a8180, granite: 0xa8a69e, plaqueInk: 0x141b22,
@@ -138,7 +270,7 @@
     function finish(key) {
       if (pigments[key] === undefined) throw new Error('Missing gallery pigment: ' + key);
       if (!materials[key]) {
-        const metal = ['bronze', 'steel', 'bridgeSteel', 'plaqueGold', 'patina', 'qcGilt', 'tvSteel', 'tvGlass'].includes(key);
+        const metal = ['bronze', 'steel', 'bridgeSteel', 'archBlue', 'plaqueGold', 'patina', 'qcGilt', 'tvSteel', 'tvGlass'].includes(key);
         materials[key] = new THREE.MeshStandardMaterial({
           color: new THREE.Color(pigments[key]).convertSRGBToLinear(), vertexColors: true,
           map: key === 'brownAshlar' ? ashlarTexture() : key === 'wtBrick' ? brickTexture() : null,
@@ -231,19 +363,33 @@
       });
     }
     function clearSubject() {
-      for (const mesh of subject.children) {
-        mesh.geometry.dispose();
-        if (mesh.isInstancedMesh) mesh.dispose();
+      if (fullModel) {
+        fullModel.dispose();
+        fullModel = null;
+      } else {
+        for (const mesh of subject.children) {
+          mesh.geometry.dispose();
+          if (mesh.isInstancedMesh) mesh.dispose();
+        }
       }
       subject.clear();
     }
-    function mount(key) {
+    function mount(key, models) {
       clearSubject();
+      // Keep fine white stay cables distinct from the warm paper at a full-span view.
+      renderer.toneMappingExposure = ['second', 'erqi', 'baishazhou', 'tianxingzhou', 'yuehu'].includes(key) ? .68 : .94;
       renderer.clippingPlanes = [];
       subject.position.setScalar(0);
       subject.scale.setScalar(1);
-      // The map has a tight hairpin around Guishan. Use the metre-scale bridge in the gallery.
-      for (const name of key === 'qc' ? ['qc', 'tiemen'] : [key === 'bridge' ? 'bridge_metric' : key]) addParts(name);
+      if (models.full) {
+        fullModel = models.full;
+        subject.add(...fullModel.meshes);
+        fullModel.present(title(key));
+      } else {
+        // The map has a tight hairpin around Guishan. Use the metre-scale bridge in the gallery.
+        const ensemble = { qc: ['qc', 'tiemen'], hongshan: ['hongshan', 'baotong'], bridge: ['bridge_metric'] };
+        for (const name of ensemble[key] || [key]) addParts(name);
+      }
       function addParts(name) {
         for (const part of models[name]) {
           if (part.level === 'far') continue;
@@ -261,8 +407,13 @@
           geo.setAttribute('color', new THREE.BufferAttribute(color, 3, true));
           const mesh = part.transforms ? instancedPart(geo, mat, part.transforms) : new THREE.Mesh(geo, mat);
           mesh.castShadow = mesh.receiveShadow = true;
-          if (name === 'tiemen') placeTiemen(mesh);
+          if (name === 'tiemen' && key === 'qc') placeTiemen(mesh);
           else if (name === 'qc') mesh.scale.set(.85, .92, .60);
+          else if (name === 'baotong' && key === 'hongshan') {
+            const court = ATLAS_MODELS.baotong.court;
+            mesh.position.fromArray(court);
+            mesh.scale.setScalar(court[3]);
+          }
           subject.add(mesh);
         }
       }
@@ -282,9 +433,18 @@
     const directions = {
       customs: [.5, .28, 1], watertower: [-.44, .17, 1],
       qc: [-.175, .345, 1], honglou: [.38, .35, 1],
-      tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84], yingwuzhou: [2.9, 1, 1.03],
+      tiemen: [.42, .23, 1], moshan_gate: [.19, .23, 1],
+      park_cranes: [-.48, .20, 1], park_stupa: [.37, .2, 1], park_paifang: [.25, .16, 1],
+      park_pavilion: [.21, .22, 1], park_pavilion_north: [-.21, .22, 1],
+      tower: [-1.55, .45, .6], bridge: [2.8, 1.41, 1.84],
       guiyuan: [.54, .78, 1], lake: [.48, .395, 1], wuda: [.81, .662, 1], museum: [.585, .648, 1], qintai: [.6, .74, 1]
     };
+    for (const [key, { direction: [x, y, z] }] of Object.entries(studies)) {
+      directions[key] = [x, z, -y];
+    }
+    // Show the courtyard and the street elevation across the long axis of the blocks.
+    directions.bagong = [-.92, .50, 1];
+    directions.hankouart = [.44, .37, 1];
     let current, dirty = true, resumeAt = 0, previous = 0, frameId = 0;
     const up = new THREE.Vector3(0, 1, 0);
     function fit() {
@@ -298,9 +458,18 @@
         bottom = Math.max(bottom, rise * (.5 - i / radii.length) + depth * radius);
       });
       const portrait = w < 700 && h > 520;
-      const span = Math.max(2 * Math.max(...radii) / (portrait ? .92 : .71),
+      let span = Math.max(2 * Math.max(...radii) / (portrait ? .92 : .71),
         (top + bottom) * w / h / (portrait ? .56 : h < 520 ? .70 : .75));
-      const offset = (top - bottom) / 2;
+      let offset = (top - bottom) / 2;
+      // A bridge viewed along its length barely fills the usual enclosing circle.
+      // Follow its projected rectangle while orbiting and keep a lower limit at the end view.
+      if (studies[current]?.shots || current === 'chumarket') {
+        const a = controls.getAzimuthalAngle(), c = Math.abs(Math.cos(a)), s = Math.abs(Math.sin(a));
+        const across = size.x * c + size.z * s, along = size.x * s + size.z * c;
+        span = Math.max(.39 * size.z, across / (portrait ? .88 : .70),
+          (rise + along * depth) * w / h / (portrait ? .45 : .64));
+        offset = 0;
+      }
       camera.left = -span / 2;
       camera.right = span / 2;
       camera.top = offset + span * h / w / 2;
@@ -333,11 +502,27 @@
         button.setAttribute('aria-pressed', String(button.dataset.shot === shot));
       }
     }
+    const bridgeLabels = {
+      bridge: ['钢桁梁', '桥头堡'], yingwuzhou: ['中央主塔', '双吊杆'], second: ['主塔', '横梁'], erqi: ['中塔', '桥面'],
+      yangsigang: ['塔冠', '双层桁梁'], qingchuanbridge: ['拱肋', '拱脚'], jianghanbridge: ['钢梁', '慢车道'],
+      baishazhou: ['南塔', '横梁'], tianxingzhou: ['倒 Y 塔', '铁路层'],
+      gutian: ['格构塔', '门架'], yuehu: ['原桥', '新桥'],
+      zhiyinspan: ['主墩', '步道'], changfeng: ['题名', '拱座']
+    };
     function reset() {
-      bridgeViews.hidden = current !== 'bridge';
-      selectBridgeShot('span');
-      camera.position.fromArray(directions[current] || [.54, .53, 1.28]).setLength(4);
-      controls.maxZoom = current === 'bridge' ? 54 : 6;
+      const labels = bridgeLabels[current];
+      bridgeViews.hidden = !labels;
+      if (labels) {
+        bridgeViews.setAttribute('aria-label', SITE_NAMES[current].mark + '取景');
+        bridgeViews.children[1].textContent = labels[0];
+        bridgeViews.children[2].textContent = labels[1];
+        selectBridgeShot('span');
+      }
+      const narrow = stage.clientWidth < 700 && stage.clientHeight > 520;
+      const direction = studies[current]?.shots && narrow ? [.47, .67, 1] : directions[current];
+      camera.position.fromArray(direction || [.54, .53, 1.28]).setLength(4);
+      controls.maxZoom = current === 'yingwuzhou' ? 120 : labels ? 54
+        : ATLAS_SITES[current] || COMPANION_SITES[current] ? 16 : 6;
       camera.zoom = 1;
       controls.target.setScalar(0);
       constrainView();
@@ -366,19 +551,25 @@
     };
     bridgeViews.onclick = event => {
       const shot = event.target.dataset.shot;
-      if (!shot || current !== 'bridge') return;
+      if (!shot || !bridgeLabels[current]) return;
       if (shot === 'span') {
         reset();
       } else {
-        const {at, eye, width, height} = bridgeShots[shot];
+        const {at, eye, width, height} = current === 'bridge' ? bridgeShots[shot]
+          : studies[current].shots[shot === 'pier' ? 0 : 1];
         controls.target.copy(subject.localToWorld(new THREE.Vector3(...at)));
-        camera.position.fromArray(eye).setLength(4).add(controls.target);
+        // In an orthographic view the far portal's reversed letters would sit above the nearer sign.
+        const sightline = current === 'changfeng' && shot === 'pier' ? [.086, .19, 1] : eye;
+        camera.position.fromArray(sightline).setLength(4).add(controls.target);
         camera.zoom = controls.maxZoom;
         controls.update();
         fit();
         const aspect = stage.clientWidth / stage.clientHeight;
-        const widthInMetres = Math.max(width * (aspect < 1 ? .55 : 1), height * aspect);
-        if (shot === 'pier' && aspect < 1) {
+        // Keep complete pylons below the close-up toolbar, including the
+        // taller three-tower crossings. The structural cuts remain tight.
+        const margin = shot === 'pier' && current !== 'bridge' ? 1.23 : 1;
+        const widthInMetres = Math.max(width * (aspect < 1 ? .55 : 1), height * aspect) * margin;
+        if (current === 'bridge' && shot === 'pier' && aspect < 1) {
           // A portrait crop needs a supporting pier to give the truss scale.
           const dz = -64 * subject.scale.x;
           camera.position.z += dz;
@@ -400,39 +591,70 @@
       controls.update();
       rest();
     }
-    const title = key => key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title;
-    function show(key) {
-      if (!galleryKeys.includes(key)) key = 'tower';
-      if (current !== key) mount(key);
+    const title = key => COMPANION_SITES[key]?.title ||
+      (key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title);
+    let sequence = galleryKeys;
+    async function show(key, keys = sequence) {
+      sequence = keys;
+      const request = ++ticket;
+      requested = key;
+      if (current !== key) {
+        stage.setAttribute('aria-busy', 'true');
+        try {
+          const models = await readModel(key);
+          if (ticket !== request) {
+            models.full?.dispose();
+            return;
+          }
+          mount(key, models);
+        } catch (error) {
+          if (ticket !== request) return;
+          console.error('Cannot open gallery model', key, error);
+          app.fail('这座建筑未能载入，请重新加载。');
+          return;
+        }
+      }
+      stage.setAttribute('aria-busy', 'false');
       current = key;
-      const name = title(key), i = galleryKeys.indexOf(key);
+      byId('study-open').hidden = !LANDMARK_PLATES[key];
+      const name = title(key), i = keys.indexOf(key), campus = keys === campusKeys;
+      byId('gallery-section').textContent = campus ? '高校建筑' : '建筑展厅';
+      byId('gallery-stamp').textContent = campus ? '高校' : '江城';
       document.title = name + ' · 建筑展厅 · 水墨江城';
       stage.setAttribute('aria-label', name + '三维模型');
       byId('gallery-title').textContent = name.replaceAll(' · ', '·');
       byId('gallery-title').style.setProperty('--letters', name.replaceAll(' ', '').length);
-      byId('gallery-count').textContent = String(i + 1).padStart(2, '0');
-      byId('gallery-total').textContent = galleryKeys.length;
-      byId('gallery-prev').title = '上一座 · ' + title(galleryKeys[(i + galleryKeys.length - 1) % galleryKeys.length]);
-      byId('gallery-next').title = '下一座 · ' + title(galleryKeys[(i + 1) % galleryKeys.length]);
+      byId('gallery-count').textContent = String(i + 1).padStart(campus ? 2 : 3, '0');
+      byId('gallery-total').textContent = keys.length;
+      byId('gallery-prev').title = '上一座 · ' + title(keys[(i + keys.length - 1) % keys.length]);
+      byId('gallery-next').title = '下一座 · ' + title(keys[(i + 1) % keys.length]);
       const map = new URL(location.href);
       map.searchParams.delete('gallery');
-      map.hash = 'view=' + atlasView(key);
+      map.searchParams.delete('campus');
+      if (studio) map.searchParams.set('map', '');
+      map.hash = 'view=' + (RIDGE_STUDIES[key] ? key : atlasView(key));
       byId('gallery-back').href = map.href;
-      if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
-      for (const item of list.children) item.setAttribute('aria-current', String(item.dataset.key === key));
+      const href = galleryLocation(location.href, key, campus);
+      if (location.href !== href) history.replaceState(null, '', href);
+      for (const [id, item] of entries) item.setAttribute('aria-current', String(id === key));
       reset();
       resumeAt = 0;
     }
     function step(direction) {
-      show(galleryKeys[(galleryKeys.indexOf(current) + direction + galleryKeys.length) % galleryKeys.length]);
+      show(sequence[(sequence.indexOf(requested) + direction + sequence.length) % sequence.length]);
     }
-    function fromHash() { show(location.hash.slice(1)); }
+    function fromHash() {
+      if (study.open) study.close();
+      if (index.open) index.close();
+      const { key, keys } = gallerySelection(location.hash, new URLSearchParams(location.search).has('campus'));
+      return show(key, keys);
+    }
     function animate(now) {
       if (document.hidden || app.state === 'failed') return;
       // 窗口限帧时也按实耗时间旋转，仅截断长挂起后的跳变。
       const elapsed = THREE.MathUtils.clamp(now - previous, 0, 250);
       previous = now;
-      if (!pointers.size && !index.open && spin.getAttribute('aria-pressed') === 'true' && now >= resumeAt) {
+      if (!pointers.size && !index.open && !study.open && spin.getAttribute('aria-pressed') === 'true' && now >= resumeAt) {
         // 以时间计速，每 72 秒转一周，不随显示器刷新率变化。
         camera.position.sub(controls.target).applyAxisAngle(up, -elapsed * Math.PI / 36000).add(controls.target);
         controls.update();
@@ -473,7 +695,7 @@
     controls.addEventListener('change', () => {
       constrainView();
       const polar = controls.getPolarAngle();
-      if (Math.abs(polar - lastPolar) > .0001) {
+      if (Math.abs(polar - lastPolar) > .0001 || studies[current]?.shots || current === 'chumarket') {
         fit();
         lastPolar = polar;
       }
@@ -500,27 +722,93 @@
     byId('gallery-out').onclick = () => zoom(1 / 1.2);
     byId('gallery-prev').onclick = () => step(-1);
     byId('gallery-next').onclick = () => step(1);
+    const regions = {
+      tower: '武昌', bridge: '桥梁', qc: '汉阳', tv: '汉阳', customs: '汉口', wuda: '武昌',
+      lake: '东湖', chutian: '东湖', hongshan: '武昌', watertower: '汉口', museum: '武昌',
+      honglou: '武昌', yingwuzhou: '桥梁', guiyuan: '汉阳', qintai: '汉阳'
+    };
+    const filters = byId('gallery-regions');
+    let campusFilter = false;
+    function selectRegion(region) {
+      campusFilter = region === '高校';
+      byId('gallery-index-title').textContent = campusFilter ? '高校建筑' : '全部建筑';
+      for (const tab of filters.children) tab.setAttribute('aria-pressed', String(tab.textContent === region));
+      // The high-resolution file orders its main list by package number.
+      // Keep the same campus sequence in both editions, including tab order.
+      const keys = campusFilter ? campusKeys : galleryKeys.filter(key =>
+        region === '全部' || entries.get(key).dataset.region === region);
+      list.replaceChildren(...keys.map(key => entries.get(key)));
+      index.scrollTop = 0;
+    }
+    for (const label of ['全部', '高校', '汉口', '汉阳', '武昌', '东湖', '桥梁']) {
+      const tab = document.createElement('button');
+      tab.textContent = label;
+      tab.onclick = () => selectRegion(label);
+      filters.appendChild(tab);
+    }
     byId('gallery-grid').onclick = () => {
-      if (!list.children.length) {
+      if (!entries.size) {
         for (const key of galleryKeys) {
           const button = document.createElement('button'), image = new Image();
           button.dataset.key = key;
+          button.dataset.region = ATLAS_SITES[key]?.region || COMPANION_SITES[key]?.region || regions[key];
           button.setAttribute('aria-current', String(key === current));
           image.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[key];
           image.alt = '';
-          button.append(image, title(key));
-          button.onclick = () => { index.close(); show(key); };
-          list.appendChild(button);
+          image.loading = 'lazy';
+          const name = title(key);
+          if (campusKeys.includes(key)) button.setAttribute('aria-label', name);
+          button.append(image, campusCaption(key, name));
+          button.onclick = () => { index.close(); show(key, campusFilter ? campusKeys : galleryKeys); };
+          entries.set(key, button);
         }
       }
+      selectRegion(sequence === campusKeys ? '高校' : '全部');
       index.showModal();
-      list.querySelector('[aria-current="true"]').focus();
+      const selected = list.querySelector('[aria-current="true"]');
+      selected.focus({ preventScroll: true });
+      selected.scrollIntoView({ block: 'center' });
     };
     byId('gallery-close').onclick = () => index.close();
+    const study = byId('gallery-study'), plate = byId('study-plate'), views = byId('study-views');
+    function openPlate(id) {
+      const label = studyTitles(current)[id] || '全貌';
+      plate.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[id];
+      plate.alt = title(current) + ' · ' + label;
+      byId('study-title').textContent = plate.alt;
+      for (const button of views.children) button.setAttribute('aria-pressed', String(button.dataset.view === id));
+    }
+    byId('study-open').onclick = () => {
+      views.replaceChildren();
+      for (const [id, label] of [[current, '全貌'], ...Object.entries(studyTitles(current))]) {
+        const button = document.createElement('button');
+        button.dataset.view = id;
+        button.textContent = label.split(' · ').at(-1);
+        button.onclick = () => openPlate(id);
+        views.appendChild(button);
+      }
+      openPlate(current);
+      study.showModal();
+    };
+    byId('study-close').onclick = () => study.close();
+    study.addEventListener('close', () => plate.removeAttribute('src'));
+    study.addEventListener('click', event => {
+      if (event.target === study) study.close();
+    });
+    study.addEventListener('keydown', event => {
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const buttons = [...views.children], i = buttons.findIndex(b => b.getAttribute('aria-pressed') === 'true');
+      const next = buttons[(i + buttons.length + (event.key === 'ArrowLeft' ? -1 : 1)) % buttons.length];
+      next.click();
+      next.focus();
+    });
     index.addEventListener('click', event => {
       if (event.target === index) index.close();
     });
     app.cleanups.push(() => {
+      ++ticket;
+      study.close();
       cancelAnimationFrame(frameId);
       document.removeEventListener('pointerup', release);
       document.removeEventListener('pointercancel', release);
@@ -540,7 +828,8 @@
       renderer.dispose();
     });
     motion();
-    fromHash();
+    await fromHash();
+    if (app.state === 'failed') return;
     resize();
     renderer.render(scene, camera);
     preference.addEventListener('change', motion);

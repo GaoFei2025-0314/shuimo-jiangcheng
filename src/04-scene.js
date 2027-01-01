@@ -614,7 +614,8 @@
     const dx = b.x - a.x, dz = b.z - a.z, L = Math.hypot(dx, dz);
     return [{ x: c.x - dx / L * half, z: c.z - dz / L * half }, { x: c.x + dx / L * half, z: c.z + dz / L * half }];
   };
-  const BRIDGES = [bridgeSpan(AT.bridge, bA, bB, bridgeDeckEnd * bridgeScale * bridgeLengthRatio), [yA, yB]];
+  const cityAtlas = buildAtlasSites();
+  const BRIDGES = [bridgeSpan(AT.bridge, bA, bB, bridgeDeckEnd * bridgeScale * bridgeLengthRatio), [yA, yB], ...cityAtlas.spans];
   const offBridge = (x, z, reserveApproach = true) => (!reserveApproach || (roadAt(x,z)?.distance ?? Infinity) > 8)
     && BRIDGES.every(([a, b]) => {
     const dx = b.x - a.x, dz = b.z - a.z, t = Math.max(0, Math.min(1, ((x - a.x) * dx + (z - a.z) * dz) / (dx * dx + dz * dz)));
@@ -3244,7 +3245,8 @@
              [-59.58,75.26], [-37.73,58.08], [-72.17,112.68], [-76.14,123.58]],
       apartment: [[-240.52,24.59], [-242.97,11.21], [-40.09,71.99], [-228.64,-3.27]]
     };
-    const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus))
+    const landmarks = pickables.filter(g => !['bridge', 'yingwuzhou', 'lake'].includes(g.userData.focus) && !riverSections[g.userData.focus])
+      .concat(scene.children.filter(g => g.userData.atlasGround === 'transit'))
       .map(g => { g.updateMatrixWorld(true); return new THREE.Box3().setFromObject(g).expandByScalar(2.2); });
     // 核心区遮罩只裁 district() 中被新布局占用的网格屋舍；步行保护圈以 walk 镜头和手工贴合屋位为圆心。
     cityGround.landmarkBoxes = landmarks;
@@ -3823,7 +3825,11 @@
     }
     const houseCentres = () => Object.values(lots).flat().map(({ elements: e }) => ({ x: e[12], z: e[14] }));
     lotSource = 'core';
-    buildCoreStreets({ route: districtRoute, unroute, lastPaving: () => lastPaving, houseCentres, lot: buildLot, occupied, roadAt, approachHalfWidth,
+    // The survey's 2D walking line here is replaced by a fitted stair and court
+    // sequence. Draping both over the ridge creates a second path on the cliff.
+    const reserved = (x,z,pad) => occupied(x,z,pad) ||
+      (x > 12 && x < 123 && z > -13 && z < 31 && hillOnlyTop(x,z) > LAND_Y+.65);
+    buildCoreStreets({ route: districtRoute, unroute, lastPaving: () => lastPaving, houseCentres, lot: buildLot, occupied: reserved, roadAt, approachHalfWidth,
       guards: cityGround.coreGuards, streets: cityGround.streets, landmarkAt, explain: lotRejection });
     cityGround.occupied = (x, z, radius) => occupied(x, z, radius);
     Object.assign(cityGround, { tightClear, rectsOverlap, rectToSegment });
@@ -3902,11 +3908,11 @@
       // 依街段长轴对齐屋脊。先打散街段顺序，再沿同一侧连续排屋，避免预算集中在某个区。
       // 近景批次保留完整门窗，远处用简化墙瓦，两个批次合计控制在全景 150 万面预算内。
       const fineBudget = 1210, massingBudget = 1470;
-      const frontages = streetIndex.segments.map(road => ({ road, order: rng() }));
-      frontages.sort((a,b) => a.order-b.order);
+      const surveyFrontages = streetIndex.segments.map(road => ({ road, order: rng() }));
+      surveyFrontages.sort((a,b) => a.order-b.order);
       let detailed = Object.values(lots).reduce((n, batch) => n+batch.length,0);
       lotSource = 'frontage';
-      for (const { road: { a,b,length,width,rank } } of frontages) {
+      for (const { road: { a,b,length,width,rank } } of surveyFrontages) {
         if (detailed >= fineBudget && massingMatrices.length >= massingBudget) break;
         const dx = (b.x-a.x)/length, dz = (b.z-a.z)/length;
         const yaw = Math.atan2(-dz,dx);
@@ -3924,6 +3930,8 @@
             const cover = townCover(x,z);
             if (!cover || cover.built < .34 || cover.water > .12 || cover.trees > .44 || !clearOfSites(x,z)) continue;
             const rect = { x, z, c:dx, s:-dz, hw:halfWidth*scale, hd:halfDepth*scale };
+            if (Math.hypot(x - AT.whiec.x, z - AT.whiec.z) < 90 &&
+                segDistToRings(x, z, [yangtzeUpperWest], 15) < 15) continue;
             if (streetIndex.at(x,z).some(r => rectToSegment(rect,r.a,r.b) < r.width*.5+.35)) continue;
             const h = height * (.88+.22*rng());
             if (detailed < fineBudget && focus < 320 && rank < 2) {
@@ -3932,6 +3940,127 @@
               placeMassing(x,z,angle,scale,h);
             }
           }
+        }
+      }
+
+      // 外围街坊按 OpenStreetMap 的道路转折和街区走向取舍。场馆在沙盘里略有放大，
+      // 周围的路口退到台基边。把这些街屋放在最后，不改变原来街坊的随机序列。
+      const outerRoads = [
+        // 汉口永清街，沿江大道续接原有江滩段，黄浦大街连接二桥。
+        ['解放大道', 3.1, [[-19,-484],[26,-548],[59,-591],[91,-635]]],
+        ['京汉大道', 2.2, [[-3,-470],[28,-524],[33,-537]]],
+        ['黄浦大街', 3.1, [[-24,-630],[41,-590],[89.46,-556.76]]],
+        ['永清路', 1.8, [[-18,-587],[-12,-566],[26,-548]]],
+        ['胜利街', 1.9, [[26,-450],[64,-524],[85,-560]]],
+        ['芦沟桥路', 1.8, [[28,-524],[64,-524],[94,-522]]],
+        ['沿江大道', 3.5, [[89.96,-509.38],[94,-522],[110,-566]]],
+        // 长丰桥两端沿三环线延伸。堤顶通道与厂区装卸道分开。
+        ['朝阳路', 2.8, [[-1100,-486],[-1038,-498],[-1019,-511],[-997,-562]]],
+        ['三环线北接道', 2.8, [[-1052,-577],[-1052,-548],[-1045,-527],[-1019.67,-499.80]]],
+        ['三环线南接道', 2.8, [[-985.80,-462.84],[-977,-446],[-977,-425],[-984,-381]]],
+        ['襄河堤', 1.55, [[-1073,-462],[-1042,-482],[-1036,-490],[-1030,-501]]],
+        ['襄河南路', 1.7, [[-1060,-408],[-1015,-446],[-990,-468]]],
+        ['金花路', 1.9, [[-1020,-390],[-1003,-423],[-977,-425]]],
+        ['百威路', 2.3, [[-1058,-380],[-1020,-390],[-984,-381],[-954,-377]]],
+        // 四新一带，国博大道平行于汉厅前方两股车道。
+        ['国博大道', 3.1, [[-534,401],[-516,352],[-504,313],[-481,273],[-455,257],[-432,222]]],
+        ['四新北路', 2.7, [[-535,208],[-455,257],[-395,292]]],
+        ['四新南路', 2.7, [[-590,299],[-538,330],[-497,352],[-464,375]]],
+        ['鄂渚路', 2.1, [[-567,380],[-538,330],[-517,298],[-480,242]]],
+        ['四新大道', 2.3, [[-592,231],[-541,262],[-492.5,293]]],
+        // 光谷广场六个路口顺圆形广场的外缘收头。
+        ['光谷转盘', 3.5, Array.from({ length: 49 }, (_, i) => {
+          const a = i * Math.PI / 24;
+          return [AT.opticsvalley.x + 18.6 * Math.cos(a), AT.opticsvalley.z + 18.6 * Math.sin(a)];
+        })],
+        ['珞喻路西段', 3.1, [[651,281],[673,303],[688,315],[696.6,320.1]]],
+        ['珞喻路东段', 3.1, [[731.4,325.6],[750,321],[796,316]]],
+        ['鲁磨路', 2.5, [[714.7,310.3],[718,284],[724,251]]],
+        ['民族大道', 2.6, [[711.2,347.4],[706,398]]],
+        ['光谷街', 1.9, [[728.9,338.6],[742,349],[762,361]]],
+        ['虎泉街', 2, [[694.7,331.6],[667,337],[637,339]]],
+        ['珞雄路', 1.9, [[766,319.3],[762,361],[757,400]]],
+        ['雄楚大道', 3, [[643,388],[670,396],[706,398],[757,400]]],
+        // 沌口体育中心，保留东侧入口和太子湖一侧的开敞地。
+        ['东风大道', 3.3, [[-1053,444],[-1010,385],[-975,334],[-934,281]]],
+        ['太子湖路', 2.6, [[-975,334],[-933,354],[-890,366]]],
+        ['体育路', 1.9, [[-933,354],[-937,382],[-946,409],[-954,449]]],
+        ['车城北路', 2.4, [[-1046,365],[-1029,361],[-1010,385],[-988,402],[-965,407],[-946,409],[-894,420]]],
+        ['神龙大道', 2.3, [[-1037,422],[-1018,432],[-954,449],[-897,466]]]
+      ];
+      const vergeRandom = seeded(0x20765fe);
+      for (const [name, width, path] of outerRoads) {
+        const points = path.map(([x, z]) => ({ x, z }));
+        districtRoute({ name, group: '三镇外围街廊', points, width, planted: true });
+        // 路口之间留一侧树列，分组落在路缘以外。树木生成时会再次检查房屋和树冠的间距。
+        for (let j = 1; j < points.length; j++) {
+          const { x, z } = points[j - 1], dx = points[j].x - x, dz = points[j].z - z;
+          const length = Math.hypot(dx, dz);
+          const offset = (vergeRandom() < .5 ? -1 : 1) * (width / 2 + 2.5);
+          for (let d = 5; d < length - 4; d += 9 + vergeRandom() * 5) {
+            const tx = x + (dx * d - dz * offset) / length;
+            const tz = z + (dz * d + dx * offset) / length;
+            if (!landmarkAt(tx, tz) && offBridge(tx, tz)) cityGround.verges.push({ x: tx, z: tz });
+          }
+        }
+      }
+      // 每排首尾是沿街的建筑中心。汉口沿江留出公园，长丰桥畔沿用仓库原型，
+      // 光谷与沌口在后排穿插住宅塔楼，主入口和桥面两侧保持低矮。
+      const frontages = [
+        ['highrise', 1.1, 4, [15,-548], [39,-580]],
+        ['apartment', .9, 5, [26,-579], [-7,-599]],
+        ['lane', .9, 4, [-5,-574], [18,-563]],
+        ['apartment', .96, 4, [2,-608], [29,-591]],
+        ['apartment', .65, 3, [34,-603], [13,-615]],
+        ['apartment', .78, 5, [72,-567], [43,-507]],
+        ['lane', 1.03, 8, [46,-519], [11,-458]],
+        ['apartment', .85, 3, [81,-572], [96,-604]],
+        // 长丰和黄金口两岸的工业厂房。
+        ['wharf', .68, 6, [-1095,-501], [-1049,-510]],
+        ['wharf', .85, 4, [-1100,-537], [-1056,-545]],
+        ['wharf', .85, 3, [-1070,-536], [-1078,-515]],
+        ['lane', .75, 4, [-1032,-541], [-1016,-566]],
+        ['wharf', .8, 5, [-968,-433], [-970,-390]],
+        ['wharf', .72, 5, [-957,-392], [-954,-430]],
+        ['lane', .78, 4, [-997,-414], [-1010,-392]],
+        // 四新，南北两片住宅间留出条形公园。
+        ['apartment', .93, 6, [-558,308], [-598,284]],
+        ['highrise', .89, 4, [-583,225], [-552,244]],
+        ['apartment', .86, 7, [-577,366], [-541,310]],
+        ['highrise', .75, 5, [-561,388], [-537,349]],
+        ['apartment', .84, 3, [-525,330], [-512,309]],
+        ['apartment', .95, 5, [-444,252], [-421,221]],
+        ['apartment', .77, 3, [-501,365], [-480,378]],
+        // 光谷，沿珞喻路与民族大道组织南北住宅组团。
+        ['highrise', .81, 4, [669,286], [698,304]],
+        ['apartment', .86, 5, [713,254], [705,302]],
+        ['apartment', .74, 6, [728,310], [786,305]],
+        ['highrise', .82, 3, [727,286], [752,282]],
+        ['lane', .85, 6, [656,328], [690,306]],
+        ['lane', .82, 6, [642,345], [693,340]],
+        ['apartment', .79, 5, [659,360], [700,355]],
+        ['apartment', .76, 4, [717,356], [754,371]],
+        ['lane', .85, 5, [754,386], [715,383]],
+        ['highrise', .77, 4, [769,385], [774,335]],
+        // 沌口，住宅留在东风大道两侧，低厂房放在车城北路以南。
+        ['highrise', .95, 4, [-982,327], [-954,292]],
+        ['apartment', .94, 6, [-1035,403], [-1003,358]],
+        ['apartment', .78, 6, [-995,350], [-1046,355]],
+        ['lane', .78, 6, [-1039,374], [-1068,412]],
+        ['apartment', .88, 6, [-1027,421], [-1000,386]],
+        ['apartment', .76, 6, [-1003,396], [-955,417]],
+        ['lane', .88, 6, [-951,438], [-1004,426]],
+        ['wharf', .75, 5, [-933,424], [-887,436]]
+      ];
+      const frontageRandom = seeded(0x562b2def);
+      for (const [kind, height, count, [x0, z0], [x1, z1]] of frontages) {
+        const yaw = Math.atan2(z0 - z1, x1 - x0);
+        for (let i = 0; i < count; i++) {
+          const f = i / (count - 1), offset = (frontageRandom() - .5) * 1.3;
+          const x = THREE.MathUtils.lerp(x0, x1, f) + offset * Math.sin(yaw);
+          const z = THREE.MathUtils.lerp(z0, z1, f) + offset * Math.cos(yaw);
+          const scale = .67 + frontageRandom() * .14, rise = height * (.8 + frontageRandom() * .36);
+          if (clearOfSites(x, z)) buildLot(kind, { x, z }, yaw, scale, rise);
         }
       }
 
@@ -3960,7 +4089,7 @@
       const base=earthy ? earthPath : material==='BankStone' ? M.bankStone : M.bankPath;
       const mesh=tiles.mesh(edged || riverfront ? riverfrontPavingInk(base,{slabs:edged}) : base,false);
       mesh.name = name;
-      mesh.userData.landscapeSurface = { group, name, material };
+      mesh.userData.landscapeSurface = { group, name, material, districtPaving: true };
       mesh.raycast = function () {};
       scene.add(mesh);
     }

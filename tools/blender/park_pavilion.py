@@ -126,6 +126,8 @@ def build(web=False, *, north=False):
             sides=8,
             thickness=0.157,
             pitch=0.169,
+            # The bearing above the open lantern follows the upturned soffit.
+            wall_plate=(crown, 0.408, 7.697) if label == "上檐" else None,
         )
         if not web:
             tip = Assembly("双亭 / " + label)

@@ -240,7 +240,7 @@
 
   // 在原观察方向上将各建筑八角放进画幅，四边各留 10%。
   // 多建筑分别计算，避免把远处高塔的高度套到近处建筑上，徒增留白。
-  function fittedView(base, bounds, rect, width, height, fov, fill = .8, keepAim = false) {
+  function fittedView(base, bounds, rect, width, height, fov, fill = .8, keepAim = false, minDistance = 22) {
     const back = new THREE.Vector3().copy(base.pos).sub(base.target).normalize();
     const right = new THREE.Vector3().crossVectors(new THREE.Vector3(0, 1, 0), back).normalize();
     const up = new THREE.Vector3().crossVectors(back, right);
@@ -251,7 +251,7 @@
     const tanX = tanY * width / height * (rect.right - rect.left) / width * fill;
     const tanSafeY = tanY * (rect.bottom - rect.top) / height * fill;
     // An authored composition may step back for small screens, without moving its focal point.
-    let distance = 22;
+    let distance = minDistance;
     for (const box of boxes) for (const x of [box.min.x, box.max.x]) for (const y of [box.min.y, box.max.y]) for (const z of [box.min.z, box.max.z]) {
       const v = new THREE.Vector3(x, y, z).sub(target);
       distance = Math.max(distance, v.dot(back) + Math.max(Math.abs(v.dot(right)) / tanX, Math.abs(v.dot(up)) / tanSafeY));

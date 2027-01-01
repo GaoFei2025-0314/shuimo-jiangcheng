@@ -27,12 +27,13 @@ import neighborhood
 import tower_park
 import trees
 import architecture_codec
+import atlas
 
 # Rebuilding in the same Blender MCP session should pick up edited model sources.
-for module in (mesh, bridge_profile, landmarks, bridge_metric, neighborhood, tower_park, trees, architecture_codec):
+for module in (mesh, bridge_profile, landmarks, bridge_metric, neighborhood, tower_park, trees, architecture_codec, atlas):
     importlib.reload(module)
 
-STUDIES = {**landmarks.STUDIES, **tower_park.STUDIES}
+STUDIES = {**landmarks.STUDIES, **tower_park.STUDIES, "moshan_gate": landmarks.chutian.PhoenixGate}
 
 # Blender is Z-up; the web map is Y-up. Points map (x, y, z) -> (x, z, -y).
 Y_UP = Matrix(((1, 0, 0, 0), (0, 0, 1, 0), (0, -1, 0, 0), (0, 0, 0, 1)))
@@ -296,15 +297,16 @@ def encode_scene(scene):
     return result
 
 
-def studio(scene, name):
+def studio(scene, name, study=None):
     """Soft daylight and a paper-coloured ground, kept editable with the subject."""
-    wide = name in ("bridge", "yingwuzhou")
+    wide = name in ("bridge", "yingwuzhou", "chugate", "chumarket", *atlas.BRIDGES)
     scene.render.resolution_x, scene.render.resolution_y = (1680, 700) if wide else (1120, 960)
     directions = {"tv": (.35, -1, .15), "customs": (.49, -1, .21),
                   "tower": (-1.55, -.60, .45), "bridge": (2.8, -1.35, .91),
                   "yingwuzhou": (2.9, -1.03, .89), "guiyuan": (.54, -1, .78),
                   "wuda": (.42, -1, .47)}
-    study = STUDIES.get(name)
+    study = study or STUDIES.get(name)
+    river = name in atlas.BRIDGES or (name == 'yingwuzhou' and bool(study))
     direction = Vector(study.DIRECTION if study else directions.get(name, (.54, -1.28, .53))).normalized()
     rotation = (-direction).to_track_quat("-Z", "Y")
     side, up = rotation @ Vector((1,0,0)), rotation @ Vector((0,1,0))
@@ -316,6 +318,8 @@ def studio(scene, name):
     aspect = scene.render.resolution_x / scene.render.resolution_y
     width = max(ranges[0][1]-ranges[0][0], (ranges[1][1]-ranges[1][0])*aspect) * 1.13
     cam = viewpoint(scene, "建筑全貌", target, direction, width)
+    if river:
+        cam.data.clip_end = max(12000, width * 7)
     scene.camera = cam
     world = bpy.data.worlds.new("Warm sky")
     scene.world = world
@@ -355,7 +359,8 @@ def studio(scene, name):
         light.color = (1, .887, .74)
         sun.rotation_euler = Vector((.89, .71, -.81)).to_track_quat("-Z", "Y").to_euler()
     floor = mesh.Part("Ground for studio photography", "stone")
-    floor.box((0, 0, -.56), (3600, 3600, 1))
+    floor_size = max(16000, width * 7) if river else 3600
+    floor.box((0, 0, -.56), (floor_size, floor_size, 1))
     obj = floor.finish()
     paper = bpy.data.materials.new("Studio / warm paper")
     paper.diffuse_color = getattr(study, "BACKDROP", (.76, .72, .62, 1))
@@ -368,8 +373,12 @@ def studio(scene, name):
     obj.data.materials[0] = paper
     del obj["ink_material"]
     scene.render.engine = "CYCLES"
-    scene.cycles.samples = 12
-    scene.cycles.use_denoising = True
+    scene.cycles.samples = 24 if river else 12
+    # The stays project to sub-pixel strokes on a full river crossing.
+    # A wide denoising kernel erases alternating cables and individual hangers.
+    scene.cycles.use_denoising = not river
+    if river:
+        scene.cycles.filter_width = 1.04
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
     scene.render.filepath = str(OUTPUT / (name + ".png"))
@@ -377,7 +386,7 @@ def studio(scene, name):
 
 def viewpoint(scene, name, target, direction, width, distance=None):
     lens = bpy.data.cameras.new(name)
-    lens.type, lens.ortho_scale, lens.clip_end = "ORTHO", width, 3600
+    lens.type, lens.ortho_scale, lens.clip_end = "ORTHO", width, max(3600, width * 3)
     camera = bpy.data.objects.new(name, lens)
     scene.collection.objects.link(camera)
     direction = Vector(direction).normalized()
@@ -408,20 +417,52 @@ def detail_visibility(scene, study, suffix):
                 obj.hide_render = not obj.name.split(" / ")[-1].startswith(include)
 
 
-def bake_model(name, create, render=True):
+def atlas_frame(name, scene, study):
+    """Record web extents in metres before removing the low-detail scene.
+
+    A city overview can reserve the full site, orient its cameras and place
+    trees without decompressing a single detailed mesh. Ignore buried skirts.
+    """
+    def scene_axes(v):
+        return [round(c, 3) for c in (v[0], v[2], -v[1])]
+
+    corners = [scene_axes(ob.matrix_world @ Vector(p)) for ob in scene.objects
+               if ob.type == 'MESH' for p in ob.bound_box]
+    x, y, z = zip(*corners)
+    frame = {
+        "bounds": [min(x), 0, min(z), max(x), max(y), max(z)],
+        "direction": list(study.DIRECTION),
+        "details": {f"{name}-{suffix}": label
+                    for suffix, label, *_ in study.DETAILS},
+    }
+    if name == "baotong":
+        hall = landmarks.hongshan.MAIN_HALL
+        frame["court"] = [*scene_axes(hall), hall[3]]
+    if name in atlas.BRIDGES or name == "yingwuzhou":
+        frame["shots"] = [{"at": scene_axes(at), "eye": scene_axes(eye), "width": w, "height": round(w * 680 / 1120, 2)}
+                          for _, _, at, eye, w in study.DETAILS]
+    return frame
+
+
+def bake_model(name, create, render=True, framing=None, *, variant=None):
     window = bpy.context.window
     previous_scene = window.scene
     scene = bpy.data.scenes.new("Wuhan / " + name)
     window.scene = scene
     try:
-        study = STUDIES.get(name)
-        split_web = bool(study) or name in ("tower", "qc", "tv", "customs", "watertower", "yingwuzhou")
-        if split_web:
+        study = variant or STUDIES.get(name)
+        split_web = bool(study) or name in ("tower", "qc", "tv", "customs", "watertower", "yingwuzhou", "chutian")
+        if name == "hongshan":
+            # Both views mount the same hall from its independent atlas record.
+            create(web=True, include_hall=False)
+        elif split_web:
             create(web=True)
         else:
             create()
         bpy.context.view_layer.update()
         web = encode_scene(scene)
+        if framing is not None:
+            framing.update(atlas_frame(name, scene, study))
         if split_web:
             # Render the same footprint and silhouette with joinery and surface relief.
             for obj in list(scene.objects):
@@ -445,11 +486,16 @@ def bake_model(name, create, render=True):
             scene.render.resolution_x, scene.render.resolution_y = 1120, 680
             plates["bridge-detail"] = plate(scene, "bridge-detail")
         if name in landmarks.BUILDERS or study:
-            studio(scene, name)
+            studio(scene, name, study)
             details = []
             if study:
                 for suffix, label, center, angle, width in study.DETAILS:
-                    details.append((name + "-" + suffix, viewpoint(scene, label, center, angle, width)))
+                    # Stand inside the nearest stays for the narrow tower inscriptions.
+                    distance = getattr(study, "DETAIL_DISTANCE", {}).get(suffix)
+                    details.append((name + "-" + suffix, viewpoint(scene, label, center, angle, width, distance)))
+            elif name == "chutian":
+                for suffix, label, center, angle, width in landmarks.chutian.DETAILS:
+                    details.append(("chutian-" + suffix, viewpoint(scene, label, center, angle, width)))
             elif name == "tower":
                 # Fifth-floor boards on all four faces; the west board keeps its original key.
                 for key, label, (x, y) in (("tower-plaque", "西", (-1, 0)),
@@ -482,16 +528,14 @@ def bake_model(name, create, render=True):
                                 (5.90, -49.80435, 14.77), (1, -.14, .11), 3.6)))
                 details.append(("bridge-name", viewpoint(scene, "武昌桥头「長江大橋」石刻",
                                 (5.67, 86.24, 12.652), (-1, -.075, .075), 2.61, distance=2.4)))
-            elif name == "yingwuzhou":
-                details.append(("yingwuzhou-craft", viewpoint(scene, "主缆、吊杆与边梁",
-                                (7.40, -34, 10.6), (.66, .70, .28), 11.8)))
-                details.append(("yingwuzhou-detail", viewpoint(scene, "中央主塔横梁桥名",
-                                (0, -1.09, 33.45), (.12, -1, .07), 24)))
-            mesh.save_project(scene, OUTPUT / (name + ".blend"))
-            if not render:
+            filename = name + ("_metric" if variant else "")
+            mesh.save_project(scene, OUTPUT / (filename + ".blend"))
+            if not render or (name == "yingwuzhou" and not variant):
                 return web, plates
             if name != "bridge":  # The metre-scale model supplies the main and detail plates.
                 plates[name] = plate(scene, name)
+            if name in atlas.BRIDGES or variant:
+                scene.cycles.use_denoising = True
             for key, camera in details:
                 scene.camera = camera
                 scene.render.resolution_x, scene.render.resolution_y = 1120, 680
@@ -600,33 +644,76 @@ def build(only=None, render=True):
     models.update(tower_park.BUILDERS)
     # The phoenix gate is placed independently at the foot of Moshan.
     models["moshan_gate"] = landmarks.chutian.foothill
+    if only:
+        unknown = set(only) - set(models) - set(atlas.KEYS)
+        if unknown:
+            raise ValueError(f"Unknown models: {sorted(unknown)}")
+    # Keep every secondary site as a separate deflate stream. This also lets a
+    # selected gallery item load without decoding the primary map's architecture.
+    additions = {}
+    for key in atlas.KEYS:
+        if only and key not in only:
+            continue
+        study = STUDIES[key] = atlas.study(key)
+        framing = {}
+        geometry, views = bake_model(key, study.build, render, framing)
+        additions[key] = {
+            **architecture_codec.encode_architecture({key: geometry}),
+            **framing,
+            "plates": views,
+        }
+    if additions:
+        atlas.write_archive(ROOT / "src" / "architecture-atlas.gen.js", additions)
+        print("Exported atlas models:", ", ".join(additions))
+        if only and not set(only).intersection(models):
+            return
     if only and "chutian" in only:
         only = [*only, "moshan_gate"]
     if only and "bridge" in only:
         only = [*only, "bridge_metric"]
     target = ROOT / "src" / "architecture.gen.js"
+    study_file = ROOT / "src" / "architecture-studies.gen.js"
+    study_prefix = "// Generated by tools/blender/build.py. Independent park and gallery meshes.\nconst STUDIO_MODELS = "
     plate_file = ROOT / "src" / "architecture-plates.gen.js"
     plate_prefix = "// Cycles studio views, encoded as JPEG for the offline atlas.\nconst LANDMARK_PLATES = "
     if only:
-        unknown = set(only) - set(models)
-        if unknown:
-            raise ValueError(f"Unknown models: {sorted(unknown)}")
         kept = architecture_codec.split_blocks(architecture_codec.read_source(target.read_text(encoding="utf-8")))
         text = plate_file.read_text(encoding="utf-8")
         plates = json.loads(text[len(plate_prefix):].rstrip().rstrip(";"))
+        studies = json.loads(study_file.read_text(encoding="utf-8").split("const STUDIO_MODELS = ", 1)[1].rstrip().rstrip(";"))
     else:
-        kept, plates = {}, {}
+        kept, plates, studies = {}, {}, {}
     web = {}
     for name, create in models.items():
         if only and name not in only:
             continue
-        web[name], model_plates = bake_model(name, create, render)
+        # The six park exhibits can each open in the gallery without unpacking
+        # the whole city. Keep their original metre coordinates and studio views.
+        if name in tower_park.RIDGE:
+            frame = {}
+            geometry, model_plates = bake_model(name, create, render, frame)
+            studies[name] = {**architecture_codec.encode_architecture({name: geometry}), **frame}
+        else:
+            web[name], model_plates = bake_model(name, create, render)
         plates.update(model_plates)
-    fresh = architecture_codec.split_blocks(architecture_codec.encode_architecture(web))
-    packed = architecture_codec.join_blocks({name: fresh.get(name) or kept[name] for name in models})
+    if "yingwuzhou" in web:
+        # The city compresses its deck into the river reach. Keep the two
+        # 850 m spans separate so the gallery alone pays the decoding cost.
+        import yingwuzhou_metric as suspension
+        importlib.reload(suspension)
+        frame = {}
+        geometry, images = bake_model("yingwuzhou", suspension.build, render, frame, variant=suspension)
+        studies["yingwuzhou"] = {**architecture_codec.encode_architecture({"yingwuzhou": geometry}), **frame}
+        plates.update(images)
+    order = ("yingwuzhou", *tower_park.RIDGE)
+    archive = {key: studies[key] for key in order}
+    study_file.write_text(study_prefix + json.dumps(archive, indent=2, ensure_ascii=False) + ";\n", encoding="utf-8")
+    fresh = architecture_codec.split_blocks(architecture_codec.encode_architecture(web)) if web else {}
+    packed = architecture_codec.join_blocks({name: fresh.get(name) or kept[name]
+                                             for name in models if name not in tower_park.RIDGE})
     plate_file.write_text(plate_prefix + json.dumps(plates, indent=2) + ";\n", encoding="utf-8")
     target.write_text(architecture_codec.architecture_source(packed=packed), encoding="utf-8")
-    print(f"Exported {len(web)} of {len(models)} models to {target}, {target.stat().st_size:,} bytes")
+    print(f"Exported {len(models) - len(tower_park.RIDGE)} map models, {len(archive)} independent meshes, {target.stat().st_size:,} bytes in the primary stream")
     if not only:
         bake_vegetation()
 

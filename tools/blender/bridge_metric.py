@@ -67,8 +67,8 @@ def railway(detail):
     edge = Part("Side walk handrails", "bridgeSteel")
     for x in p.TRACKS:
         bed.box((x, centre, p.LOWER+.23), (3.97, length, .71))
-        for dx in (-p.GAUGE/2, p.GAUGE/2):
-            track.box((x+dx, centre, p.LOWER+.834), (.083, length, .203))
+        for dx in p.rail_offsets(p.RAIL_HEAD):
+            track.box((x+dx, centre, p.LOWER+.834), (p.RAIL_HEAD, length, .203))
             if detail:
                 track.box((x+dx, centre, p.LOWER+.758), (.16, length, .044))
     if not detail:
@@ -256,7 +256,7 @@ def arcade(width, sites, detail):
             for i in range(1, n, 2):
                 a = pi * i / n
                 y, z = -(width/2 - 1.05)*cos(a), -11.35 + 8.92*sin(a)
-                wall.beam((side*8.735, y, z-.16), (side*8.735, y, z+.52), .029)
+                wall.beam((side*8.733, y, z-.16), (side*8.733, y, z+.52), .029)
     for part in (wall, coping):
         part.instance(sites)
 

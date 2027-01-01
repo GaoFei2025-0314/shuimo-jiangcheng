@@ -55,10 +55,42 @@
       return out;
     });
   };
+  // The coarse water mask skips the Changtian peninsula. Splice the
+  // surveyed edge into the sampled ring so the two Xingyin landings and
+  // every other Catmull-Rom sample keep their original positions.
+  // OpenStreetMap contributors, way 122750318, nodes 157–102 in reverse.
+  // Preserve the peninsula in both the water mask and the ink shoreline.
+  const tingtaoEdge = new Set();
+  function tingtaoShore(ring) {
+    const edge = [
+      [114.3706109, 30.5709308], [114.371921, 30.5719789], [114.3720893, 30.5719027], [114.3726284, 30.5718057],
+      [114.3729315, 30.5721498], [114.3733085, 30.5727875], [114.3736411, 30.5732863], [114.3741385, 30.5737709],
+      [114.3746025, 30.5740596], [114.3748922, 30.5742513], [114.3751738, 30.5742305], [114.3757735, 30.5740253],
+      [114.3760402, 30.5740203], [114.3764172, 30.5741847], [114.3767042, 30.5742124], [114.3768785, 30.5746142],
+      [114.3768624, 30.5750091], [114.3766184, 30.5753254], [114.376188, 30.575811], [114.3756072, 30.576711],
+      [114.3752612, 30.5770366], [114.3746845, 30.5775539], [114.3742768, 30.5774546], [114.374258, 30.5770228],
+      [114.3742243, 30.5765098], [114.3739013, 30.5764223], [114.3735419, 30.5764454], [114.3732319, 30.5766275]
+    ].map(([lon, lat]) => {
+      const p = geo(lon, lat), point = [p.x, p.z];
+      tingtaoEdge.add(point);
+      return point;
+    });
+    const nearest = ([x, z]) => {
+      let best = Infinity, index = 0;
+      ring.forEach(([u, v], i) => {
+        const d = (u - x) ** 2 + (v - z) ** 2;
+        if (d < best) { best = d; index = i; }
+      });
+      return index;
+    };
+    const start = nearest(edge[0]), end = nearest(edge[edge.length - 1]);
+    return [...ring.slice(0, start), ...edge, ...ring.slice(end + 1)];
+  }
   const LAKES = GEO.lakes.map((L, li) => {
     const c = new THREE.CatmullRomCurve3(chaikin(L.pts).map(p => gv(p[0], p[1], 0)), true, 'catmullrom', .5);
     const nPts = li === 0 ? L.pts.length * 6 : Math.min(240, Math.max(48, L.pts.length * 3));
-    return c.getPoints(nPts).map(p => [p.x, p.z]);
+    const ring = c.getPoints(nPts).map(p => [p.x, p.z]);
+    return li === 0 ? tingtaoShore(ring) : ring;
   });
   const LAKE = LAKES[0];
   const lakeC = geo(GEO.lakeBoat.c[0], GEO.lakeBoat.c[1]);           // 东湖主湖面中心
@@ -345,7 +377,7 @@
     field(mouth.x,mouth.z,yangtze,outlet);
     const smooth=THREE.MathUtils.smoothstep;
     const byte = v => Math.round(Math.max(0,Math.min(1,v))*255);
-    const LK = LAKES.map(L => L.filter((p, k) => k % 3 === 0));
+    const LK = LAKES.map(L => L.filter((p, k) => k % 3 === 0 || tingtaoEdge.has(p)));
     for (let j2 = 0; j2 < FLOW_H; j2++) {
       const z = WR.z + (j2 + .5) / FLOW_H * WR.h;
       for (let i2 = 0; i2 < FLOW_W; i2++) {
@@ -1034,10 +1066,8 @@
       for (let i = 0; i < n; i++) {
         const p = ring[i], q = ring[(i + 1) % n];
         const segLen = Math.hypot(q[0] - p[0], q[1] - p[1]);
-        if (acc >= spacing) {
-          sampled.push(p);
-          acc = 0;
-        }
+        if (acc >= spacing || tingtaoEdge.has(p)) sampled.push(p);
+        if (acc >= spacing) acc = 0;
         acc += segLen;
       }
       const m = sampled.length;
@@ -1182,7 +1212,7 @@
     const row = jj => crSpline(at(i - 1, jj), at(i, jj), at(i + 1, jj), at(i + 2, jj), fx);
     return Math.max(0, crSpline(row(j - 1), row(j), row(j + 1), row(j + 2), fz));
   }
-  // 三镇低地微地形网格：五重安全退让确保江岸、湖岸、引桥、15 处地标及街具高度门槛零冲突。
+  // 三镇低地微地形网格：五重安全退让确保江岸、湖岸、引桥、地标及街具高度门槛零冲突。
   const MICRO_FIELD = microField(GEO.micro);
   if (MICRO_FIELD) {
     const smooth = THREE.MathUtils.smoothstep;
@@ -1282,7 +1312,109 @@
   // 04-scene.js (centre, yaw, scale, local footprint); hill ground inside it is levelled to the
   // slope's own height at the centre, and the uphill ground falls to that terrace over a short bank.
   const BAOTONG_COURT = 2.97;
+  // Keep the measured anchor separate from the hand-drawn city's position.
+  const atlasLayout = Object.entries(ATLAS_SITES).map(([key, site]) => {
+    const measured = AT[key] = geo(...site.point);
+    const [dx, dz] = site.shift || [0, 0];
+    const at = { x: measured.x + dx, z: measured.z + dz };
+    const yaw = THREE.MathUtils.degToRad(180 - site.bearing);
+    const [x0, , z0, x1, height, z1] = ATLAS_MODELS[key].bounds;
+    return { key, at, yaw, scale: site.scale, x: [x0, x1], z: [z0, z1], height, level: site.terrace };
+  });
+
+  // These two sites share a forecourt. The plate gives both GPS fixes,
+  // while the connected city uses one local axis to align the two aprons.
+  const exhibition = atlasLayout.find(site => site.key === 'whiec');
+  const conference = atlasLayout.find(site => site.key === 'whicc');
+  if (exhibition && conference) {
+    conference.at = {
+      x: exhibition.at.x - 290 * Math.sin(exhibition.yaw) * exhibition.scale,
+      z: exhibition.at.z - 290 * Math.cos(exhibition.yaw) * exhibition.scale
+    };
+  }
+
+  // A single local scale keeps the four gateways in survey order on the enlarged ridge.
+  // The bell court moves clear of the tower plinth. Levels are in the map's exaggerated relief.
+  const ridgeSites = [
+    ['park_bell',   114.29797695, 30.54676405, 292.2, .46,  6.75, 6.5, -6.5, 6.5],
+    ['park_spring', 114.3005668,  30.5464944,  280.8, .46,  7.35, 3.5, -1.3, 1.3],
+    ['park_summer', 114.3009703,  30.5464191,  280.8, .46,  7.45, 3.5, -1.3, 1.3],
+    ['park_autumn', 114.3013896,  30.5463478,  280.8, .46,  7.45, 3.5, -1.3, 1.3],
+    ['park_winter', 114.3016736,  30.5463114,  280.8, .46,  7.10, 3.5, -1.3, 1.3],
+    ['park_yuefei', 114.30331,    30.54598,    288.0, .50,  3.25, 13, -11.2, 5]
+  ].map(([key, lon, lat, bearing, scale, level, half, back, front]) => {
+    const measured = geo(lon, lat), at = { x: measured.x * 2.4, z: measured.z * 2.4 };
+    if (key === 'park_bell') { at.x += 5.2; at.z -= 4.9; }
+    return {key, at, level, scale, yaw: THREE.MathUtils.degToRad(180-bearing),
+      x: [-half, half], z: [back,front]};
+  });
+  const ridgeCourts = atlasLayout.filter(s => s.key === 'baiyun' || s.key === 'luomei');
+  const ridgePlatforms = [...ridgeSites, ...ridgeCourts];
+  const baiyunLevel = ATLAS_SITES.baiyun.terrace, luomeiLevel = ATLAS_SITES.luomei.terrace;
+  const ridgeRoute = [
+    { x: 11.68, z: -2.13, y: 7.75 }, { x: 13.7, z: -2.2, y: 7.75 },
+    { x: 18, z: -2.4, y: ridgeSites[0].level }, { x: 29.3, z: -.2, y: ridgeSites[0].level },
+    { x: 39, z: .1, y: baiyunLevel }, { x: 48.9, z: 1.7, y: baiyunLevel },
+    { x: 57.8, z: 4.9, y: 6.6 }
+  ];
+  for (const seat of ridgeSites.slice(1)) {
+    const landing = seat.key === 'park_yuefei' ? 5.5 : 1.34;
+    for (const t of [landing, -landing]) ridgeRoute.push({
+      x: seat.at.x + t*Math.sin(seat.yaw), z: seat.at.z + t*Math.cos(seat.yaw), y: seat.level
+    });
+  }
+  const ridgeSpur = [
+    {x:54.7,z:3.8,y:baiyunLevel}, {x:54.75,z:7.3,y:6.1}, {x:55,z:14.45,y:5.5},
+    {x:55.75,z:18,y:luomeiLevel}, {x:56,z:23.5,y:luomeiLevel}
+  ];
+  function ridgeBed(x, z, grade) {
+    // Cut one continuous shelf. Projecting an entire street over the raw DEM leaves a
+    // sheer stone wall on the south face of Snake Hill rather than a walkable path.
+    if (x < 11 || x > 136 || z < -27 || z > 41) return grade;
+    for (let i=1; i<ridgeRoute.length; i++) {
+      const a = ridgeRoute[i-1], b = ridgeRoute[i];
+      if (x > b.x) continue;
+      const f = (x-a.x)/(b.x-a.x);
+      const d = Math.abs(z-THREE.MathUtils.lerp(a.z, b.z, f));
+      const amount = THREE.MathUtils.smoothstep(x, 11, 14) * (1-THREE.MathUtils.smoothstep(d, 2.6, 7));
+      grade = THREE.MathUtils.lerp(grade, THREE.MathUtils.lerp(a.y, b.y, f), amount);
+      break;
+    }
+    if (x > 49 && x < 62 && z >= ridgeSpur[0].z && z < 28) {
+      for (let i=1; i<ridgeSpur.length; i++) {
+        const a = ridgeSpur[i-1], b = ridgeSpur[i];
+        if (z > b.z && i < ridgeSpur.length-1) continue;
+        const f = THREE.MathUtils.clamp((z-a.z)/(b.z-a.z), 0, 1);
+        const d = Math.abs(x-THREE.MathUtils.lerp(a.x, b.x, f));
+        const weight = (1-THREE.MathUtils.smoothstep(d, 1.85, 5.4)) *
+          (1-THREE.MathUtils.smoothstep(z, 24.5, 28)) * THREE.MathUtils.smoothstep(z, 3.8, 5.1);
+        grade = THREE.MathUtils.lerp(grade, THREE.MathUtils.lerp(a.y, b.y, f), weight);
+        break;
+      }
+    }
+    let foundation = 0;
+    for (const seat of ridgePlatforms) {
+      const dx = x - seat.at.x, dz = z - seat.at.z;
+      const c = Math.cos(seat.yaw), s = Math.sin(seat.yaw);
+      const along = c*dx - s*dz, across = s*dx + c*dz;
+      const distance = Math.hypot(Math.max(0, Math.abs(along) - seat.x[1]*seat.scale),
+        Math.max(0, seat.z[0]*seat.scale - across, across - seat.z[1]*seat.scale));
+      // Hold the footprint and the vertices used for interpolation through the
+      // .49 rise/run slope pass. Taper the fill into the surrounding hillside.
+      foundation = Math.max(foundation, seat.level - Math.max(0, distance - 1.65) * .47);
+      const width = seat.key === 'park_bell' || seat.key === 'park_yuefei' ? 5.5 : 3.1;
+      grade = THREE.MathUtils.lerp(seat.level, grade, THREE.MathUtils.smoothstep(distance, 1.5, width));
+    }
+    return Math.max(grade, foundation);
+  }
+
+  const SEAT_APRON = 1.6, SEAT_BANK = 7;
   const landmarkSeats = [
+    // Cut into the exaggerated hillside without covering an older summit or its stairs.
+    ...atlasLayout.filter(site => site.level !== undefined).map(site => ({ ...site, apron: 3, bank: 5, fill: site.level > LAND_Y ? 4 : 0 })),
+    // 九一二操场居两院之间，与工学院同轴。保留两侧山坡，跑道内不抬坡。
+    ...atlasLayout.filter(s => s.key === 'whuadmin').map(s =>
+      ({ ...s, x: [-20, 20], z: [36, 105], level: LAND_Y, apron: 1.1, bank: 3 })),
     // The Yellow Crane Tower stands on Snake Hill's ridge, which keeps climbing east of it. Level
     // its stone terrace and both stair flights (tools/blender/tower.py: plinth 12.2, flights to
     // 15.4) and cut the eastern ridge back to that floor, so the plinth shows on every side.
@@ -1304,8 +1436,11 @@
     { at: AT.chutian, yaw: 0, scale: .82, x: [-14.3, 14.3], z: [-14.1, 12.5], drop: .64, apron: 1.2, bank: 14, fill: 22 },
     // Carry the stair shoulder down the south slope to the mountain path, clear of the lake.
     { at: AT.chutian, yaw: 0, scale: .82, x: [-6, 6], z: [12.5, 26.5], drop: .64, apron: .8, bank: 4, fill: 17 }
-  ].map(seat => ({ ...seat, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) }));
-  const SEAT_APRON = 1.6, SEAT_BANK = 7;
+  ].map(seat => {
+    const edge = Math.hypot(Math.max(...seat.x.map(Math.abs)), Math.max(...seat.z.map(Math.abs)));
+    const reach = edge * seat.scale + (seat.apron ?? SEAT_APRON) + Math.max(seat.bank ?? SEAT_BANK, seat.fill ?? 0);
+    return { ...seat, reach, cos: Math.cos(seat.yaw), sin: Math.sin(seat.yaw) };
+  });
   const hillRise = h => {
     const toe = THREE.MathUtils.smoothstep(h, .04, 1.45);
     return LAND_Y + (.03+h)*toe - .075*(1-toe);
@@ -1320,6 +1455,7 @@
   function cutForSeats(field, x, z, y) {
     for (const seat of landmarkSeats) {
       const dx = x-seat.at.x, dz = z-seat.at.z;
+      if (Math.abs(dx) > seat.reach || Math.abs(dz) > seat.reach) continue;
       const u = (seat.cos*dx-seat.sin*dz)/seat.scale, v = (seat.sin*dx+seat.cos*dz)/seat.scale;
       const outside = Math.hypot(Math.max(0, seat.x[0]-u, u-seat.x[1]), Math.max(0, seat.z[0]-v, v-seat.z[1]))*seat.scale;
       const apron = seat.apron ?? SEAT_APRON, bank = seat.bank ?? SEAT_BANK, fill = seat.fill ?? 0;
@@ -1356,7 +1492,8 @@
       const coast = groundSampler(coastGround, x, z);
       const y = dormTerrace == null ? hillRise(h) : luojiaRise(hillRise(h), dormTerrace);
       pos[k] = x - pk.x;
-      const grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
+      let grade = cutForSeats(f, x, z, guishan ? cutForQingchuan(x,z,y) : y);
+      if (sheshan) grade = ridgeBed(x, z, grade);
       // A seat that fills its footing keeps the hill there even where the shore bank would take over;
       // likewise let Guishan's steep bridgehead bluff (away from Qingchuan's low quay) rise cleanly behind the revetment.
       const filled = grade > y+.05;
@@ -1518,8 +1655,10 @@
     }
   })();
 
-  // Keep a continuous low corridor through the distant washes, including the eastward bend.
-  function riverClearance(x, z) {
+  // The painted ridges extend into the outer campuses. Lower the actual mesh
+  // around them, including a camera setback and a full grid cell of margin.
+  const ridgeCampuses = atlasLayout.filter(s => ATLAS_SITES[s.key].campus).map(s => s.at);
+  function ridgeClearance(x, z) {
     let clearance = Infinity;
     for (const river of [YZ, HAN]) for (let i = 0; i < river.s.length-1; i += 3) {
       const a = river.s[i], b = river.s[Math.min(i+3,river.s.length-1)];
@@ -1528,7 +1667,12 @@
       const across = Math.hypot(x-a.p.x-t*dx,z-a.p.z-t*dz);
       clearance = Math.min(clearance, across-THREE.MathUtils.lerp(a.w,b.w,t));
     }
-    return THREE.MathUtils.smoothstep(clearance, 35, 280);
+    let height = THREE.MathUtils.smoothstep(clearance, 35, 280);
+    for (const at of ridgeCampuses) {
+      if (Math.abs(at.z-z) > 240 || Math.abs(at.x-x) > 240) continue;
+      height = Math.min(height, THREE.MathUtils.smoothstep(Math.hypot(at.x-x, at.z-z), 112, 240));
+    }
+    return height;
   }
 
   // 远山：层层淡出，烘托「烟波浩渺」
@@ -1569,7 +1713,7 @@
         const peaks = .94 + .17 * ridgeNoise(station / 180) + .14 * folds;
         const shoulder = 1 - THREE.MathUtils.smoothstep(Math.abs(along), .30, 1);
         const flank = shoulder * (1 - across * across) ** 2;
-        vertices.setXYZ(j, along * radius, flank * peaks * riverClearance(worldX, worldZ), offsetZ);
+        vertices.setXYZ(j, along * radius, flank * peaks * ridgeClearance(worldX, worldZ), offsetZ);
       }
       geometry.computeVertexNormals();
       const ridge = new THREE.Mesh(geometry, mat);

@@ -12,12 +12,16 @@ from gardens import Assembly, arcade_body, circular, flight, loft, slab, timber_
 from mesh import Part, placement
 from roofwork import swept, tablet
 
+# The pagoda and the hall use independent metric frames. Give the complete
+# double eaves and two landings their own bay in the miniature precinct.
+MAIN_HALL = (0, -18.10, 2.28, .305)
+GATE = -29.10
 BASE = 2.21
 REFERENCE = (44.1, -90, (0, 0, BASE))
 DIRECTION = (0.48, -1, 0.31)
 DETAILS = (
     ("spire", "洪山宝塔 · 铜刹与石檐", (0, 0, 37.46), (0.21, -1, 0.058), 32.7),
-    ("door", "宝通禅寺 · 山门与石阶", (0, -21.15, 4.676), (-0.147, -1, 0.113), 19.48),
+    ("door", "宝通禅寺 · 山门与石阶", (0, GATE + 1.4, 4.676), (-0.147, -1, 0.113), 19.48),
 )
 EXPOSURE = 0.25
 HALF = pi / 8
@@ -234,9 +238,9 @@ def crown(site, web, z):
             patina.cylinder(x, 0, z + 5.07, z + 5.27, 0.083, 12)
 
 
-def precinct(site, web, gate, main, ancestor):
+def precinct(site, web, gate, ancestor):
     # The actual gate is a high central arch flanked by lower ochre wings.
-    y = -22.55
+    y = GATE
     wall = site.part("宝通禅寺 · 山门", "ochre")
     arcade_body(wall, 0, 4.61, y - 1.147, y + 1.147, gate, gate + 1.547, 1.875, gate + 5.78)
     paint = site.part("宝通禅寺 · 青碧彩画", "cobalt")
@@ -302,59 +306,7 @@ def precinct(site, web, gate, main, ancestor):
     for x in (-4.443, 4.443):
         trim.box((x, y, gate + 4.936), (3.44, 0.245, 0.219))
     trim.box((0, y, gate + 6.513), (5.07, 0.275, 0.238))
-    label = "大雄宝殿"
-    timber_frame(site, label, 0, -16.95, 12.32, 3.67, main, 3.95, 5, wall="timber", style="vermilion")
-    slab(paint, 0, -16.95, 12.48, 3.84, main + 3.076, main + 3.922)
-    swept(
-        site,
-        label,
-        web,
-        0,
-        -16.95,
-        main + 3.92,
-        (14.71, 5.78),
-        (10.91, 2.91),
-        0.968,
-        0.623,
-        tile="roofGold",
-        ridge="glaze",
-        fascia="glaze",
-        soffit="shadow",
-    )
-    timber_frame(
-        site,
-        label + "上檐",
-        0,
-        -16.95,
-        11.16,
-        3.19,
-        main + 4.947,
-        2.19,
-        5,
-        wall="vermilion",
-        style="vermilion",
-    )
-    slab(paint, 0, -16.95, 11.48, 3.45, main + 6.536, main + 7.232)
-    swept(
-        site,
-        label + "上檐",
-        web,
-        0,
-        -16.95,
-        main + 7.08,
-        (13.74, 5.49),
-        (9.02, 0.19),
-        1.731,
-        0.863,
-        tile="roofGold",
-        ridge="glaze",
-        fascia="glaze",
-        soffit="shadow",
-    )
-    trim.box((0, -16.95, main + 8.817), (9.176, 0.328, 0.25))
-    slab(paint, 0, -16.95, 11.247, 3.293, main + 4.67, main + 4.957)
     trim.box((0, -11.48, ancestor + 3.95), (4.14, 0.24, 0.22))
-    tablet(site, web, "大雄寶殿", (0, -18.751, main + 6.232), 2.53, 0.78, face="plaqueInk")
     timber_frame(site, "祖师殿", 0, -11.48, 6.26, 2.18, ancestor, 2.69, 3, wall="ochre", style="vermilion")
     swept(
         site,
@@ -371,10 +323,11 @@ def precinct(site, web, gate, main, ancestor):
         ridge="glaze",
         fascia="timber",
         soffit="shadow",
+        wall_plate=(site.part("祖师殿 · 承檐", "timber"), 0.505, ancestor + 2.527),
     )
 
 
-def build(web=False):
+def build(web=False, *, include_hall=True):
     site = Assembly("洪山")
     tower(site, web)
     foundation = site.part("洪山 · upper hillside terrace and tower plinth", "stone")
@@ -385,36 +338,39 @@ def build(web=False):
     tablet = site.part("洪山摩崖 · carved stone marker", "cityShade")
     slab(tablet, -3.7, -10.22, 1.33, 0.66, 1.50, 1.78)
     tablet.box((-3.7, -10.22, 2.51), (0.98, 0.42, 1.51))
-    gate_floor, main_floor, ancestor_floor = 0.85, 2.28, 3.82
+    gate_floor, main_floor, ancestor_floor = 0.85, MAIN_HALL[2], 3.82
     lower = site.part("宝通寺山门 · lower stone terrace", "stone")
     middle = site.part("大雄宝殿 · middle stone terrace", "stone")
     upper = site.part("祖师殿 · upper stone terrace", "stone")
     # Foundation bottoms follow the terrainTop samples converted to this model's local axes.
     # Open a stair bay in the nose of the gate terrace and retain both grounded wings.
     for x in (-4.435, 4.435):
-        slab(lower, x, -24.30, 4.23, 1.05, -3.85, gate_floor)
-    slab(lower, 0, -22.025, 13.1, 3.50, -3.85, gate_floor)
-    slab(middle, 0, -16.95, 17.2, 5.05, -3.85, main_floor)
+        slab(lower, x, GATE - 1.75, 4.23, 1.05, -3.85, gate_floor)
+    slab(lower, 0, GATE + .525, 13.1, 3.50, -3.85, gate_floor)
+    slab(middle, 0, -19.365, 17.2, 10.97, -3.85, main_floor)
     base = [(-4.5, -13.19, -3.92), (4.5, -13.19, -3.727), (4.5, -9.77, -3.11), (-4.5, -9.77, -3.451)]
     upper.solid(
         base + [(x, y, ancestor_floor) for x, y, _ in base],
         [(0, 3, 1), (1, 3, 2), (4, 5, 6, 7), (0, 1, 5, 4), (1, 2, 6, 5), (2, 3, 7, 6), (3, 0, 4, 7)],
     )
     steps = site.part("宝通寺 · stone stairs between terraces", "stone")
-    slab(steps, 0, -24.30, 4.64, 1.05, -3.85, -0.13)
-    flight(steps, 0, -25.10, 4.64, 1.325, -0.13, gate_floor, 5)
-    slab(steps, 0, -19.875, 4.64, 0.80, -3.85, gate_floor)
-    flight(steps, 0, -21.02, 4.64, 1.545, gate_floor, main_floor, 5)
-    slab(steps, 0, -13.8075, 4.22, 1.235, -3.85, main_floor)
-    flight(steps, 0, -14.95, 4.22, 1.76, main_floor, ancestor_floor, 6)
+    slab(steps, 0, GATE - 1.75, 4.64, 1.05, -3.85, -0.13)
+    flight(steps, 0, GATE - 2.55, 4.64, 1.325, -0.13, gate_floor, 5)
+    slab(steps, 0, -25.84, 3.85, 1.98, -3.85, gate_floor)
+    flight(steps, 0, -27.64, 3.85, 1.54, gate_floor, main_floor, 5)
+    slab(steps, 0, -25.475, 3.85, 1.25, gate_floor, main_floor)
+    # At the back the hall landing is 4.087 m above its datum.
+    rear = main_floor + 4.087 * MAIN_HALL[3]
+    slab(steps, 0, -13.535, 2.46, .69, -3.85, rear)
+    flight(steps, 0, -13.88, 2.46, .69, rear, ancestor_floor, 2)
     # Side walks lead straight from the middle terrace to the tower landing.
     for x in (-5.5, 5.5):
-        slab(steps, x, -12.0275, 2.1, 4.795, -3.85, 2.21)
+        slab(steps, x, -11.7525, 2.1, 4.255, -3.85, 2.21)
 
-    precinct(site, web, gate_floor, main_floor, ancestor_floor)
+    precinct(site, web, gate_floor, ancestor_floor)
     lions = site.part("宝通寺 · paired stone lions and plinths", "stone")
     for x in (-2.72, 2.72):
-        y = -24.078
+        y = GATE - 1.528
         z = gate_floor
         slab(lions, x, y, 1.19, 1.35, z, z + 0.38)
         slab(lions, x, y, 1.06, 1.19, z + 0.38, z + 0.57)
@@ -427,11 +383,24 @@ def build(web=False):
     flanks = site.part("宝通寺 · yellow flank walls", "ochre")
     caps = site.part("宝通寺 · coping tiles", "ink")
     for s in (-1, 1):
-        slab(flanks, s * 9.48, -17.506, 0.56, 10.35, -0.165, 3.17)
-        slab(caps, s * 9.48, -17.506, 0.76, 10.44, 3.15, 3.362)
+        slab(flanks, s * 9.48, -20.781, 0.56, 16.90, -0.165, 3.17)
+        slab(caps, s * 9.48, -20.781, 0.76, 16.99, 3.15, 3.362)
 
     objects = site.finish()
     for obj in objects:
         if any(v.co.z < -1 for v in obj.data.vertices):
             obj["terrain_skirt"] = True
+    if include_hall:
+        import bpy
+        from mathutils import Matrix
+        import baotong
+
+        before = set(bpy.context.scene.objects)
+        baotong.build(web=web)
+        bpy.context.view_layer.update()
+        court = Matrix.Translation(MAIN_HALL[:3]) @ Matrix.Scale(MAIN_HALL[3], 4)
+        for obj in bpy.context.scene.objects:
+            if obj not in before:
+                obj.matrix_world = court @ obj.matrix_world
+                objects.append(obj)
     return objects
