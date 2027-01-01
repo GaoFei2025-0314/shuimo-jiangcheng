@@ -2482,6 +2482,7 @@
   await cityAtlas.focus(activeView);
   // ?debug 时把内部状态挂出来，供浏览器里核对；正常访问不暴露。就绪与否仍以 app.ready() 置的 window.__ready 为准
   if (/[?&]debug\b/.test(location.search)) window.__dbg = {
+    campusGrounds: cityAtlas.campusGrounds,
     get slowRaster() { return slowRaster; },
     get pixelRatio() { return renderer.getPixelRatio(); },
     get printMSAA() { return inkPrinter?.multisample ?? false; },

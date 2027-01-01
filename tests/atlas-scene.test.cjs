@@ -24,13 +24,14 @@ function mapSites() {
     read('architecture-sites'), read('architecture-atlas.gen'), read('architecture-codec'),
     read('architecture-geometry'),
     read('01-core').slice(read('01-core').indexOf('const dummy = new THREE.Object3D()')),
-    'const M = new Proxy({}, { get: () => material }), architectureMaterials = M, inkMat = () => material, vergeWash = () => material;',
+    'const M = new Proxy({}, { get: () => material }), architectureMaterials = M, inkMat = () => new THREE.ShaderMaterial(), vergeWash = () => material;',
     read('architecture-ink'),
     'const bridgeFinishes = {}, landmarkFinishes = {}, glassTowerFinishes = {}, specialFinishes = {};',
     'const scene = new THREE.Scene(), laneFoliage = new THREE.Texture(), app = { cleanups: [], fail(e) { throw Error(e); } };',
     'let sceneDirty = false;',
     read('03-terrain').split('  const FLOW_H')[0],
     part('03-terrain', '  const VEX =', '  // Restore Snake Hill'),
+    part('03-terrain', '  const ridgeCampuses =', '  function cityEdgeTexture('),
     part('02-landmarks', 'function architectureParts(', '  /* ── 舟船'),
     part('04-scene', 'const pickables = []', '// 大桥轴线'),
     "const hongshan = place(new THREE.Group(), AT.hongshan, .74, 0, '洪山宝塔', 'hongshan');",
@@ -38,7 +39,7 @@ function mapSites() {
     part('05-runtime', 'function orbit(', 'const wudaAt'),
     ...['gude', 'station', 'campus', 'chu', 'transit', 'hankou', 'expo', 'eastlake'].map(name => read('04-' + name + '-grounds')),
     read('04-atlas'),
-    'return { ...buildAtlasSites(), onLand, ATLAS_MODELS, ATLAS_SITES, atlasLayout, hongshan, app, scene };'
+    'return { ...buildAtlasSites(), distantRidgeMeshes, onLand, ATLAS_MODELS, ATLAS_SITES, atlasLayout, hongshan, app, scene };'
   ].join('\n');
   return compileFunction(source, ['THREE', 'material'])({ ...THREE, BufferGeometryUtils: BGU }, material);
 }
@@ -121,4 +122,80 @@ test('the city gives every exhibit a grounded, navigable location and releases s
   assert.equal(temple.detail.parent, temple.base);
   for (const fn of app.cleanups) fn();
   assert.equal(temple.detail, null);
+});
+
+test('campus paths stay on land, stream with the building and export even outside the view', async () => {
+  const { sites, focus, campusGrounds, onLand, scene, ATLAS_SITES } = mapSites();
+  const plots = [...sites.values()].filter(s => s.createGrounds);
+  assert.equal(plots.length, 24);
+  assert.ok(plots.every(s => ATLAS_SITES[s.key].campus && !s.detail));
+  // The water must reach the shore under the glazed link, between the two footings.
+  const library = sites.get('wpu').base;
+  const stone = library.children.filter(mesh => mesh.userData.materialKey === 'BankStone');
+  const bearing = (x, z) => {
+    const start = library.localToWorld(new THREE.Vector3(x, 1, z));
+    const down = new THREE.Raycaster(start, new THREE.Vector3(0, -1, 0));
+    return down.intersectObjects(stone).length > 0;
+  };
+  assert.ok(bearing(-4, 22) && bearing(35, 30), 'the reading room and east pier reach the ground');
+  assert.ok(!bearing(35, 17) && !bearing(16, 27), 'no stone slab in the water courtyard');
+  const active = plots.find(s => s.key === 'wids');
+  await focus(active.key);
+  const live = active.detail.children.find(o => o.userData.atlasGround === 'campus');
+  assert.ok(live);
+  const exported = campusGrounds();
+  assert.equal(exported.length, plots.length);
+  assert.equal(new Set(exported.map(o => o.name)).size, plots.length);
+  assert.equal(scene.children.some(o => o.userData.atlasGround === 'campus'), false);
+  const copy = exported.find(o => o.name === live.name);
+  assert.notEqual(copy, live);
+  assert.ok(copy.matrixWorld.elements.every((v, i) => Math.abs(v - live.matrixWorld.elements[i]) < 1e-6));
+
+  for (const plot of exported) {
+    assert.equal(plot.parent, null);
+    assert.equal(plot.userData.atlasGround, 'campus');
+    const materials = new Set();
+    for (const mesh of plot.children) {
+      const { geometry, userData } = mesh;
+      const { position, vergeCover } = geometry.attributes;
+      assert.ok(userData.materialKey && position.count && position.array.every(Number.isFinite), plot.name);
+      materials.add(userData.materialKey);
+      if (vergeCover) {
+        assert.equal(vergeCover.count, position.count);
+        assert.ok(vergeCover.array.every(v => v >= 0 && v <= 1));
+        assert.ok(geometry.index.count && geometry.index.array.every(i => i < position.count));
+      }
+      const p = new THREE.Vector3();
+      for (let i = 0; i < position.count; i++) {
+        p.fromBufferAttribute(position, i).applyMatrix4(mesh.matrixWorld);
+        assert.ok(onLand(p.x, p.z), plot.name);
+      }
+    }
+    for (const material of ['PaperFoliage', 'BankGrass', 'Path']) assert.ok(materials.has(material), plot.name);
+  }
+  const disposed = new Set();
+  for (const mesh of live.children) mesh.geometry.addEventListener('dispose', () => disposed.add(mesh));
+  await focus('gude');
+  assert.equal(disposed.size, live.children.length);
+  assert.equal(active.detail, null);
+  assert.equal(active.overview.parent, active.base);
+});
+
+test('the decorative ridges leave the whole orbit of each campus unobstructed', () => {
+  const { sites, distantRidgeMeshes } = mapSites();
+  assert.ok(distantRidgeMeshes.length);
+  distantRidgeMeshes.forEach(ridge => ridge.updateMatrixWorld(true));
+  const ray = new THREE.Raycaster();
+  for (const site of sites.values()) {
+    if (!site.createGrounds) continue;
+    const { target } = site.view;
+    for (let i = 0; i < 24; i++) {
+      const angle = i * Math.PI / 12;
+      const direction = new THREE.Vector3(Math.cos(angle), .28, Math.sin(angle)).normalize();
+      const eye = target.clone().addScaledVector(direction, 124);
+      ray.set(eye, direction.negate());
+      ray.far = 124;
+      assert.equal(ray.intersectObjects(distantRidgeMeshes).length, 0, site.key + ' at ' + i*15);
+    }
+  }
 });

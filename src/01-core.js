@@ -1287,7 +1287,7 @@
       #endif
       #ifdef RIDGE_CLOUD
         // 露出的山腹用减色水墨，山腰云断留白，山脚让平原或后层山色透出。
-        float ridgeCover = smoothstep(.04, .62, vRidge.x);
+        float ridgeCover = smoothstep(.04, .62, vRidge.x) * smoothstep(65., 180., vD);
         float ridgeCloud = smoothstep(.38, .76, vnoise(vW.xz * .0038 + vec2(2.4, 8.1)))
           * (1. - smoothstep(.18, .44, abs(vRidge.x - .32)));
         col = mix(col, uFog, .18 + .36 * (1. - ridgeCover) + ridgeCloud * .28);

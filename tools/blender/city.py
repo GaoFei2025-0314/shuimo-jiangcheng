@@ -533,7 +533,7 @@ def validate_landmarks(capture):
     supports = {key: 2 if key in atlas.BRIDGES else 1 for key in atlas.KEYS}
     if dict(sites) != supports:
         raise ValueError(f"Incomplete foundations or approaches: {dict(sites)}")
-    precincts = {"gude": 1, "wuhanstation": 1, "chu": 1, "whu": 3, "transit": 2, "hankou": 9, "expo": 1, "eastlake": 2}
+    precincts = {"gude": 1, "wuhanstation": 1, "chu": 1, "whu": 3, "transit": 2, "hankou": 9, "expo": 1, "eastlake": 2, "campus": 24}
     if grounds.keys() != precincts.keys() or dict(grounds) != capture.get("atlasGrounds"):
         raise ValueError(f"Incomplete site grounds: {dict(grounds)}")
     for key, count in precincts.items():

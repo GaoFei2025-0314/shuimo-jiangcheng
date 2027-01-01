@@ -42,12 +42,13 @@ class HandoffTests(unittest.TestCase):
                       "park_pavilion", "park_pavilion_north", "park_cranes", "park_bell",
                       "park_spring", "park_summer", "park_autumn", "park_winter", "park_yuefei")
         self.assertEqual(tuple(sites), (*KEYS, *ORIGINAL, *companions))
-        self.assertEqual(len(sites), 100)
+        self.assertEqual(len(sites), 124)
         for key in companions:
             self.assertIn(sites[key]["view"], sites)
             self.assertEqual(sites[key]["region"], sites[sites[key]["view"]]["region"])
         self.assertEqual(len(set(s["title"] for s in sites.values())), len(sites))
         self.assertEqual(sum(s["region"] == "桥梁" for s in sites.values()), 13)
+        self.assertEqual(sum(key == "wuda" or bool(site.get("campus")) for key, site in sites.items()), 30)
         self.assertEqual(sites["qc"]["title"], "晴川阁 · 铁门关")
         self.assertEqual(sites["lake"]["title"], "东湖 · 行吟阁")
 
@@ -59,14 +60,16 @@ class HandoffTests(unittest.TestCase):
         self.assertEqual(tuple(groups), tuple(sites))
         self.assertEqual([views[0] for views in groups.values()], list(sites))
         keys = [key for views in groups.values() for key in views]
-        self.assertEqual(len(set(keys)), 311)
-        self.assertEqual(len(keys), 311)
+        self.assertEqual(len(set(keys)), 408)
+        self.assertEqual(len(keys), 408)
         self.assertEqual(groups["chumarket"], ["chumarket", "chumarket-portal", "chumarket-lane",
                                                "chumarket-terrace", "chumarket-shops", "chumarket-lattice"])
         self.assertIn("chutian-phoenix", groups["chutian"])
         self.assertIn("whugate-name", groups["whugate"])
         self.assertIn("tower-plaque-north", groups["tower"])
         self.assertIn("park_stupa-lotus", groups["park_stupa"])
+        self.assertEqual(groups["wbu"], ["wbu", "wbu-ripple", "wbu-terrace", "wbu-entry"])
+        self.assertIn("whxy-light", groups["whxy"])
         self.assertNotIn("tower-park", keys)
         self.assertNotIn("gude-reference-front", keys)
 

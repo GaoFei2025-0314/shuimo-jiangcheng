@@ -30,7 +30,7 @@ def collect(scene, name, objects):
 
 
 def reference(scene, key, registration):
-    """Uniformly scale the Tripo unit cube, then align the base and entry axis."""
+    """Fit the original to the study's local axes and measured dimensions."""
     source = OUTPUT / (key + "-multiview.glb")
     if not source.is_file():
         return
@@ -39,7 +39,8 @@ def reference(scene, key, registration):
     imported = [o for o in scene.objects if o not in before]
     if not any(o.type == "MESH" for o in imported):
         raise ValueError(f"No comparison mesh in {source}")
-    group = collect(scene, "参考 · Tripo 多视图原模 · " + key, imported)
+    kind = "单图" if key == "cugmain" else "多视图"
+    group = collect(scene, f"参考 · Tripo {kind}原模 · {key}", imported)
     if isinstance(registration, Matrix):
         # Bridge scans may pitch relative to the water. Register the measured
         # tower pair as one rigid frame before fitting the uniform span scale.
@@ -215,6 +216,7 @@ def package(key):
     study = STUDIES.get(key) or atlas.study(key)
     bpy.ops.wm.open_mainfile(filepath=str(OUTPUT / (key + ".blend")))
     refs = [(getattr(study, "REFERENCE_KEY", key), study.REFERENCE)]
+    refs.extend(getattr(study, "EXTRA_REFERENCES", ()))
     package_scene(key, study.__doc__.splitlines()[0], refs,
                   contact=key in atlas.KEYS or key in tower_park.STUDIES or key in ("tiemen", "moshan_gate"))
 

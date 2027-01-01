@@ -4,7 +4,7 @@ The local entrance axis faces -Y, corresponding to +Z in the web scene.
 Building dimensions follow the existing map scale. Ornament is simplified from
 photographs, and the secondary buildings are brought closer to their landmarks.
 """
-from math import ceil, cos, hypot, pi, sin
+from math import ceil, cos, hypot, pi, sin, tau
 
 from mesh import Part
 import qingchuan
@@ -66,6 +66,25 @@ def loft(part, rings, cap=True):
         faces.extend((tuple(reversed(range(size))),
                       tuple(range((len(rings) - 1) * size, len(rings) * size))))
     part.solid([point for ring in rings for point in ring], faces)
+
+
+def annulus(part, radius, width, bottom, top, n, *, center=(0, 0), square=False):
+    """Closed soffit, upper deck and through-hole with a common sampled rim."""
+    x, y = center
+    vertices = []
+    for i in range(n):
+        a = tau*i/n
+        c, s = cos(a), sin(a)
+        outer = width/max(abs(c), abs(s)) if square else width
+        vertices.extend((x + r*c, y + r*s, z) for r, z in
+                        ((radius, bottom), (outer, bottom), (outer, top), (radius, top)))
+    faces = []
+    for j in range(n):
+        for k in range(4):
+            a, b = j*4, ((j+1) % n)*4
+            q = (k+1) % 4
+            faces.append((a+k, b+k, b+q, a+q))
+    part.solid(vertices, faces)
 
 
 def circular(part, x, y, profile, sides=8, angle=0, sy=1):

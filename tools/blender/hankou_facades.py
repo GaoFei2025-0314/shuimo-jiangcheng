@@ -57,7 +57,7 @@ def panel(part, x, z, width, height, depth, out, web):
 
 
 def casement(name, web, width, height, *, rise=0, cols=2, rows=(.68,),
-             glass="deepGlass", frame="ink", stone="paleGranite", trim=.0, sill=True):
+             glass="deepGlass", frame="ink", stone="paleGranite", trim=.0, sill=True, bar_inset=0):
     """A sash with its origin at the sill. The masonry may follow an arch."""
     bay = Repeat(name)
     panes = bay.part("玻璃", glass)
@@ -82,14 +82,19 @@ def casement(name, web, width, height, *, rise=0, cols=2, rows=(.68,),
         panel(panes, 0, h / 2, w, h, .09, .05, web)
         if trim:
             panel(dress, 0, h + trim / 2, w + 2 * trim, trim, .17, .16, web)
+    # On sill-less windows the exposed bar ends can sit inside the glass
+    # height. Keep the flat map panes and their mullions at full height.
+    inset = 0 if web else bar_inset
+    bar_height = h - 2 * inset
     if not web:
         for side in (-1, 1):
-            panel(bars, side * (w - .07) / 2, h / 2, .083, h, .084, .123, False)
+            panel(bars, side * (w - .07) / 2, h / 2, .083, bar_height, .084, .123, False)
             if trim and not rise:
                 panel(dress, side * (w + trim) / 2, h / 2, trim, h, .16, .14, False)
-            panel(bars, 0, (h - .067) * (side + 1) / 2 + .033, w, .066, .07, .11, False)
+            rail_z = (h - .067) * (side + 1) / 2 + .033 - side * inset
+            panel(bars, 0, rail_z, w, .066, .07, .11, False)
     for i in range(1, cols):
-        panel(bars, w * (i / cols - .5), h / 2, .071 if not web else .095, h, .081, .118, web)
+        panel(bars, w * (i / cols - .5), h / 2, .071 if not web else .095, bar_height, .081, .118, web)
     for row in rows:
         panel(bars, 0, row * h, w, .076 if not web else .10, .073, .111, web)
     if sill:

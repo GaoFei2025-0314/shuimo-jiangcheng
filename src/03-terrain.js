@@ -1655,8 +1655,10 @@
     }
   })();
 
-  // Keep a continuous low corridor through the distant washes, including the eastward bend.
-  function riverClearance(x, z) {
+  // The painted ridges extend into the outer campuses. Lower the actual mesh
+  // around them, including a camera setback and a full grid cell of margin.
+  const ridgeCampuses = atlasLayout.filter(s => ATLAS_SITES[s.key].campus).map(s => s.at);
+  function ridgeClearance(x, z) {
     let clearance = Infinity;
     for (const river of [YZ, HAN]) for (let i = 0; i < river.s.length-1; i += 3) {
       const a = river.s[i], b = river.s[Math.min(i+3,river.s.length-1)];
@@ -1665,7 +1667,12 @@
       const across = Math.hypot(x-a.p.x-t*dx,z-a.p.z-t*dz);
       clearance = Math.min(clearance, across-THREE.MathUtils.lerp(a.w,b.w,t));
     }
-    return THREE.MathUtils.smoothstep(clearance, 35, 280);
+    let height = THREE.MathUtils.smoothstep(clearance, 35, 280);
+    for (const at of ridgeCampuses) {
+      if (Math.abs(at.z-z) > 240 || Math.abs(at.x-x) > 240) continue;
+      height = Math.min(height, THREE.MathUtils.smoothstep(Math.hypot(at.x-x, at.z-z), 112, 240));
+    }
+    return height;
   }
 
   // 远山：层层淡出，烘托「烟波浩渺」
@@ -1706,7 +1713,7 @@
         const peaks = .94 + .17 * ridgeNoise(station / 180) + .14 * folds;
         const shoulder = 1 - THREE.MathUtils.smoothstep(Math.abs(along), .30, 1);
         const flank = shoulder * (1 - across * across) ** 2;
-        vertices.setXYZ(j, along * radius, flank * peaks * riverClearance(worldX, worldZ), offsetZ);
+        vertices.setXYZ(j, along * radius, flank * peaks * ridgeClearance(worldX, worldZ), offsetZ);
       }
       geometry.computeVertexNormals();
       const ridge = new THREE.Mesh(geometry, mat);

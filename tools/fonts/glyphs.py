@@ -91,7 +91,23 @@ INSCRIPTIONS = {
     'shoujiang': ('受降堂',),
     'zhiyinhao': ('知音號',),
     'yangtzeculture': ('長江文明館',),
+    'cugmuseum': ('中国地质大学逸夫博物馆',),
     'whuscience': ('理學院',),
+    'zuel': ('文波楼',),
+    'hzau': ('华中农学院',),
+    'whut': ('武汉理工大学图书馆',),
+    'hifa': ('湖北美术学院美术馆',),
+    'ccnu': ('文華公書林', '爱我中华'),
+    'hust': ('华中科技大学人工智能与自动化学院', '华中科技大学计算机科学与技术学院'),
+    'wpu': ('武汉轻工大学', '图书馆'),
+    'wust': ('沁湖体育馆',),
+    'hbtcm': ('湖北中医药大学',),
+    'wtu': ('图书馆', '圖書館'),
+    'wsi': ('体育馆', '排球馆'),
+    'hue': ('图书馆',),
+    'whxy': ('陈一丹伉俪图书馆',),
+    'wdu': ('体育馆',),
+    'hbue': ('湖北经济学院',),
 }
 TOLERANCE = {'top': 7.0, 'ground': 11.0, 'bridge': 7.0, 'bridgeDate': 12.0, 'yingwuzhou': 8.0, 'chutian': 8.0, 'qingchuan': 8.0, 'customs': 7.0, 'honglou': 8.0, 'lake': 9.0, 'xingyinCouplet': 7.0, 'parkGate': 7.0, 'parkPavilions': 7.0, 'baotong': 9.0, 'qintai': 8.0, 'guiyuan': 9.0, 'tiemen': 7.0}
 

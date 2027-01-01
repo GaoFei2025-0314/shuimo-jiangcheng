@@ -129,7 +129,7 @@ test('the last of the twenty-one ridge views remains accessible on compact scree
   }
 });
 
-test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 100 models', async ({ page }) => {
+test('the narrow gallery renders a fallback tower, respects reduced motion and cycles through all 124 models', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ reducedMotion: 'reduce' });
   await page.goto('/?gallery#unknown');
@@ -146,7 +146,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
   await page.locator('#gallery-grid').click();
   await expect(page.locator('#gallery-index')).toBeVisible();
   const options = page.locator('#gallery-list button[data-key]');
-  await expect(options).toHaveCount(100);
+  await expect(options).toHaveCount(124);
   const keys = await options.evaluateAll(buttons => buttons.map(b => b.dataset.key));
   await page.locator('#gallery-list button[data-key="bridge"]').click();
   await expect(page.locator('#gallery-index')).toBeHidden();
@@ -158,7 +158,7 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
     await page.locator('#gallery-next').click();
     await expect(page).not.toHaveURL(previous);
   }
-  expect(visited.size).toBe(100);
+  expect(visited.size).toBe(124);
   expect([...visited].sort()).toEqual(keys.sort());
   await expectGallery(page, 'bridge', '长江大桥');
   await page.locator('#gallery-prev').click();

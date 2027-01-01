@@ -323,14 +323,20 @@ test('the portable gallery follows the GLB package order and the original map st
   assert.deepEqual(map(), sourceOrder);
 });
 
+const universitySites = new Set([
+  'cugmuseum', 'whut', 'zuel', 'hzau', 'hust', 'hifa', 'jhun', 'whcm',
+  'hubu', 'ccnu', 'hbut', 'scuec', 'wpu', 'hbtcm', 'wsi', 'wtu',
+  'wust', 'hue', 'hbue', 'wbu', 'whxy', 'wdu', 'wids', 'wit'
+]);
+
 test('every baked view is listed once under its exhibit, including the west courtyard', () => {
   const gallery = compileFunction([
     source('architecture-plates.gen'), source('architecture-sites'), source('05-overlays'),
     source('gallery'), 'return { galleryKeys, atlasKeys, atlasView, plateTitles, studyTitles, plates: Object.keys(LANDMARK_PLATES) };'
   ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, {}, { search: '' });
   const views = gallery.galleryKeys.flatMap(key => [key, ...Object.keys(gallery.plateTitles(key))]);
-  assert.equal(gallery.atlasKeys.length, 87);
-  assert.equal(gallery.galleryKeys.length, 100);
+  assert.equal(gallery.atlasKeys.length, 111);
+  assert.equal(gallery.galleryKeys.length, 124);
   assert.equal(gallery.atlasView('park_bell'), 'baiyun');
   assert.ok(gallery.plateTitles('park_winter')['park_winter-carving']);
   assert.equal(gallery.atlasView('moshan_gate'), 'chutian');
@@ -339,7 +345,7 @@ test('every baked view is listed once under its exhibit, including the west cour
   assert.equal(gallery.studyTitles('tower')['park_cranes-base'], '龟蛇底座');
   assert.equal(gallery.studyTitles('baiyun')['park_summer-reverse'], '夏坊东面');
   assert.equal(Object.keys(gallery.studyTitles('tower')).length, 13);
-  assert.equal(views.length, 311);
+  assert.equal(views.length, 408);
   for (const key of ['whugate', 'moshan_gate', 'park_paifang', 'park_cranes',
     'park_spring', 'park_summer', 'park_autumn', 'park_winter']) assert.ok(gallery.galleryKeys.includes(key), key);
   assert.deepEqual(Object.keys(gallery.studyTitles('chumarket')), [
@@ -350,9 +356,9 @@ test('every baked view is listed once under its exhibit, including the west cour
 
 test('every added site is independently decodable with a location and complete set of studio plates', async () => {
   const sites = compileFunction(source('architecture-sites') + '\nreturn ATLAS_SITES')();
-  assert.equal(Object.keys(sites).length, 72);
+  assert.equal(Object.keys(sites).length, 96);
   assert.deepEqual(Object.keys(atlas).sort(), Object.keys(sites).sort());
-  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 72);
+  assert.equal(new Set(Object.values(sites).map(s => s.title)).size, 96);
   const riverside = new Set([
     'floodmonument', 'minsheng', 'corporateavenue', 'whiec', 'whicc',
     'sakurapagoda', 'changtian', 'zhonghua', 'zhiyinspan', 'changfeng'
@@ -361,7 +367,7 @@ test('every added site is independently decodable with a location and complete s
     'hblibrary', 'wanlin', 'whuscience', 'hankoupost', 'wuhantheatre',
     'hongshanhall', 'qingchuanhotel', 'zhiyinhao', 'yangtzeculture', 'shoujiang'
   ]);
-  let size = 0, extra = 0, additions = 0;
+  let size = 0, extra = 0, additions = 0, campus = 0;
   for (const [key, record] of Object.entries(atlas)) {
     const { point: [lon, lat], bearing, text } = sites[key];
     assert.ok(lon > 114 && lon < 114.5 && lat > 30.4 && lat < 30.7 && bearing >= 0 && bearing < 360, key);
@@ -385,11 +391,46 @@ test('every added site is independently decodable with a location and complete s
     }
     if (riverside.has(key)) extra += record.data.length;
     else if (civic.has(key)) additions += record.data.length;
+    else if (universitySites.has(key)) campus += record.data.length;
     else size += record.data.length;
   }
+  assert.ok(campus < 465_000, 'compressed university buildings: ' + campus);
   assert.ok(additions < 180_000, 'compressed cultural landmarks: ' + additions);
   assert.ok(extra < 300_000, 'compressed riverside architecture: ' + extra);
   assert.ok(size < 1_600_000, 'compressed geometry alone, including base64: ' + size);
+});
+
+test('campus envelopes keep their measured or photographic scale and distinct roof profiles', async () => {
+  const sizes = {
+    cugmuseum: [91.7, 49.67, 39.21], whut: [134.91, 115.62, 59.4], zuel: [109.73, 120.9, 56.08],
+    hzau: [201.09, 110.04, 26.63], hust: [234, 81.59, 37.99], hifa: [71.19, 37.37, 31.47],
+    jhun: [86.81, 94.17, 46.05], whcm: [77.08, 50.07, 24.22], hubu: [108.28, 92.76, 49.81],
+    ccnu: [98.65, 72.02, 25.87], hbut: [105.19, 99.18, 36.28], scuec: [172.16, 129.24, 85],
+    wpu: [92.8, 116.19, 56.06], hbtcm: [116.86, 92.22, 47.29], wsi: [141.98, 86.59, 27.72],
+    wtu: [74.63, 74.8, 26.83], wust: [95.42, 156.04, 36.15], hue: [116.99, 110.05, 40.48],
+    hbue: [57.6, 45.6, 108], wbu: [111.92, 85.63, 19.8], whxy: [88.47, 94.32, 44.82],
+    wdu: [76.54, 113.57, 28.95], wids: [61.1, 95.05, 61.34], wit: [103.97, 42.78, 40.7]
+  };
+  assert.deepEqual(new Set(Object.keys(sizes)), universitySites);
+  for (const [key, [width, depth, height]] of Object.entries(sizes)) {
+    const { extent, roof } = await study(key);
+    const bounds = extent(), size = bounds.getSize(new THREE.Vector3());
+    near(size.x, width, .06);
+    near(size.z, depth, .06);
+    near(bounds.max.y, height, .04);
+    if (key === 'wbu') {
+      near(roof(-18, 0), 19.41, .06);
+      near(roof(34, 0), 10.11, .06);
+      assert.ok(roof(34, 34) > 14, 'the roof turns around the open terrace');
+    } else if (key === 'wids') {
+      near(roof(-23.48, -22.28), 61.34, .06);
+      near(roof(0, -3.72), 37.61, .06);
+    } else if (key === 'whxy') {
+      assert.ok(roof(0, -3) + 3 < roof(26, 3), 'the glazed atrium is below the perimeter ridge');
+    } else if (key === 'wdu') {
+      assert.ok(roof(0, 10.8) > roof(0, 39) && roof(0, 57) < 5, 'the shell ends before the portico');
+    }
+  }
 });
 
 test('the civic buildings retain their measured envelopes and the main entrance faces the square', async () => {

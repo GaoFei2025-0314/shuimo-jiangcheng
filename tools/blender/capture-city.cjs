@@ -74,7 +74,8 @@ function capture() {
       copy(node, group, name, material, local.premultiply(node.matrixWorld).toArray())[tag] = key;
     }
   }
-  for (const node of scene.children) {
+  const campuses = window.__dbg.campusGrounds?.() || [];
+  for (const node of [...scene.children, ...campuses]) {
     if (node.isInstancedMesh && node.name.startsWith('City / ')) {
       const variant = node.userData.cityVariant ?? node.name.slice(7);
       if (lots[variant]) continue; // All materials in a prototype use the same lot transforms.
@@ -254,7 +255,7 @@ function validateLandmarks(city) {
     if (sites[key] !== (directory[key].region === '桥梁' ? 2 : 1))
       throw new Error('Incomplete foundation or approach: ' + key);
   }
-  const precincts = { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 9, expo: 1, eastlake: 2 };
+  const precincts = { gude: 1, wuhanstation: 1, chu: 1, whu: 3, transit: 2, hankou: 9, expo: 1, eastlake: 2, campus: 24 };
   const required = Object.keys(precincts);
   checkKeys('Grounds directory', Object.keys(city.atlasGrounds || {}), required);
   checkKeys('Grounds geometry', Object.keys(grounds), required);

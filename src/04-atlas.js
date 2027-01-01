@@ -147,6 +147,263 @@
       }
       hall(0, 0, admin ? 31 : 24, admin ? 31 : 37, h * .79, 'patina', 'stone');
       part('patina').cyl(6.2, h * .23, 0, h * .875, 0);
+    } else if (key === 'cugmuseum') {
+      // The aluminium sphere stops at its circular curb.
+      const globe = new THREE.SphereGeometry(11.625, 16, 8, 0, Math.PI * 2, 0, 2.01);
+      part('tvWhite').geo(globe, -31.11, 5.676, 10.23);
+      part('granite').cyl(10.56, .85, -31.11, .38, 10.23);
+      box('tvGlass', 22, 0, 45.2, 37, -.1, 22.86);
+      box('stone', 22, -10.9, 45.6, 17.3, 20.4, 27, -.066);
+      box('paleGranite', 7.4, 13.7, 10.83, 12.3, 8, 22.5);
+      box('tvGlass', 29.1, 14.4, 32.4, 12.5, 10.5, 22.5);
+      box('stone', -11, 2.44, 23, 9.1, -.3, 10.7);
+      part('steel').cyl(.19, h - 26, 43, (26 + h) / 2, -12);
+    } else if (key === 'whut') {
+      for (let i = 0; i < 5; i++) box('stone', 0, 0, 134 - 7 * i, 115 - 7 * i, 2.2 * i, 2.2 * i + 2.52);
+      for (const s of sides) {
+        box('tvGlass', 0, s * 23, 83, 26.4, 11, h);
+        box('tvGlass', s * 33, 0, 17, 20, 11, h);
+        for (let i = 0; i < 10; i++) {
+          const y = h - i * 4.8;
+          box('tvWhite', 0, s * 35.85, 84.6, 2.11, y - 1.51, y);
+        }
+      }
+    } else if (key === 'zuel') {
+      for (const [u, v, width, depth] of [[1.5, -44, 95, 15], [3, -3, 92, 28],
+        [-18, 37, 32, 20], [36, 37, 25, 20], [15, -27, 21, 20], [9.7, 19, 23, 17]]) {
+        block(u, v, width, depth, 21.7, 'tvWhite', 'cityShade');
+      }
+      block(-29.94, 26.46, 11.63, 11.63, 43, 'stone');
+      box('tvWhite', -29.94, 26.46, 13.4, 13.4, 42.5, 48);
+      roof('qcSlate', -29.94, 26.46, 14.1, 14.1, 48, h, .11);
+    } else if (key === 'hzau') {
+      box('stone', 0, -18, 191, 57, -.4, 6.21);
+      block(0, -29, 134, 16, 18.03, 'jhTrim', 'cityRoof');
+      block(81, -29, 29, 35, 17.5, 'jhTrim', 'cityRoof');
+      block(.66, -28, 12, 21, 21.7, 'jhTrim', 'cityRoof');
+      for (const s of sides) {
+        block(s * 62.8, 39, 65, 15, 15.7, 'jhTrim', 'cityRoof');
+        box('jhTrim', s * 60, 6, 13.6, 55, 9, 15.9);
+        box('cityRoof', s * 60, 6, 13.9, 55, 15.8, 16.38);
+      }
+      part('steel').cyl(.16, h - 21, .66, (21 + h) / 2, -18.3);
+    } else if (key === 'hust') {
+      block(0, 2.23, 60.2, 17.31, 35.06, 'paleGranite');
+      block(0, 12.42, 18, 5.31, 10.3, 'jhTrim');
+      for (const s of sides) {
+        box('stone', 23.7 * s, 1, 8.25, 9, 34, h);
+        block(38.6 * s, 1.65, 17.3, 15.8, 26.3, 'stone');
+        block(57.2 * s, 0, 20.8, 9.2, 22.1, 'stone');
+        block(73 * s, 0, 11.3, 68.9, 18.4, 'stone');
+        for (const t of sides) {
+          block(87.4 * s, 29.1 * t, 19, 10.7, 18.46, 'stone');
+          block(105.7 * s, 28.5 * t, 18.8, 20.5, 22.42, 'stone');
+        }
+      }
+    } else if (key === 'hifa') {
+      block(0, 0, 65, 18.5, 21.4, 'stone');
+      box('stone', -28.2, 14.3, 8.61, 11.6, 9.2, 21.4);
+      block(-28.2, 20.2, 7.5, 7.55, 25.13, 'stone');
+      roof('qcSlate', -28.2, 20.2, 8.24, 8.26, 25, 27.6);
+      part('steel').cyl(.13, h - 27, -28.2, (27 + h) / 2, 20.2);
+    } else if (key === 'jhun') {
+      block(0, 0, 81.54, 81.54, 17.96, 'jhTrim', 'paleGranite');
+      box('wtGlass', 0, 0, 53, 58.67, 17, 20.4);
+      box('jhTrim', 0, 0, 33.03, 33.03, 17.6, 41.46);
+      for (const s of sides) {
+        box('jhTrim', 0, 21.87 * s, 62.63, 14.92, 17, 26.37);
+        for (const t of sides) {
+          box('jhTrim', 14.28 * t, 14.28 * s, 9.07, 9.07, 25.8, 42.8);
+          box('wtSash', 14.28 * t, 14.28 * s, 6.2, 6.2, 42, 45.76);
+          box('tvWhite', 14.28 * t, 14.28 * s, 12.18, 12.18, 45.6, h);
+        }
+      }
+    } else if (key === 'whcm') {
+      block(14.5, -2.44, 46.8, 38, 20.1);
+      block(-22, -10.1, 32.97, 23.4, 21.3);
+      part('paleGranite').cyl(9.82, 23, -19.8, 11.3, 12.82);
+      for (const a of [-1.38, 10.83, 23.05]) {
+        part('tvGlass').cyl(5.2, h - .9, a, (h - .9) / 2, 15);
+        part('paleGranite').cyl(5.88, 1, a, h - .5, 15);
+      }
+    } else if (key === 'hubu') {
+      plan('jhGranite', [[-32, -56.6], [44.5, 19.3], [-32, 20.6]], -.4, h - 1);
+      plan('paleGranite', [[-35, -63.6], [51, 21.9], [-35, 23.6]], h - 1, h);
+      block(-2, 33, 47, 38, 15.4, 'wtGlass');
+      part('tvGlass').cyl(25.4, 17.1, 39.3, 8.4, 32.9);
+      plan('paleGranite', [[15, -29.3], [50.4, -68], [53.7, 3.8]], 16.8, 21.9);
+    } else if (key === 'ccnu') {
+      block(0, 8.5, 97, 19, 16.9, 'paleGranite', 'patina');
+      block(2.13, 9, 22.9, 20.8, 24, 'paleGranite', 'patina');
+      block(2.13, -6.9, 12.5, 13.4, 15.7);
+      block(1, -19.5, 46.5, 13.9, 18.3, 'paleGranite', 'patina');
+      hall(2.13, 22.2, 14.6, 8, 8.84, 'patina', 'paleGranite');
+      part('steel').cyl(.13, h, 1.72, h / 2, 39.96);
+    } else if (key === 'hbut') {
+      block(0, 1, 23, 62, 33.6, 'tvGlass');
+      for (const a of sides) {
+        block(a * 38, 0, 11, 22, 32.6, 'wtGlass');
+        for (const b of sides) {
+          block(a * 30.6, b * 23.7, 39.8, 28.5, 36, 'tvGlass', 'paleGranite');
+          for (const y of [9.8, 15, 20, 25.2, 30.4]) box('paleGranite', a * 30.6, b * 23.7, 40.5, 29, y, y + .97);
+        }
+      }
+      block(0, 44, 76, 19, 5.3);
+    } else if (key === 'scuec') {
+      block(0, -42.36, 14, 10.6, 62.8, 'tvGlass');
+      for (const a of sides) {
+        block(a * 18.78, -42.36, 25, 25, 65, 'jhGranite', 'patina');
+        block(a * 18.78, -42.36, 18.7, 18.7, 75.9, 'jhGranite');
+        roof('patina', a * 18.78, -42.36, 19.4, 19.4, 75.6, 78.6);
+        box('jhGranite', a * 18.78, -42.36, 13.1, 13.1, 77, 79.6);
+        roof('patina', a * 18.78, -42.36, 16.3, 16.3, 79.3, h, .05);
+        block(a * 71.5, -22, 25, 25, 27, 'jhGranite', 'patina');
+        block(a * 68.5, 4, 18, 29, 23, 'jhGranite', 'patina');
+        block(a * 62, 24, 22, 23, 27, 'jhGranite', 'patina');
+        block(a * 47, 37, 23, 10, 14, 'wtGlass', 'patina');
+      }
+      block(0, -4, 18, 69, 12);
+      block(0, 41, 78, 30, 18, 'jhGranite', 'patina');
+    } else if (key === 'wpu') {
+      block(3.8, -9.8, 80.2, 22.2, 45.6);
+      block(-35, -6, 10, 17, 49.7);
+      part('wtGlass').cyl(24.2, 33.8, -3.83, 16.72, -.72);
+      part('paleGranite').cyl(24.4, 1.6, -3.83, 34.28, -.72);
+      block(36, 3, 14, 13, 44.9);
+      block(35.3, 30.1, 9.2, 9.6, 21.6, 'tvGlass');
+      box('wtGlass', 35.3, 17.6, 9.1, 17, 15.2, 21.5);
+      block(26.4, -35.6, 29.1, 30.2, 20.9);
+      block(22.2, -65.4, 20.1, 31, 15.2);
+    } else if (key === 'hbtcm') {
+      block(0, -8.3, 62.4, 54.4, 43.5, 'wtGlass');
+      for (const a of sides) {
+        block(a * 24.9, 27, 12.7, 17.3, 43.5);
+        block(a * 42, 0, 23.7, 44.4, 17.4);
+      }
+      box('paleGranite', 0, 29, 38, 13.2, 35.7, 43.5);
+      block(0, 34.6, 84, 8.2, 2.4);
+    } else if (key === 'wsi') {
+      // 沿方形场地采样球面，切去四角后檐口落在分叉支座上。
+      const shell = new THREE.BoxGeometry(77.53, 1, 77.53, 8, 1, 8);
+      const vertices = shell.attributes.position;
+      for (let i = 0; i < vertices.count; i++) {
+        const a = vertices.getX(i), b = vertices.getZ(i);
+        const s = 70.538 / Math.max(70.538, Math.abs(a) + Math.abs(b));
+        const high = 27.72 - 77.877 + Math.sqrt(77.877 ** 2 - (a * a + b * b) * s * s);
+        vertices.setXYZ(i, a * s, vertices.getY(i) > 0 ? high : high - 1.1, b * s);
+      }
+      shell.computeVertexNormals();
+      part('tvWhite').geo(shell, 0, 0, 0);
+      block(0, 0, 69, 69, 12.5, 'wtGlass', 'wtGlass');
+      for (const a of sides) {
+        block(a * 54, 7, 23, 44, 9.3, 'jhGranite', 'blueTile');
+        for (const b of sides) box('paleGranite', a * 35, b * 35, 5, 5, 0, 9);
+      }
+    } else if (key === 'wtu') {
+      for (const a of sides) {
+        block(0, a * 19.2, 55.2, 15.6, 18.87, 'jhGranite');
+        for (const b of sides) block(a * 27.48, b * 27.48, 8.36, 8.36, 19.7);
+      }
+      part('wtGlass').cyl(15.49, 25.2, 0, 12.4, 0);
+      part('jhGranite').cyl(15.61, 1, 0, 25, 0);
+      block(0, 28.8, 20.9, 8, 18.2, 'wtGlass');
+    } else if (key === 'wust') {
+      block(0, 0, 72, 111, 17.4, 'wtGlass', 'tvSteel');
+      // 屋脊偏向东侧，两端沿山墙向内收。按主跨 74.5 米还原到展厅的尺度。
+      const shell = new THREE.BoxGeometry(2, 1, 2, 8, 1, 8);
+      const vertices = shell.attributes.position, unit = 74.5 / 65.56;
+      for (let i = 0; i < vertices.count; i++) {
+        const u = vertices.getX(i), v = vertices.getZ(i);
+        const y = -52 * v - 2.25 + (v > 0 ? -9.54 : 14.06) * u ** 2 * Math.abs(v) ** 6;
+        const axis = -4.117 - .0938 * y;
+        const a = axis + u * (42 - Math.sign(u) * axis);
+        const edge = 25.1 - .00167 * (y - 22.74) ** 2;
+        const crest = 36.15 / unit - .00225 * (y - 13.46) ** 2;
+        const peak = u === 0 ? crest - 2 : THREE.MathUtils.lerp(crest, edge, (Math.abs(u) - .25) / .75);
+        vertices.setXYZ(i, a * unit, peak * unit + (vertices.getY(i) - .5) * 2.4, -y * unit);
+      }
+      shell.computeVertexNormals();
+      part('tvWhite').geo(shell, 0, 0, 0);
+      for (const s of sides) for (let i = 0; i < 8; i++) {
+        const b = (i - 3.5) * 15.85;
+        box('tvSteel', s * 42, b, 1.48, 2, .5, 28.5 - .00147 * (b + 25.85) ** 2);
+      }
+    } else if (key === 'hue') {
+      block(2.44, -24, 104, 23.6, h, 'tvWhite');
+      block(2.44, 24, 68.4, 19.2, 34.2, 'tvGlass');
+      for (const s of sides) {
+        block(2.44 + 36.87 * s, 25, 39.2, 24.1, 35.7, 'tvWhite');
+        box('wtGlass', 2.44 + 36.87 * s, 36.4, 30.2, 2.2, 9, 33);
+      }
+      block(2.44, 0, 38.3, 29, 32.9, 'paleGranite');
+      block(2.44, 42, 26, 14, 5);
+    } else if (key === 'hbue') {
+      plan('tvGlass', [[-23.2, -6.7], [-15.2, -14.8], [15.2, -14.8], [23.2, -6.7],
+        [23.2, 6.7], [15.2, 14.8], [-15.2, 14.8], [-23.2, 6.7]], -.2, h - 5.6);
+      for (const s of sides) {
+        for (let i = -4; i <= 4; i++) box('tvWhite', i * 3.8, s * 14.7, .84, 1.16, 0, h);
+        box('tvWhite', s * 19.1, 0, 7.6, 14.6, h - 8, h - 2);
+      }
+      box('tvSteel', 0, 0, 31.3, 30.2, h - 7.4, h);
+    } else if (key === 'wbu') {
+      block(0, 0, 101, 63, 10.1, 'tvGlass');
+      // Keep the east terrace open even at the scale of the whole city.
+      for (const [a, b, c, e] of [[-55, 16, -1, 1], [16, 48, -1, -.71],
+        [16, 48, .71, 1], [48, 55, -1, 1]]) {
+        const shell = new THREE.BoxGeometry(1, 1, 1, a < 0 ? 7 : 3, 1, 1);
+        const p = shell.attributes.position;
+        for (let i = 0; i < p.count; i++) {
+          const u = THREE.MathUtils.lerp(a, b, p.getX(i) + .5);
+          const v = THREE.MathUtils.lerp(c, e, p.getZ(i) + .5);
+          const high = 19.412 - .001749 * (u + 18.225) ** 2;
+          p.setXYZ(i, u, p.getY(i) > 0 ? high : 8.4, v * (41.95 - .003313 * u * u));
+        }
+        shell.computeVertexNormals();
+        part('tvWhite').geo(shell, 0, 0, 0);
+      }
+    } else if (key === 'whxy') {
+      for (const s of sides) {
+        block(s * 30.8, 2.5, 25.4, 88.2, 12.9, 'tvWhite');
+        box('tvWhite', s * 25.8, -3.21, 15.7, 67.3, 0, 34.4);
+      }
+      box('tvGlass', 0, -13, 37, 39, 0, 32.4);
+      box('tvWhite', 0, 26.6, 39, 7.8, 27.4, 34.4);
+      box('tvSteel', 0, -3.21, 58, 58, 32, 38.1);
+      roof('blueTile', 0, -3.21, 77.6, 77.6, 37.9, 44.5, .6);
+      box('wtGlass', 0, -3.21, 24.6, 24.6, 44.4, h);
+    } else if (key === 'wdu') {
+      // Clip the metal shell at the glazed west elevation.
+      const shell = new THREE.SphereGeometry(1, 18, 7, 0, Math.PI * 2, 0, Math.PI * .52);
+      const p = shell.attributes.position;
+      for (let i = 0; i < p.count; i++) p.setZ(i, Math.min(.6165, p.getZ(i)));
+      shell.computeVertexNormals();
+      part('paleGranite').place(shell, 0, 10.57, 10.87, 37.65, 18.28, 57.44);
+      const belt = new THREE.CylinderGeometry(1, .93, 1, 18);
+      const rim = belt.attributes.position;
+      for (let i = 0; i < rim.count; i++) rim.setZ(i, Math.min(.6165, rim.getZ(i)));
+      part('tvGlass').place(belt, 0, 5.15, 10.87, 37.65, 10.87, 57.44);
+      block(0, 48.5, 41.3, 16.5, 7.1);
+    } else if (key === 'wids') {
+      for (const [width, depth, offset, yaw] of [[31.6, 77, 0, 0], [29.6, 59, -3.72, Math.PI / 2]]) {
+        box('firedBrick', 0, offset, width, depth, -.16, 22.62, yaw);
+        const gable = new THREE.BoxGeometry(1, 1, 1, 2, 1, 1);
+        const p = gable.attributes.position;
+        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0) p.setY(i, .5 - 1.84 * Math.abs(p.getX(i)));
+        gable.computeVertexNormals();
+        part('wtStone').geo(gable.scale(width + .8, 10.86, depth + .47).rotateY(yaw), 0, 27.42, offset);
+      }
+      box('firedBrick', 0, -3.72, 8, 8, 31, 37.5);
+      box('firedBrick', -23.48, -22.28, 8.2, 8.2, 0, 47);
+      roof('brownAshlar', -23.48, -22.28, 8.7, 8.7, 46.8, h, .041);
+    } else if (key === 'wit') {
+      block(-13.2, -3.1, 102.6, 34.7, 9.1, 'tvWhite');
+      box('tvGlass', 0, 0, 75, 26.2, 5, h - 3.8);
+      for (const s of sides) {
+        box('tvWhite', 0, 9 * s, 75.8, 10.9, h - 4.4, h);
+        for (const side of sides) box('tvWhite', 36.4 * side, 9 * s, 2.94, 10.9, 8.9, h);
+        for (let i = 0; i < 5; i++) box('paleGranite', 0, s * 14.1, 73.8, 1, 16 + 3.83 * i, 17 + 3.83 * i);
+      }
+      box('tvGlass', -48.3, 9.7, 16.4, 6.1, 0, 10.2);
     } else if (key === 'whuscience') {
       box('stone', 0, 11, 126.4, 19.3, -.25, 6.42);
       for (const side of sides) {
@@ -737,6 +994,7 @@
         const width = x[1] - x[0] + .46, depth = z[1] - z[0] + .46;
         if (isExpo(key)) buildExpoFooting(key, support, rise);
         else if (key === 'chugate') buildChuFooting(support, rise);
+        else if (key === 'wpu') buildWpuFooting(support, rise);
         else if (key === 'opticsvalley' || key === 'whsports') {
           support.place(new THREE.CylinderGeometry(.5, .5, 1, 64), cx, -rise / 2, cz, width, rise, depth);
         } else support.box(width, rise, depth, cx, -rise / 2, cz);
@@ -833,6 +1091,7 @@
           }
         }
         site.detail = builtLandmark(site.key, parts);
+        if (site.createGrounds) site.detail.add(site.createGrounds());
         site.base.remove(site.overview);
         site.base.add(site.detail);
         site.base.updateMatrixWorld(true);
@@ -866,5 +1125,17 @@
       focus(key, nearest);
     }
     app.cleanups.push(() => focus(null));
-    return { sites, spans, focus, approach };
+    // 离线全城工程收齐所有校园，和导出时镜头正在看哪一处无关。
+    function campusGrounds() {
+      const grounds = [];
+      for (const { base, createGrounds } of sites.values()) {
+        if (!createGrounds) continue;
+        const group = createGrounds();
+        group.applyMatrix4(base.matrixWorld);
+        group.updateMatrixWorld(true);
+        grounds.push(group);
+      }
+      return grounds;
+    }
+    return { sites, spans, focus, approach, campusGrounds };
   }

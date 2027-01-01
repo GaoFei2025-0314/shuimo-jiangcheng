@@ -1,30 +1,13 @@
-  // 东湖两岸近景用枝杈托起小片纸本树冠，保留叶间透光的空隙。
-  // 坐标和高度沿用调用方的局部单位，所有树干、枝叶各合为一次绘制。
-  function eastlakeTrees(group, wood, ground, cherry = false) {
+  // 校园与东湖共用分叉树干和三簇透光的纸叶。每个场地合并绘制。
+  function paperBroadleaf(wood, leaves, uv, faces) {
     const limb = new THREE.CylinderGeometry(.564, 1, 1, 3, 1, true);
-    const leaves = [], uv = [], faces = [], soil = new Acc();
     function branch(a, b, radius) {
       const dir = b.clone().sub(a);
       const stretch = V(radius, dir.length(), radius);
       const turn = new THREE.Quaternion().setFromUnitVectors(UP, dir.normalize());
       wood.push(limb, new THREE.Matrix4().compose(a.clone().lerp(b, .5), turn, stretch));
     }
-    function rootShade(x, y, z, h) {
-      const points = [V(x, y + .017 * h, z)], indices = [];
-      const under = ground(x, z);
-      for (let i = 0; i < 7; i++) {
-        const angle = 2 * Math.PI * i / 7, r = (.45 + .113 * Math.sin(i * 2.4 + z)) * h;
-        const u = x + Math.cos(angle) * r, v = z + Math.sin(angle) * r * .86;
-        points.push(V(u, y + (ground(u, v) ?? under) - under + .009 * h, v));
-        indices.push(0, (i + 1) % 7 + 1, i + 1);
-      }
-      const root = new THREE.BufferGeometry().setFromPoints(points).setIndex(indices);
-      root.computeVertexNormals();
-      root.setAttribute('vergeCover', new THREE.Float32BufferAttribute([.93,0,0,0,0,0,0,0], 1));
-      soil.geo(root, 0, 0, 0);
-    }
-    function tree(x, y, z, h) {
-      rootShade(x, y, z, h);
+    return function tree(x, y, z, h) {
       const phase = x * 1.38 + z * .73;
       const knot = V(x + h * .049 * Math.sin(phase), y + h * (.318 + .071 * Math.sin(phase)),
         z + h * .054 * Math.cos(phase));
@@ -49,6 +32,29 @@
           faces.push(k, k+1, k+2, k, k+2, k+3);
         }
       }
+    };
+  }
+
+  function eastlakeTrees(group, wood, ground, cherry = false) {
+    const leaves = [], uv = [], faces = [], soil = new Acc();
+    const broadleaf = paperBroadleaf(wood, leaves, uv, faces);
+    function rootShade(x, y, z, h) {
+      const points = [V(x, y + .017 * h, z)], indices = [];
+      const under = ground(x, z);
+      for (let i = 0; i < 7; i++) {
+        const angle = 2 * Math.PI * i / 7, r = (.45 + .113 * Math.sin(i * 2.4 + z)) * h;
+        const u = x + Math.cos(angle) * r, v = z + Math.sin(angle) * r * .86;
+        points.push(V(u, y + (ground(u, v) ?? under) - under + .009 * h, v));
+        indices.push(0, (i + 1) % 7 + 1, i + 1);
+      }
+      const root = new THREE.BufferGeometry().setFromPoints(points).setIndex(indices);
+      root.computeVertexNormals();
+      root.setAttribute('vergeCover', new THREE.Float32BufferAttribute([.93,0,0,0,0,0,0,0], 1));
+      soil.geo(root, 0, 0, 0);
+    }
+    function tree(x, y, z, h) {
+      rootShade(x, y, z, h);
+      broadleaf(x, y, z, h);
     }
     function finish() {
       const roots = soil.mesh(vergeWash(.38, ['#665e4a','#91886d']), false);
