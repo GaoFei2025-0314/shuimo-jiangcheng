@@ -132,7 +132,7 @@ def wall(site, name, paths, bottom, top, count, face, web):
                 t = (i+.5)/steps
                 a, b = x + t*dx, y + t*dy
                 keel.box((a + .116*sin(angle), b - .116*cos(angle), z),
-                         (.127 if web else .078, .336, top-bottom), angle)
+                         (.127 if web else .078, .336, top-bottom-.042), angle)
                 if web:
                     continue
                 for s in (-1, 1):

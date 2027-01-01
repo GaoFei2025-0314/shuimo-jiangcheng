@@ -344,7 +344,8 @@ def auditorium(site, web):
             (-22.378, 49.68), (-30.55, 49.68), (-30.55, 44.577),
             (-34.876, 44.577), (-34.876, 13.412), (-25.78, 13.412)]
     plaster.prism(plan, .042, 14.629)
-    decking.prism(plan, 14.592, 14.707)
+    # Return the sheet-metal roof edge behind the surrounding coping.
+    decking.prism([(x*1.001, y*1.001) for x, y in plan], 14.592, 14.707)
     for p, q in zip(plan, plan[1:]+plan[:1]):
         cap.beam((*p, 14.839), (*q, 14.839), .371, .432)
     slab(shell, 0, 13.755, 39.3, 64.27, 14.53, 23.521)
@@ -356,17 +357,25 @@ def auditorium(site, web):
     profile = [(-18.38, 23.456), (45.905, 23.456), *reversed(arch),
                (-6.233, 24.279), (-18.38, 24.068)]
     _section(shell, 0, 0, pi/2, profile, -19.599, 19.599)
-    roof = [(-18.41, 24.06), (-6.233, 24.271), *arch]
-    strip = [(y, z-.223) for y, z in roof]+[(y, z) for y, z in reversed(roof)]
-    _section(cladding, 0, 0, pi/2, [(y, z+.022) for y, z in strip], -19.666, 19.666)
+    roof = [(-18.439, 24.06), (-6.233, 24.271), *arch[:-1], (45.964, arch[-1][1])]
+
+    def strip(height, overhang):
+        # Fold the edge ribs over the sheet ends. Stop the standing seams
+        # inside this drip edge so they do not share a vertical end face.
+        curve = [(roof[0][0]-overhang, roof[0][1]), *roof[1:-1],
+                 (roof[-1][0]+overhang, roof[-1][1])]
+        return ([(y, z+height-.223) for y, z in curve]
+                + [(y, z+height) for y, z in reversed(curve)])
+
+    _section(cladding, 0, 0, pi/2, strip(.022, 0), -19.666, 19.666)
     for s in SIDES:
-        _section(cap, s*19.348, 0, pi/2, [(y, z+.081) for y, z in strip], -.494, .494)
+        _section(cap, s*19.348, 0, pi/2, strip(.081, .042), -.494, .494)
         wing_end = 47.64 if s>0 else 44.04
         slab(plaster, s*25.49, wing_end-3.21, 7.87, 6.42, 14.642, 15.29)
         slab(decking, s*25.49, wing_end-3.21, 8.12, 6.55, 15.271, 15.426)
     if not web:
         joints = site.part("金属屋面 · 立边咬合缝", "bridgeSteel")
-        joint_path = [(y, z+.045) for y, z in strip]
+        joint_path = strip(.045, -.041)
         for i in range(-17, 18):
             _section(joints, i*1.064, 0, pi/2, joint_path, -.028, .028)
         for y, z in (roof[0], roof[2], roof[-1]):
@@ -441,7 +450,8 @@ def forecourt(site, web):
     edge = site.part("台明 · 分缝", "deck")
     planting = site.part("门前 · 花池", "pineNeedles")
     slab(pavement, 0, -49.873, 34.04, 6.878, .048, PLINTH)
-    _stairs(pavement, 0, -53.183, 39.93, PLINTH-.031, 5.357, 11, .031)
+    rise = PLINTH-.043
+    _stairs(pavement, 0, -53.183, 39.93, rise, 5.357, 11, .031)
     for s in SIDES:
         slab(pavement, s*32.11, -45.1, 30.55, 1.96, .034, .718)
         slab(pavement, s*32.82, -49.653, 21.77, 6.92, .038, .446)
@@ -454,7 +464,7 @@ def forecourt(site, web):
                                 .788, .973+.111*sin(j))
     if not web:
         for j in range(11):
-            edge.box((0, -58.54+j*5.357/11+.042, .031+(j+1)*(PLINTH-.031)/11),
+            edge.box((0, -58.54+j*5.357/11+.042, .031+(j+1)*rise/11),
                      (39.91, .063, .021))
 
 
