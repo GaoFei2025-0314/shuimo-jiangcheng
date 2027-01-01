@@ -22,7 +22,7 @@
 
 本地精修展厅 `output/architecture/wuhan-models.html` 可直接打开，默认展示古德寺。点击「GLB」保存当前模型，点击「精修图」对照 Blender 渲染。完整交换文件和分层工程分别在同目录的 `wuhan-glb.zip`、`wuhan-blender.zip`。原尺寸视图包 `wuhan-plates.zip` 按模型分成 124 个目录，每件以全貌开头。三份压缩包、独立展厅和 `wuhan-models.png` 图录共用同一套编号。地图版按地点解压轻量网格，精修展厅保留独立 GLB 的构件和材质。
 
-本地交付还附上五张选景图。`wuhan-campus.png` 展示 25 所高校的代表建筑，`wuhan-highlights.png` 展示古德寺等五处，`wuhan-models.png` 按类别排出全套模型，`wuhan-details.png` 收录二十张近景，`wuhan-elevations.png` 比较九处地标的正投影。立面图的下排比例为上排的十分之一，测量基准见[九处地标的比例复核](docs/landmark-atlas.md#九处地标的比例复核)。这五张图独立于 `handoff.py` 的打包步骤。
+本地交付还附上六张选景图。`wuhan-campus.png` 展示 25 所高校的代表建筑，`wuhan-seasons.png` 收录武大老斋舍春樱、民大双子塔烟雨、武汉商学院湖畔秋林和武汉设计工程学院图书馆暮雪，`wuhan-highlights.png` 展示古德寺等五处，`wuhan-models.png` 按类别排出全套模型，`wuhan-details.png` 收录二十张近景，`wuhan-elevations.png` 比较九处地标的正投影。立面图的下排比例为上排的十分之一，测量基准见[九处地标的比例复核](docs/landmark-atlas.md#九处地标的比例复核)。这六张图取自展厅和地图，需另行取景。
 
 - 拖动旋转视角，滚轮或双指缩放，放大后可用右键或双指平移。松手 3 秒后恢复缓慢旋转，约 72 秒转一圈。点击「自动旋转」可暂停或继续。系统偏好减少动态效果时默认静止。
 - 可在「全部建筑」选择展品，也能用左右按钮按图录顺序切换。「返回地图」定位到当前景点，行吟阁的展厅网址为 `?gallery#lake`，地图网址为 `#view=xingyin`。
@@ -149,7 +149,7 @@ tools/blender/       地标、街屋与树木建模，全城工程组装和渲�
   park_yuefei_sculpture.npz  从 Tripo 原模整修的铜像顶点与面，供 Blender 离线重建
   crossings.py, river_bridges.py, han_bridges.py   长江和汉江跨江结构
   original_studies.py, study_export.py   独立米制模型、对照图层和 GLB 导出回读
-  handoff.py, study-gallery.js  完整离线展厅、分层模型、原尺寸视图和城市工程打包
+  handoff.py, study-gallery.js  完整离线展厅、高校专包、分层模型、原尺寸视图和城市工程打包
   architecture_codec.py  仅用 Python 标准库编码建筑几何
   streetgeo.py       街道网络与街块切分的纯几何：中线、街块、屋基与院墙
   streets.py         读 output/osm/ 的采集与街道数据，在 Blender 中烘焙核心区街块并写 src/streets.gen.js
@@ -197,6 +197,8 @@ printf '%s\n' "$sites" | xargs -n 8 "$BLENDER" -b --factory-startup --python-exi
 npm run build
 python3 tools/blender/handoff.py --plates
 ```
+
+只取高校模型时，运行 `python3 tools/blender/handoff.py --campus-only`。这一步只读取专题内的精修 GLB 和说明材料，不依赖其余单体、网页构建或分层工程。生成的 `wuhan-campus.zip` 内有 30 件模型，目录按专题顺序列出，各文件保留全册编号。若同目录已有 `wuhan-campus.png`，校验后连同选集图打包。需要从目录跳到地图或展厅时，在选项后加上可公开访问的地图首页地址，不带查询或锚点。
 
 网页几何按材质分块，重复梁段、栏杆和窗格采用实例。桥梁在地图中接入两岸，展厅保留真实主跨。可编辑工程、原始照片、Tripo 对照模型和打包产物保留在 `output/architecture/`，版本库保留生成脚本、网页数据、字体、文档和复建铜像所需的数值网格。详见[建筑图录](docs/landmark-atlas.md)。
 

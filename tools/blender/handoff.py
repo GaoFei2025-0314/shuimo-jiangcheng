@@ -6,6 +6,10 @@ After rendering the full map with city.py, the scene archive can be produced sep
 
     python3 tools/blender/handoff.py --city-only
 
+Campus models can be packaged without the full build. MAP_URL adds links to the tour.
+
+    python3 tools/blender/handoff.py --campus-only [MAP_URL]
+
 No Tripo credentials or photos are read. The layered Blender files retain
 their hidden comparison collection. The standalone viewer and GLBs do not.
 """
@@ -19,6 +23,7 @@ import tempfile
 import zipfile
 import zlib
 from pathlib import Path
+from urllib.parse import quote
 
 if __package__:
     from .atlas import KEYS, ORIGINAL, read_archive
@@ -44,7 +49,7 @@ STYLE = """
 </style>"""
 
 
-def embed_glb(key, data):
+def validate_glb(key, data):
     """Allow only self-contained GLB 2 meshes so the file works offline."""
     if len(data) < 20:
         raise ValueError(f"Truncated {key}")
@@ -57,6 +62,10 @@ def embed_glb(key, data):
     for item in manifest.get("images", []) + manifest.get("buffers", []):
         if "uri" in item and not item["uri"].startswith("data:"):
             raise ValueError(f"External resource in {key}")
+
+
+def embed_glb(key, data):
+    validate_glb(key, data)
     payload = base64.b64encode(zlib.compress(data, 6)).decode("ascii")
     return f'<script type="application/octet-stream" id="glb-{key}">{payload}</script>'
 
@@ -240,11 +249,58 @@ def archive(target, sites, suffix):
             raise ValueError(f"Archive verification failed for {target}, {bad}")
 
 
+def campus_archive(target, sites, url):
+    """Use the order of the university tour, but retain all-city GLB filenames."""
+    numbers = {key: i for i, key in enumerate(sites, 1)}
+    keys = ["wuda", *(key for key, site in sites.items() if key != "wuda" and site.get("campus"))]
+    notes = [
+        "# 水墨江城 · 武汉高校建筑选集", "",
+        f"共 {len(keys)} 件模型。两位序号对应高校专题，三位编号对应全册和独立展厅。", "",
+        "解压后可从 GLB 目录导入模型。几何以米为单位，Y 轴向上，文件包含材质。",
+        "单体按实拍、公开尺寸和 Tripo 参考建模。不可见的屋面、背面与部分细节含估计，适用于视觉展示。",
+        "图中各楼单独取景，地图另有建筑倍率、地形与位置调整。", "",
+        "[复原依据](docs/landmark-atlas.md)　·　[字形许可](docs/wenkai-license.txt)　·　[文件校验值](SHA256SUMS)", "",
+    ]
+    if url:
+        notes.extend([
+            f"[春樱]({url}#walk=wuda-arch&season=spring)　·　[烟雨]({url}#view=scuec&season=rain)　·　"
+            f"[秋林]({url}#view=wbu&season=autumn)　·　[暮雪]({url}#view=wids&season=snow)", "",
+        ])
+    sums = []
+    with zipfile.ZipFile(target, "w", zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
+        if (OUT / "wuhan-campus.png").is_file():
+            sums.append(add_view(bundle, "wuhan-campus", "wuhan-campus.png"))
+            notes.extend(["![武汉高校建筑选集](wuhan-campus.png)", ""])
+        notes.extend(["| 专题 | 全册 | 建筑 | 地区 |", "| ---: | ---: | --- | --- |"])
+        for order, key in enumerate(keys, 1):
+            number = f"{numbers[key]:03}"
+            name, region = sites[key]["title"], sites[key]["region"]
+            filename = f"GLB/{number} {name} - {key}.glb"
+            data = (OUT / (key + "-refined.glb")).read_bytes()
+            validate_glb(key, data)
+            sums.append(f"{hashlib.sha256(data).hexdigest()}  {filename}")
+            bundle.writestr(filename, data)
+            if url:
+                name = f"[{name}]({url}?gallery&campus#{key})"
+                region = f"[{region}]({url}#view={key})"
+            notes.append(f"| {order:02} | [{number}]({quote(filename)}) | {name} | {region} |")
+        for title in ("landmark-atlas.md", "wenkai-license.txt"):
+            bundle.write(DOCS / title, "docs/" + title)
+        bundle.writestr("README.md", "\n".join(notes) + "\n")
+        bundle.writestr("SHA256SUMS", "\n".join(sums) + "\n")
+    with zipfile.ZipFile(target) as bundle:
+        if bundle.testzip() or len(bundle.namelist()) != len(sums) + 4:
+            raise ValueError(f"Failed verifying {target}")
+    return len(keys)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     options = parser.add_mutually_exclusive_group()
     options.add_argument("--plates", action="store_true", help="Also include the PNG views of each study")
     options.add_argument("--city-only", action="store_true", help="Only archive the output of city.py")
+    options.add_argument("--campus-only", nargs="?", const="", metavar="MAP_URL",
+                         help="Only archive campus GLBs, optionally linking to the published map")
     args = parser.parse_args()
     if args.city_only:
         city_archive()
@@ -252,6 +308,12 @@ def main():
     sites = catalogue()
     with tempfile.TemporaryDirectory(dir=OUT) as temporary:
         folder = Path(temporary)
+        if args.campus_only is not None:
+            target = folder / "wuhan-campus.zip"
+            count = campus_archive(target, sites, args.campus_only)
+            target.replace(OUT / target.name)
+            print(f"{target.name}   {count} studies")
+            return
         if args.plates:
             plate_archive(folder / "wuhan-plates.zip", sites)
         viewer(folder / "wuhan-models.html", sites)

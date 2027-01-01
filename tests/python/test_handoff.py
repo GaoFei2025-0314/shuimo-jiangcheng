@@ -86,6 +86,76 @@ class HandoffTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "Incomplete PNG for tower"):
                 handoff.plate_archive(Path(folder) / "views.zip", sites)
 
+    def test_campus_archive_keeps_global_numbers_and_only_published_campus_models(self):
+        import hashlib
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from zipfile import ZipFile
+        from tools.blender import handoff
+
+        sites = handoff.catalogue()
+        keys = ["wuda", *(key for key, site in sites.items() if site.get("campus"))]
+        with TemporaryDirectory() as tmp, patch.object(handoff, "OUT", Path(tmp)), \
+                patch("sys.argv", ["handoff.py", "--campus-only", "https://example.test/map/"]):
+            out = Path(tmp)
+            for key in keys:
+                (out / f"{key}-refined.glb").write_bytes(glb(name=key))
+            (out / "wuhan-campus.png").write_bytes(PNG)
+            (out / "wuda-multiview.glb").write_bytes(b"reference")
+            (out / "tower-refined.glb").write_bytes(b"not a campus model")
+            (out / "wuda-photo.png").write_bytes(PNG)
+            handoff.main()
+            with ZipFile(out / "wuhan-campus.zip") as bundle:
+                names = [n for n in bundle.namelist() if n.endswith(".glb")]
+                self.assertEqual(names, [
+                    f"GLB/{list(sites).index(k) + 1:03} {sites[k]['title']} - {k}.glb" for k in keys])
+                self.assertEqual(len(names), 30)
+                self.assertEqual(set(bundle.namelist()), set(names) | {
+                    "wuhan-campus.png", "README.md", "SHA256SUMS",
+                    "docs/landmark-atlas.md", "docs/wenkai-license.txt"})
+                note = bundle.read("README.md").decode()
+                self.assertIn("https://example.test/map/?gallery&campus#scuec", note)
+                self.assertLess(note.index("#wuda)"), note.index("#whulib)"))
+                for key, name in zip(keys, names):
+                    self.assertEqual(bundle.read(name), glb(name=key))
+                checks = bundle.read("SHA256SUMS").decode().splitlines()
+                self.assertEqual(len(checks), len(names) + 1)
+                self.assertEqual({row.split("  ", 1)[1] for row in checks}, set(names) | {"wuhan-campus.png"})
+                for row in checks:
+                    digest, name = row.split("  ", 1)
+                    self.assertEqual(digest, hashlib.sha256(bundle.read(name)).hexdigest())
+
+    def test_campus_models_need_no_poster_and_failed_exports_do_not_replace_the_package(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from unittest.mock import patch
+        from zipfile import ZipFile
+        from tools.blender import handoff
+
+        with TemporaryDirectory() as tmp, patch.object(handoff, "OUT", Path(tmp)), \
+                patch("sys.argv", ["handoff.py", "--campus-only"]):
+            out = Path(tmp)
+            target = out / "wuhan-campus.zip"
+            for key, site in handoff.catalogue().items():
+                if key == "wuda" or site.get("campus"):
+                    (out / f"{key}-refined.glb").write_bytes(glb())
+            handoff.main()
+            previous = target.read_bytes()
+            with ZipFile(target) as bundle:
+                self.assertNotIn(b"wuhan-campus.png", bundle.read("README.md"))
+                self.assertNotIn(b"?gallery", bundle.read("README.md"))
+            for bad in (glb()[:-1], glb(buffers=[{"uri": "outside.bin"}])):
+                (out / "wuda-refined.glb").write_bytes(bad)
+                with self.assertRaisesRegex(ValueError, "wuda"):
+                    handoff.main()
+                self.assertEqual(previous, target.read_bytes())
+            (out / "wuda-refined.glb").write_bytes(glb())
+            (out / "wuhan-campus.png").write_bytes(PNG[:-1])
+            with self.assertRaisesRegex(ValueError, "wuhan-campus"):
+                handoff.main()
+            self.assertEqual(previous, target.read_bytes())
+
     def test_city_only_bundle_excludes_other_images_and_studies(self):
         import hashlib
         from pathlib import Path
