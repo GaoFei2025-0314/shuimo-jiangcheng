@@ -5,6 +5,35 @@
     ...Object.keys(COMPANION_SITES)
   ];
   const atlasKeys = galleryKeys.filter(key => !COMPANION_SITES[key]);
+  // 校园建筑同时属于所在城区。展厅内可单独翻阅，不改变全册与下载文件编号。
+  const campusKeys = Object.keys(LANDMARK_PLATES).filter(key =>
+    (key === 'wuda' || ATLAS_SITES[key]?.campus) && atlasKeys.includes(key));
+  function gallerySelection(hash, campus) {
+    const match = /^#(?:(campus|all)\/)?(\w*)$/.exec(hash || '#');
+    const key = match?.[2];
+    if (match?.[1]) campus = match[1] === 'campus';
+    const known = galleryKeys.includes(key);
+    if (campus && campusKeys.length && (!known || campusKeys.includes(key))) {
+      return { key: known ? key : campusKeys[0], keys: campusKeys };
+    }
+    return { key: known ? key : studio && !hash ? galleryKeys[0] : 'tower', keys: galleryKeys };
+  }
+  function galleryLocation(href, key, campus) {
+    const url = new URL(href);
+    // Local files can only change the fragment without reloading the embedded GLBs.
+    const changed = campus !== url.searchParams.has('campus');
+    if (url.protocol === 'file:' && changed) {
+      url.hash = (campus ? 'campus/' : 'all/') + key;
+    } else {
+      if (changed) {
+        if (campus) url.searchParams.set('campus', '');
+        else url.searchParams.delete('campus');
+        url.search = url.search.replace(/(^\?|&)(gallery|campus)=(?=&|$)/g, '$1$2');
+      }
+      url.hash = key;
+    }
+    return url.href;
+  }
   // 细部按顺序轮看：黄鹤楼顶层四面匾额依次翻过，最后一面之后回到全貌。
   const originalDetails = {
     guiyuan: [['guiyuan-library','看藏经阁'], ['guiyuan-court','看放生池与韦驮殿'], ['guiyuan-gate','看三券山门']],
@@ -81,6 +110,7 @@
   async function initializeGallery() {
     const byId = id => document.getElementById(id);
     const stage = byId('stage'), index = byId('gallery-index'), list = byId('gallery-list');
+    const entries = new Map();
     const spin = byId('gallery-spin'), preference = matchMedia('(prefers-reduced-motion: reduce)');
     document.body.dataset.gallery = '';
     byId('loadMessage').textContent = '正在布置建筑展厅…';
@@ -550,8 +580,9 @@
     }
     const title = key => COMPANION_SITES[key]?.title ||
       (key === 'qc' ? '晴川阁 · 铁门关' : SITE_NAMES[atlasView(key)].title);
-    async function show(key) {
-      if (!galleryKeys.includes(key)) key = 'tower';
+    let sequence = galleryKeys;
+    async function show(key, keys = sequence) {
+      sequence = keys;
       const request = ++ticket;
       requested = key;
       if (current !== key) {
@@ -573,32 +604,37 @@
       stage.setAttribute('aria-busy', 'false');
       current = key;
       byId('study-open').hidden = !LANDMARK_PLATES[key];
-      const name = title(key), i = galleryKeys.indexOf(key);
+      const name = title(key), i = keys.indexOf(key), campus = keys === campusKeys;
+      byId('gallery-section').textContent = campus ? '高校建筑' : '建筑展厅';
+      byId('gallery-stamp').textContent = campus ? '高校' : '江城';
       document.title = name + ' · 建筑展厅 · 水墨江城';
       stage.setAttribute('aria-label', name + '三维模型');
       byId('gallery-title').textContent = name.replaceAll(' · ', '·');
       byId('gallery-title').style.setProperty('--letters', name.replaceAll(' ', '').length);
-      byId('gallery-count').textContent = String(i + 1).padStart(3, '0');
-      byId('gallery-total').textContent = galleryKeys.length;
-      byId('gallery-prev').title = '上一座 · ' + title(galleryKeys[(i + galleryKeys.length - 1) % galleryKeys.length]);
-      byId('gallery-next').title = '下一座 · ' + title(galleryKeys[(i + 1) % galleryKeys.length]);
+      byId('gallery-count').textContent = String(i + 1).padStart(campus ? 2 : 3, '0');
+      byId('gallery-total').textContent = keys.length;
+      byId('gallery-prev').title = '上一座 · ' + title(keys[(i + keys.length - 1) % keys.length]);
+      byId('gallery-next').title = '下一座 · ' + title(keys[(i + 1) % keys.length]);
       const map = new URL(location.href);
       map.searchParams.delete('gallery');
+      map.searchParams.delete('campus');
       if (studio) map.searchParams.set('map', '');
       map.hash = 'view=' + (RIDGE_STUDIES[key] ? key : atlasView(key));
       byId('gallery-back').href = map.href;
-      if (location.hash !== '#' + key) history.replaceState(null, '', '#' + key);
-      for (const item of list.children) item.setAttribute('aria-current', String(item.dataset.key === key));
+      const href = galleryLocation(location.href, key, campus);
+      if (location.href !== href) history.replaceState(null, '', href);
+      for (const [id, item] of entries) item.setAttribute('aria-current', String(id === key));
       reset();
       resumeAt = 0;
     }
     function step(direction) {
-      show(galleryKeys[(galleryKeys.indexOf(requested) + direction + galleryKeys.length) % galleryKeys.length]);
+      show(sequence[(sequence.indexOf(requested) + direction + sequence.length) % sequence.length]);
     }
     function fromHash() {
       if (study.open) study.close();
       if (index.open) index.close();
-      return show(location.hash.slice(1) || (studio ? 'gude' : 'tower'));
+      const { key, keys } = gallerySelection(location.hash, new URLSearchParams(location.search).has('campus'));
+      return show(key, keys);
     }
     function animate(now) {
       if (document.hidden || app.state === 'failed') return;
@@ -679,19 +715,26 @@
       honglou: '武昌', yingwuzhou: '桥梁', guiyuan: '汉阳', qintai: '汉阳'
     };
     const filters = byId('gallery-regions');
+    let campusFilter = false;
     function selectRegion(region) {
+      campusFilter = region === '高校';
+      byId('gallery-index-title').textContent = campusFilter ? '高校建筑' : '全部建筑';
       for (const tab of filters.children) tab.setAttribute('aria-pressed', String(tab.textContent === region));
-      for (const item of list.children) item.hidden = region !== '全部' && item.dataset.region !== region;
+      // The high-resolution file orders its main list by package number.
+      // Keep the same campus sequence in both editions, including tab order.
+      const keys = campusFilter ? campusKeys : galleryKeys.filter(key =>
+        region === '全部' || entries.get(key).dataset.region === region);
+      list.replaceChildren(...keys.map(key => entries.get(key)));
       index.scrollTop = 0;
     }
-    for (const label of ['全部', '汉口', '汉阳', '武昌', '东湖', '桥梁']) {
+    for (const label of ['全部', '高校', '汉口', '汉阳', '武昌', '东湖', '桥梁']) {
       const tab = document.createElement('button');
       tab.textContent = label;
       tab.onclick = () => selectRegion(label);
       filters.appendChild(tab);
     }
     byId('gallery-grid').onclick = () => {
-      if (!list.children.length) {
+      if (!entries.size) {
         for (const key of galleryKeys) {
           const button = document.createElement('button'), image = new Image();
           button.dataset.key = key;
@@ -700,12 +743,22 @@
           image.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[key];
           image.alt = '';
           image.loading = 'lazy';
-          button.append(image, title(key));
-          button.onclick = () => { index.close(); show(key); };
-          list.appendChild(button);
+          button.appendChild(image);
+          const name = title(key);
+          if (campusKeys.includes(key) && name.includes(' · ')) {
+            const [school, ...rest] = name.split(' · ');
+            const caption = document.createElement('span'), subtitle = document.createElement('span');
+            button.setAttribute('aria-label', name);
+            caption.className = 'campus-caption';
+            subtitle.textContent = rest.join(' · ');
+            caption.append(school, subtitle);
+            button.appendChild(caption);
+          } else button.append(name);
+          button.onclick = () => { index.close(); show(key, campusFilter ? campusKeys : galleryKeys); };
+          entries.set(key, button);
         }
       }
-      selectRegion('全部');
+      selectRegion(sequence === campusKeys ? '高校' : '全部');
       index.showModal();
       const selected = list.querySelector('[aria-current="true"]');
       selected.focus({ preventScroll: true });

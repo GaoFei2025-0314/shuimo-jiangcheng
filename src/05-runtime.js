@@ -756,12 +756,16 @@
   const atlasPlate = document.getElementById('atlas-plate'), detailButton = document.getElementById('atlas-detail');
   const atlasTrigger = document.getElementById('atlas-open');
   const details = { ...originalDetails };
+  const campusGroup = document.createElement('optgroup');
+  campusGroup.label = '高校建筑';
   for (const key of atlasKeys) {
     if (ATLAS_MODELS[key]) {
       details[key] = Object.entries(ATLAS_MODELS[key].details).map(([id, label]) => [id, '看' + label.split(' · ').at(-1)]);
     }
-    atlasSite.add(new Option(COPY[atlasView(key)][0], key));
+    if (!campusKeys.includes(key)) atlasSite.add(new Option(COPY[atlasView(key)][0], key));
   }
+  for (const key of campusKeys) campusGroup.appendChild(new Option(COPY[atlasView(key)][0], key));
+  atlasSite.appendChild(campusGroup);
   const nameButton = document.getElementById('atlas-name'), locateButton = document.getElementById('atlas-locate');
   const craftButton = document.getElementById('atlas-craft');
   function craftPlates(key) {
@@ -918,7 +922,8 @@
     atlasPrefetchB = setTimeout(() => { atlasPrefetchB = 0; if (atlas.open) printPlate(atlasSite.options[(at - 1 + n) % n].value); }, 420);
   }
   function openGallery(key) {
-    location.assign('?gallery#' + (galleryKeys.includes(key) ? key : 'tower'));
+    const query = campusKeys.includes(key) ? '?gallery&campus#' : '?gallery#';
+    location.assign(query + (galleryKeys.includes(key) ? key : 'tower'));
   }
   document.getElementById('gallery-open').addEventListener('click', () =>
     openGallery(activeView === 'xingyin' ? 'lake' : activeView));

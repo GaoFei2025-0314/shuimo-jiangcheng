@@ -329,11 +329,47 @@ const universitySites = new Set([
   'wust', 'hue', 'hbue', 'wbu', 'whxy', 'wdu', 'wids', 'wit'
 ]);
 
-test('every baked view is listed once under its exhibit, including the west courtyard', () => {
-  const gallery = compileFunction([
+function catalogue(context = {}) {
+  return compileFunction([
     source('architecture-plates.gen'), source('architecture-sites'), source('05-overlays'),
-    source('gallery'), 'return { galleryKeys, atlasKeys, atlasView, plateTitles, studyTitles, plates: Object.keys(LANDMARK_PLATES) };'
-  ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, {}, { search: '' });
+    source('gallery'),
+    'return { galleryKeys, atlasKeys, atlasView, plateTitles, studyTitles, campusKeys, gallerySelection, galleryLocation, plates: Object.keys(LANDMARK_PLATES) };'
+  ].join('\n'), ['ATLAS_MODELS', 'window', 'location'])(atlas, context, { search: '?map' });
+}
+
+test('the campus sequence respects deep links on the web and in the single-file gallery', () => {
+  const { campusKeys, galleryKeys, gallerySelection, galleryLocation } = catalogue();
+  assert.deepEqual(new Set(campusKeys), new Set([
+    ...universitySites, 'whugate', 'whuadmin', 'whulib', 'whuscience', 'wanlin', 'wuda'
+  ]));
+  assert.equal(campusKeys.length, 30);
+  const studio = catalogue({ wuhanStudio: { order: [...galleryKeys].reverse() } });
+  assert.deepEqual(studio.campusKeys, campusKeys);
+  assert.equal(campusKeys[0], 'wuda');
+  assert.equal(campusKeys.at(-1), 'wit');
+  assert.equal(gallerySelection('', true).key, campusKeys[0]);
+  assert.equal(gallerySelection('#missing', true).keys, campusKeys);
+  assert.equal(gallerySelection('#whxy', false).keys, galleryKeys);
+  assert.deepEqual(gallerySelection('#tower', true), { key: 'tower', keys: galleryKeys });
+  for (const root of ['file:///offline/wuhan-models.html', 'https://example.org/?gallery']) {
+    for (const key of campusKeys) {
+      const next = new URL(galleryLocation(root, key, true));
+      const selected = gallerySelection(next.hash, next.searchParams.has('campus'));
+      assert.deepEqual(selected, { key, keys: campusKeys });
+      if (root.startsWith('file:')) assert.equal(next.search, '');
+      else assert.equal(next.search, '?gallery&campus');
+      const all = new URL(galleryLocation(next.href, key, false));
+      assert.deepEqual(gallerySelection(all.hash, all.searchParams.has('campus')), { key, keys: galleryKeys });
+      assert.equal(all.search, new URL(root).search);
+    }
+  }
+  assert.equal(galleryLocation('file:///local.html?gallery&campus', 'tower', false),
+    'file:///local.html?gallery&campus#all/tower');
+  assert.equal(gallerySelection('#all/tower', true).keys, galleryKeys);
+});
+
+test('every baked view is listed once under its exhibit, including the west courtyard', () => {
+  const gallery = catalogue();
   const views = gallery.galleryKeys.flatMap(key => [key, ...Object.keys(gallery.plateTitles(key))]);
   assert.equal(gallery.atlasKeys.length, 111);
   assert.equal(gallery.galleryKeys.length, 124);

@@ -167,6 +167,59 @@ test('the narrow gallery renders a fallback tower, respects reduced motion and c
   await expect(page.locator('#gallery-spin')).toHaveAttribute('aria-pressed', 'false');
 });
 
+test('the campus collection keeps its own sequence and links to the same map location', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/?gallery&campus#scuec');
+  await expect.poll(() => page.evaluate(() => window.__ready), STARTUP).toBe(true);
+  await expect(page.locator('#gallery-title')).toContainText('双子塔');
+  await expect(page.locator('#gallery-total')).toHaveText('30');
+  await page.locator('#study-open').click();
+  const shots = page.locator('#study-views button');
+  await expect(shots).toHaveCount(5);
+  expect(await shots.evaluateAll(buttons => {
+    const boxes = buttons.map(b => b.getBoundingClientRect());
+    return boxes.slice(1).every((b, i) => b.top >= boxes[i].bottom || b.left - boxes[i].right >= 12);
+  })).toBe(true);
+  await shots.last().click();
+  await expect(page.locator('#study-plate')).toHaveAttribute('alt', /西侧立面与连桥/);
+  await page.locator('#study-close').click();
+  await page.locator('#gallery-grid').click();
+  await expect(page.locator('#gallery-regions [aria-pressed=true]')).toHaveText('高校');
+  await page.setViewportSize({ width: 320, height: 568 });
+  const tabs = page.locator('#gallery-regions button, #gallery-close');
+  await expect(tabs).toHaveCount(8);
+  expect(await tabs.evaluateAll(buttons => buttons.every(button => {
+    const r = button.getBoundingClientRect();
+    const centre = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+    return r.width >= 44 && r.height >= 44 && button.contains(centre);
+  }))).toBe(true);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const list = page.locator('#gallery-list button[data-key]:visible');
+  await expect(list).toHaveCount(30);
+  const keys = await list.evaluateAll(rows => rows.map(row => row.dataset.key));
+  await list.last().click();
+  await expect(page).toHaveURL(new RegExp('campus#' + keys.at(-1) + '$'));
+  await page.locator('#gallery-next').click();
+  await expect(page.locator('#gallery-count')).toHaveText('01');
+  await expect(page).toHaveURL(new RegExp('campus#' + keys[0] + '$'));
+  await page.locator('#gallery-grid').click();
+  await page.locator('#gallery-list [data-key=wbu]').click();
+  await expect(page.locator('#gallery-back')).toHaveAttribute('href', /\/#view=wbu$/);
+  await page.locator('#gallery-grid').click();
+  await page.locator('#gallery-regions').getByText('汉阳', { exact: true }).click();
+  await page.locator('#gallery-list [data-key=wbu]').click();
+  await expectGallery(page, 'wbu', '武汉商学院');
+  await expect(page.locator('#gallery-total')).toHaveText('124');
+  await page.goto('/#view=wbu');
+  await expect.poll(() => page.evaluate(() => window.__ready), STARTUP).toBe(true);
+  await expect(page.locator('#atlas-site optgroup[label="高校建筑"] option')).toHaveCount(30);
+  await page.locator('#atlas-open').click();
+  await page.locator('#atlas-gallery').click();
+  await expect(page).toHaveURL(/\?gallery&campus#wbu$/);
+  await expect(page.locator('#gallery-total')).toHaveText('30');
+});
+
 test('drag interrupts the idle orbit, which resumes after a rest, and reset restores wheel zoom', async ({ page }) => {
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await page.goto('/?gallery#tower');
