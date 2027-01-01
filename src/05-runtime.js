@@ -466,7 +466,7 @@
     layout.setBridgeDetail(bridgeCloseView === 'craft');
     controls.minDistance = RIDGE_STUDIES[key] ? 2 : bridgeCloseView === 'craft' ? 2
       : bridgeCloseView === 'name' ? (key === 'bridge' ? 1.2 : 6) : 22;
-    cardTitle.textContent = COPY[key][0];
+    cardTitle.replaceChildren(campusCaption(key, COPY[key][0]));
     cardText.textContent = bridgeCloseView === 'craft' ? bridgeCraft[key].caption
       : bridgeCloseView === 'name' && key === 'bridge'
       ? '武昌桥头栏杆上嵌着竖排石刻「長江大橋」，落款一九五七年十月。沿灰色桁梁望去，上层是公路，下层是双线铁路。'

@@ -675,6 +675,17 @@
     #atlas-open, #bridge-whole { min-height: 44px; }
     #nav { padding-bottom: 2px; }
   }
+  #card h2:has(.campus-caption) { letter-spacing: .055em; }
+  #card .campus-caption span { display: block; font: 500 16px/1.4 var(--song); margin-top: 4px; letter-spacing: .06em; }
+  /* 校名最长八字。给图录、详情和边距留出空间，长楼名另起一行。 */
+  @media (max-width: 640px) {
+    #card h2:has(.campus-caption) { font-size: clamp(16px, calc((100vw - 180px) / 8.6), 25px); }
+    #card .campus-caption span { font-size: 14px; }
+  }
+  @media (min-width: 641px) and (max-height: 500px) {
+    #card h2:has(.campus-caption) { font-size: clamp(15px, calc((45vw - 155px) / 8.6), 21px); }
+    #card .campus-caption span { font-size: 14px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     #stage, #labels, #marks, #title, #poem, #dock, #sound { animation: none; }
     #labels b, .mark, .mark .plate, #nav button::after, .ink-underline::after, #sound, #scaleBar, #tip,

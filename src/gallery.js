@@ -8,6 +8,19 @@
   // 校园建筑同时属于所在城区。展厅内可单独翻阅，不改变全册与下载文件编号。
   const campusKeys = Object.keys(LANDMARK_PLATES).filter(key =>
     (key === 'wuda' || ATLAS_SITES[key]?.campus) && atlasKeys.includes(key));
+  // Keep the accessible full title and break campus labels only between school and building.
+  function campusCaption(key, name) {
+    const at = name.indexOf(' · ');
+    if (at < 0 || !campusKeys.includes(key)) return name;
+    const caption = document.createElement('span'), separator = document.createElement('span');
+    const building = document.createElement('span');
+    caption.className = 'campus-caption';
+    separator.hidden = true;
+    separator.textContent = ' · ';
+    building.textContent = name.slice(at + 3);
+    caption.append(name.slice(0, at), separator, building);
+    return caption;
+  }
   function gallerySelection(hash, campus) {
     const match = /^#(?:(campus|all)\/)?(\w*)$/.exec(hash || '#');
     const key = match?.[2];
@@ -743,17 +756,9 @@
           image.src = 'data:image/jpeg;base64,' + LANDMARK_PLATES[key];
           image.alt = '';
           image.loading = 'lazy';
-          button.appendChild(image);
           const name = title(key);
-          if (campusKeys.includes(key) && name.includes(' · ')) {
-            const [school, ...rest] = name.split(' · ');
-            const caption = document.createElement('span'), subtitle = document.createElement('span');
-            button.setAttribute('aria-label', name);
-            caption.className = 'campus-caption';
-            subtitle.textContent = rest.join(' · ');
-            caption.append(school, subtitle);
-            button.appendChild(caption);
-          } else button.append(name);
+          if (campusKeys.includes(key)) button.setAttribute('aria-label', name);
+          button.append(image, campusCaption(key, name));
           button.onclick = () => { index.close(); show(key, campusFilter ? campusKeys : galleryKeys); };
           entries.set(key, button);
         }
